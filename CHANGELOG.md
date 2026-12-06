@@ -2,7 +2,10 @@
 
 The changelog records notable user-visible changes.
 
-## Unreleased
+## 0.5.0
+
+These notes list the changes since 0.4.0. Some need the updated network filter
+(protocol 1.4), which Rift installs by itself when it opens.
 
 - A connection alert now offers a lasting rule for the whole domain by
   default, so the same app doesn't ask again for the next name under it.
@@ -270,8 +273,7 @@ The changelog records notable user-visible changes.
   as the current one; for a less strict one it notifies you instead, because
   anyone can name a network after yours.
 - Settings › Alerts can block connections you don't answer: Rift answers Block
-  just before the alert times out, and the countdown says so. When Rift isn't
-  open, or before you log in, connections nobody can answer are still allowed.
+  just before the alert times out, and the countdown says so.
 
 ## 0.4.0
 

@@ -1,15 +1,15 @@
 {
   "SPDXID": "SPDXRef-DOCUMENT",
   "creationInfo": {
-    "created": "2026-11-09T00:00:00Z",
+    "created": "2026-12-06T00:00:00Z",
     "creators": [
       "Organization: Rift contributors",
       "Tool: manual-source-inventory"
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://spdx.org/spdxdocs/rift-0.4.0-20261109",
-  "name": "Rift 0.4.0 source SBOM",
+  "documentNamespace": "https://spdx.org/spdxdocs/rift-0.5.0-20261206",
+  "name": "Rift 0.5.0 source SBOM",
   "packages": [
     {
       "SPDXID": "SPDXRef-Package-Rift",
@@ -20,7 +20,7 @@
       "licenseDeclared": "Apache-2.0",
       "name": "Rift",
       "primaryPackagePurpose": "APPLICATION",
-      "versionInfo": "0.4.0"
+      "versionInfo": "0.5.0"
     },
     {
       "SPDXID": "SPDXRef-Package-GRDB",
@@ -90,6 +90,17 @@
       "primaryPackagePurpose": "FRAMEWORK",
       "supplier": "Organization: Sparkle Project",
       "versionInfo": "2.10.0"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-PublicSuffixList",
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "git+https://github.com/publicsuffix/list.git@87a2c1b8de5886a133ff4da21b2aa6fec88d8739",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MPL-2.0",
+      "licenseDeclared": "MPL-2.0",
+      "name": "Public Suffix List",
+      "primaryPackagePurpose": "DATA",
+      "versionInfo": "2026-11-21_04-33-45_UTC"
     }
   ],
   "relationships": [
@@ -126,6 +137,11 @@
     {
       "relatedSpdxElement": "SPDXRef-Package-Sparkle",
       "relationshipType": "DEPENDS_ON",
+      "spdxElementId": "SPDXRef-Package-Rift"
+    },
+    {
+      "relatedSpdxElement": "SPDXRef-Package-PublicSuffixList",
+      "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-Rift"
     }
   ],

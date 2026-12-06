@@ -2,8 +2,8 @@
 
 The maintained local lane builds an unsigned Apple silicon product. The
 reference environment recorded on 2026-08-11 uses macOS 26.5.2 (`25F84`), Xcode
-26.6 (`17F113`), and Apple Swift 6.3.3. The signed Rift 0.4.0 download was
-built on 2026-11-09 with macOS 27.0.1 (`26A434`), Xcode 27.2 (`27B52`), and
+26.6 (`17F113`), and Apple Swift 6.3.3. The signed Rift 0.5.0 download was
+built on 2026-12-06 with macOS 27.0.1 (`26A434`), Xcode 27.2 (`27B52`), and
 Apple Swift 6.4.2. The deployment target is macOS 15.
 All three shipped executables contain only `arm64`.
 
@@ -18,7 +18,7 @@ with signing disabled, and inspects
 `.build/DerivedData/Build/Products/Release`. The SHA-256 hash of the workspace
 dependency lock is
 `8a862ae10e2744d0e5dd6fea4ea9912546b7928e975cf353a67444dc5deb895c` for
-Rift 0.4.0. Dependency revisions also appear in the SPDX SBOM
+Rift 0.5.0. Dependency revisions also appear in the SPDX SBOM
 and third-party notices.
 
 ## Keep symbol bundles

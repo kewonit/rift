@@ -152,4 +152,4 @@ user clears them separately. Deleting the app without completing removal can
 leave the approved system extension and its last durable policy active. Follow
 the recovery steps in [runtime limitations and recovery](docs/release/runtime-limitations.md).
 
-This page describes Rift 0.4.0.
+This page describes Rift 0.5.0.
