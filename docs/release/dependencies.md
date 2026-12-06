@@ -39,5 +39,5 @@ revisions to match the SBOM and notices.
 
 GitHub Actions uses the official `actions/checkout` v6.0.2 action at revision
 `de0fac2e4500dabe0009e67214ff5f5447ce83dd`. This action is build tooling only.
-Rift does not ship it. The workflow runs on the standard Apple silicon
-`macos-26` image with Xcode 26.6 selected explicitly.
+Rift does not ship it. The workflow runs on GitHub's Apple silicon
+`xcode-27` image with Xcode 27.2 selected explicitly.

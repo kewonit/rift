@@ -5,7 +5,7 @@ signing boundary.
 
 ## Prepare your environment
 
-Use Xcode 26.6 or newer with Swift 6 strict concurrency. Run
+Use Xcode 27.2 or newer with Swift 6 strict concurrency. Run
 `Scripts/release-local-audit.sh` for the Apple silicon local lane, and make sure
 it passes before you open a pull request. The unsigned, non-filtering GitHub
 Actions job runs on `main`.
