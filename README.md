@@ -66,7 +66,7 @@ before you rely on it, and to remove it cleanly.
 
 ## Build from source
 
-Requires Xcode 26.6 or later.
+Requires Xcode 27.2 or later.
 
 ```sh
 ./Scripts/test-nonfiltering.sh
