@@ -3693,7 +3693,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una lista de puertos requiere el filtro de red actual. Activa o actualiza el filtro e inténtalo de nuevo."
+            "value" : "Una lista de puertos requiere el filtro de red actual. Activa o actualiza el filtro y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -4315,7 +4315,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoute un groupe qui permet aux services système d’Apple de joindre les serveurs d’Apple, pour que les modes « Me demander » et « Bloquer sauf autorisé » n’interrompent pas iCloud, les mises à jour ou la vérification des certificats"
+            "value" : "Ajoute un groupe qui permet aux services système d’Apple de joindre les serveurs d’Apple, pour que les modes « Me demander » et « Bloquer sauf autorisation » n’interrompent pas iCloud, les mises à jour ou la vérification des certificats"
           }
         }
       }
@@ -6246,7 +6246,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sperrlisten gelten für alle Benutzerkonten auf diesem Mac. Eine hosts-Datei blockiert genau die Namen, die sie enthält. Eine einfache Namensliste sowie Zeilen der Form *.name und Adblock-Zeilen ||name^ blockieren auch die Namen darunter, außer bei einer Endung wie co.uk. Listen, die importiert wurden, bevor Rift Subdomains unterstützte, gelten nur für genau diese Namen, bis du sie erneut importierst."
+            "value" : "Sperrlisten gelten für alle Benutzeraccounts auf diesem Mac. Eine hosts-Datei blockiert genau die Namen, die sie enthält. Eine einfache Namensliste sowie Zeilen der Form *.name und Adblock-Zeilen ||name^ blockieren auch die Namen darunter, außer bei einer Endung wie co.uk. Listen, die importiert wurden, bevor Rift Subdomains unterstützte, gelten nur für genau diese Namen, bis du sie erneut importierst."
           }
         },
         "es" : {
@@ -6737,7 +6737,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld kürzliche Verbindungen überprüft • %2$lld Treffer • %3$lld mit Änderung"
+            "value" : "%1$lld letzte Verbindungen geprüft • %2$lld Treffer • %3$lld würden sich ändern"
           }
         },
         "en" : {
@@ -6941,7 +6941,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle eine normale Datei, die deinem Benutzerkonto auf dem Mac gehört. Verweise auf andere Dateien werden nicht unterstützt."
+            "value" : "Wähle eine normale Datei, die deinem Benutzeraccount auf dem Mac gehört. Verweise auf andere Dateien werden nicht unterstützt."
           }
         },
         "es" : {
@@ -7096,7 +7096,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Elige si quieres conservar o eliminar su regla. %2$@ Las conexiones abiertas no se ven afectadas."
+                  "value" : "Tiene %1$lld regla: elige si quieres conservarla o eliminarla. %2$@ Las conexiones abiertas no se ven afectadas."
                 }
               },
               "other" : {
@@ -7120,7 +7120,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Choisissez de conserver ou de supprimer sa règle. %2$@ Les connexions ouvertes ne sont pas concernées."
+                  "value" : "Choisissez de conserver ou de supprimer %1$lld règle associée. %2$@ Les connexions ouvertes ne sont pas concernées."
                 }
               },
               "other" : {
@@ -7557,7 +7557,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konfiguration zurückgesetzt. Rift startet neu im Modus „Erlauben und beobachten“."
+            "value" : "Konfiguration zurückgesetzt. Rift beginnt neu im Modus „Erlauben und beobachten“."
           }
         },
         "es" : {
@@ -8245,7 +8245,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron cambiar los ajustes del historial. Inténtalo de nuevo."
+            "value" : "No se pudieron cambiar los ajustes del historial. Vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -8289,7 +8289,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo cambiar el modo predeterminado. Inténtalo de nuevo."
+            "value" : "No se pudo cambiar el modo predeterminado. Vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -8333,7 +8333,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo cambiar el modo. Inténtalo de nuevo."
+            "value" : "No se pudo cambiar el modo. Vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -8641,7 +8641,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron cargar las reglas. Inténtalo de nuevo cuando Rift se vuelva a conectar al filtro."
+            "value" : "No se pudieron cargar las reglas. Vuelve a intentarlo cuando Rift se reconecte al filtro."
           }
         },
         "fr" : {
@@ -8663,7 +8663,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron cargar los ajustes. Inténtalo de nuevo en un momento."
+            "value" : "No se pudieron cargar los ajustes. Vuelve a intentarlo en un momento."
           }
         },
         "fr" : {
@@ -8751,7 +8751,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo eliminar la lista de bloqueo."
+            "value" : "No se pudo quitar la lista de bloqueo."
           }
         },
         "fr" : {
@@ -8773,7 +8773,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo eliminar el grupo. Puede que contenga reglas protegidas o de listas de bloqueo."
+            "value" : "No se pudo quitar el grupo. Puede que contenga reglas protegidas o de listas de bloqueo."
           }
         },
         "fr" : {
@@ -8795,7 +8795,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo eliminar el perfil. Puede que contenga reglas protegidas o de listas de bloqueo."
+            "value" : "No se pudo quitar el perfil. Puede que contenga reglas protegidas o de listas de bloqueo."
           }
         },
         "fr" : {
@@ -8883,7 +8883,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo cambiar de perfil. Inténtalo de nuevo."
+            "value" : "No se pudo cambiar de perfil. Vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -8905,7 +8905,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron reactivar las reglas. Inténtalo de nuevo."
+            "value" : "No se pudieron reactivar las reglas. Vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -10545,7 +10545,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduce un puerto, como 443, un rango, como 8000-8080, o una lista de hasta 16, como 20-30, 80, 443."
+            "value" : "Introduce un puerto, como 443, un intervalo, como 8000-8080, o una lista de hasta 16, como 20-30, 80, 443."
           }
         },
         "fr" : {
@@ -10677,13 +10677,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esc Bloquear · Return Permitir"
+            "value" : "Esc Bloquear · Retorno Permitir"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esc Bloquer · Return Autoriser"
+            "value" : "Échap Bloquer · Retour Autoriser"
           }
         }
       }
@@ -10705,7 +10705,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esc Bloquer · ⌘A Autoriser"
+            "value" : "Échap Bloquer · ⌘A Autoriser"
           }
         }
       }
@@ -10715,7 +10715,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Benutzerkonten"
+            "value" : "Alle Benutzeraccounts"
           }
         },
         "es" : {
@@ -11401,7 +11401,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vervollständige die Regel, um zu sehen, wie sie sich auf kürzliche Verbindungen auswirken würde."
+            "value" : "Vervollständige die Regel, um zu sehen, wie sie sich auf die letzten Verbindungen auswirken würde."
           }
         },
         "es" : {
@@ -12133,7 +12133,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La prioridad alta requiere el filtro de red actual. Activa o actualiza el filtro e inténtalo de nuevo."
+            "value" : "La prioridad alta requiere el filtro de red actual. Activa o actualiza el filtro y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -12898,19 +12898,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In einer Abfrage erlaubt Return und Esc blockiert. Nur eine Abfrage mit Warnung erlaubst du per Klick oder mit ⌘A. Eine minimierte Abfrage erscheint als kleine Leiste mit Countdown."
+            "value" : "In einer Abfrage erlaubt Return und Esc blockiert. Eine Abfrage mit Warnung erlaubst du jedoch nur per Klick oder mit ⌘A. Eine minimierte Abfrage erscheint als kleine Leiste mit Countdown."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En una alerta, Return permite y Esc bloquea, salvo que una alerta con advertencia necesita un clic o ⌘A para permitir. Una alerta minimizada se muestra como una pequeña barra con una cuenta atrás."
+            "value" : "En una alerta, Retorno permite y Esc bloquea, salvo en una alerta con advertencia, que necesita un clic o ⌘A para permitir. Una alerta minimizada se muestra como una pequeña barra con una cuenta atrás."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dans une alerte, Return autorise et Esc bloque, sauf si l’alerte affiche un avertissement : il faut alors cliquer ou appuyer sur ⌘A pour autoriser. Une alerte réduite s’affiche sous forme de petite barre avec un compte à rebours."
+            "value" : "Dans une alerte, Retour autorise et Échap bloque, sauf si l’alerte affiche un avertissement : il faut alors cliquer ou appuyer sur ⌘A pour autoriser. Une alerte réduite s’affiche sous forme de petite barre avec un compte à rebours."
           }
         }
       }
@@ -14197,13 +14197,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treffer von Benachrichtigen-Regeln"
+            "value" : "Treffer von „Benachrichtigen“-Regeln"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coincidencias con reglas Notificar"
+            "value" : "Coincidencias con reglas de Notificar"
           }
         },
         "fr" : {
@@ -14775,7 +14775,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mueve Rift a la carpeta Aplicaciones e inténtalo de nuevo."
+            "value" : "Mueve Rift a la carpeta Aplicaciones y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -14935,7 +14935,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Affinez avec app:, host:, domain:, ip:, port:, proto:, country:, decision : (allowed, blocked, timedout) ou direction :"
+            "value" : "Affinez avec app:, host:, domain:, ip:, port:, proto:, country:, decision: (allowed, blocked, timedout) ou direction:"
           }
         }
       }
@@ -16419,7 +16419,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mitteilungen sind aus. Diese Regel benachrichtigt dich erst, wenn du sie in den Einstellungen einschaltest."
+            "value" : "Mitteilungen sind aus. Diese Regel benachrichtigt dich daher erst, wenn du Mitteilungen in den Einstellungen einschaltest."
           }
         },
         "es" : {
@@ -16507,7 +16507,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Benachrichtigen, wenn Rift das Netzwerk wechselt oder ein neues findet"
+            "value" : "Benachrichtigen, wenn Rift das Profil wechselt oder ein neues Netzwerk findet"
           }
         },
         "es" : {
@@ -17321,7 +17321,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geschützte Regeln und Sperrlistenregeln können nicht verschoben werden."
+            "value" : "Geschützte Regeln und Sperrlisten-Regeln können nicht verschoben werden."
           }
         },
         "es" : {
@@ -17343,7 +17343,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geschützte Regeln und Sperrlistenregeln können hier nicht ausgeschaltet werden."
+            "value" : "Geschützte Regeln und Sperrlisten-Regeln können hier nicht ausgeschaltet werden."
           }
         },
         "es" : {
@@ -18428,19 +18428,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Supprimer et garder %lld règles"
+                  "value" : "Supprimer et conserver %lld règles"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Supprimer et garder %lld règle"
+                  "value" : "Supprimer et conserver %lld règle"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Supprimer et garder %lld règles"
+                  "value" : "Supprimer et conserver %lld règles"
                 }
               }
             }
@@ -18465,7 +18465,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer et garder les règles"
+            "value" : "Supprimer et conserver les règles"
           }
         }
       }
@@ -20506,7 +20506,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Rift behält bis zu %lld letzte Verbindungen fünf Minuten lang, solange diese Ansicht geöffnet ist."
+                  "value" : "Rift behält bis zu %lld letzte Verbindung fünf Minuten lang, solange diese Ansicht geöffnet ist."
                 }
               },
               "other" : {
@@ -21035,7 +21035,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Regeln sind wieder aktiv, mit %@."
+            "value" : "Die Regeln sind wieder aktiv (Modus: %@)."
           }
         },
         "es" : {
@@ -21327,7 +21327,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausnahme von der Sperrliste speichern?"
+            "value" : "Sperrlisten-Ausnahme speichern?"
           }
         },
         "es" : {
@@ -23067,7 +23067,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En partie"
+            "value" : "Partiellement activé"
           }
         }
       }
@@ -23475,7 +23475,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abonnement • %1$@ depuis %2$@ • Vérifié %3$@"
+            "value" : "Abonnement • %1$@ depuis %2$@ • Dernière vérification : %3$@"
           }
         }
       }
@@ -24499,7 +24499,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los ajustes del filtro guardados en macOS no apuntan al filtro de Rift. Desinstala el filtro de red, vuelve a instalarlo y prueba de nuevo."
+            "value" : "Los ajustes del filtro guardados en macOS no apuntan al filtro de Rift. Desinstala y reinstala el filtro de red, y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -24521,7 +24521,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los ajustes del filtro guardados en macOS no activan el filtrado de conexiones. Desinstala el filtro de red, vuelve a instalarlo y prueba de nuevo."
+            "value" : "Los ajustes del filtro guardados en macOS no activan el filtrado de conexiones. Desinstala y reinstala el filtro de red, y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -24543,7 +24543,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los ajustes del filtro guardados en macOS usan filtrado de paquetes, que Rift no admite. Desinstala el filtro de red, vuelve a instalarlo y prueba de nuevo."
+            "value" : "Los ajustes del filtro guardados en macOS usan filtrado de paquetes, que Rift no admite. Desinstala y reinstala el filtro de red, y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -25201,7 +25201,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ihre Gruppen ändern sich nicht."
+            "value" : "Die Gruppen dieser Regeln ändern sich nicht."
           }
         },
         "es" : {
@@ -25223,7 +25223,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ihre Profile ändern sich nicht."
+            "value" : "Die Profile dieser Regeln ändern sich nicht."
           }
         },
         "es" : {
@@ -25785,7 +25785,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette destination, tout port"
+            "value" : "Cette destination, tous les ports"
           }
         }
       }
@@ -26203,7 +26203,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette règle s’appliquera à toutes les destinations de cette app ayant le même protocole, le même sens et le même propriétaire."
+            "value" : "Cette règle s’appliquera à toutes les destinations de cette app ayant le même protocole, la même direction et le même propriétaire."
           }
         }
       }
@@ -26687,7 +26687,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactiver et garder l’historique"
+            "value" : "Désactiver et conserver l’historique"
           }
         }
       }
@@ -27470,7 +27470,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Bis zu %lld letzte Verbindungen, maskiert"
+                  "value" : "Bis zu %lld letzte Verbindung, maskiert"
                 }
               },
               "other" : {
@@ -27540,7 +27540,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Bis zu %lld Regelübersichten, maskiert"
+                  "value" : "Bis zu %lld Regelübersicht, maskiert"
                 }
               },
               "other" : {
@@ -27685,7 +27685,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mettre à jour"
+            "value" : "Mettre à jour maintenant"
           }
         }
       }
@@ -28169,7 +28169,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quand une mise à jour ajoute une règle qui autorise des connexions, celle-ci reste désactivée jusqu’à ce que vous l’activiez. Les règles prioritaires attendent toujours."
+            "value" : "Quand une mise à jour ajoute une règle qui autorise des connexions, celle-ci reste désactivée jusqu’à ce que vous l’activiez. Les règles à priorité élevée attendent toujours."
           }
         }
       }
@@ -28182,7 +28182,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Wenn der Verlauf aus ist, behält Rift bis zu %lld letzte Verbindungen fünf Minuten lang, und nur solange die Karte geöffnet ist (fünf, wenn nur das Menü geöffnet ist). Sind diese Ansichten geschlossen, wird nichts behalten. Deine Regeln gelten weiterhin."
+                  "value" : "Wenn der Verlauf aus ist, behält Rift bis zu %lld letzte Verbindung fünf Minuten lang, und nur solange die Karte geöffnet ist (fünf, wenn nur das Menü geöffnet ist). Sind diese Ansichten geschlossen, wird nichts behalten. Deine Regeln gelten weiterhin."
                 }
               },
               "other" : {
@@ -28277,13 +28277,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se aplica el límite que se alcance primero. Mapa y Revisar muestran las %@ conexiones más recientes; las exportaciones las incluyen todas. Un historial más largo ocupa más espacio en disco."
+            "value" : "Se aplica el límite que se alcance primero. El Mapa y Revisar muestran las %@ conexiones más recientes; las exportaciones las incluyen todas. Un historial más largo ocupa más espacio en disco."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La première limite atteinte s’applique. Carte et Examiner affichent les %@ connexions les plus récentes ; les exportations les incluent toutes. Un historique plus long occupe plus d’espace disque."
+            "value" : "La première limite atteinte s’applique. La Carte et la vue Examiner affichent les %@ connexions les plus récentes ; les exportations les incluent toutes. Un historique plus long occupe plus d’espace disque."
           }
         }
       }
@@ -29046,7 +29046,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS n’a pas pu modifier l’ouverture de Rift à la connexion. Vérifiez Ouverture et extensions dans Réglages Système."
+            "value" : "macOS n’a pas pu modifier le lancement de Rift à l’ouverture de session. Vérifiez Ouverture et extensions dans Réglages Système."
           }
         }
       }
@@ -29062,7 +29062,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS no pudo preparar el filtro para eliminarlo. Inténtalo de nuevo. Código de error: %@."
+            "value" : "macOS no pudo preparar el filtro para quitarlo. Vuelve a intentarlo. Código de error: %@."
           }
         },
         "fr" : {
@@ -29084,7 +29084,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS no pudo activar el filtro, así que las conexiones no se están filtrando. Inténtalo de nuevo. Código de error: %@."
+            "value" : "macOS no pudo activar el filtro, así que las conexiones no se están filtrando. Vuelve a intentarlo. Código de error: %@."
           }
         },
         "fr" : {
@@ -29106,7 +29106,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS no permitió el filtro. Aprueba Rift en Ajustes del Sistema e inténtalo de nuevo."
+            "value" : "macOS no permitió el filtro. Aprueba Rift en Ajustes del Sistema y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -29128,7 +29128,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS encontró más de un filtro de red de Rift. Elimina la copia sobrante de Rift e inténtalo de nuevo."
+            "value" : "macOS encontró más de un filtro de red de Rift. Elimina la copia sobrante de Rift y vuelve a intentarlo."
           }
         },
         "fr" : {
@@ -29238,7 +29238,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS terminará de eliminar el filtro después de reiniciar. Reinicia el Mac antes de volver a instalar Rift."
+            "value" : "macOS terminará de quitar el filtro después de reiniciar. Reinicia el Mac antes de volver a instalar Rift."
           }
         },
         "fr" : {
@@ -29320,7 +29320,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "diese Domain und ihre Subdomains"
+            "value" : "dieser Domain und ihren Subdomains"
           }
         },
         "es" : {
