@@ -104,7 +104,7 @@ enum MonitorFixtureData {
         )
         let blocklist = BlocklistSource(
             id: previewBlocklistID,
-            name: "Local Test List",
+            name: "Ads and Trackers",
             importedAt: referenceNow.addingTimeInterval(-10_800),
             entryCount: 1,
             domainEntryCount: 1,
@@ -186,26 +186,156 @@ enum MonitorFixtureData {
         }
     }
 
-    private static let appNames = [
-        "Safari", "Google Chrome", "Mail", "Music", "App Store", "FaceTime",
-        "Maps", "Calendar", "Messages", "Notes", "Photos", "Terminal",
-        "Preview", "Weather", "Xcode", "Books", "Podcasts", "TV",
+    /// An app in the preview, with the identity macOS would report for it.
+    private struct FixtureApp {
+        let name: String
+        let team: String?
+        let path: String
+
+        var identity: ProcessIdentity {
+            get throws {
+                let value = try SignedCodeIdentity(teamIdentifier: team, signingIdentifier: name)
+                return team == nil ? .applePlatform(value) : .developerID(value)
+            }
+        }
+    }
+
+    /// One destination an app reaches in the preview.
+    private struct FixtureDestination {
+        let host: String
+        let country: String
+        var port: UInt16 = 443
+        var blocked = false
+        var udp = false
+    }
+
+    private static func apple(_ name: String, _ folder: String = "/System/Applications") -> FixtureApp {
+        FixtureApp(name: name, team: nil, path: "\(folder)/\(name).app/Contents/MacOS/\(name)")
+    }
+
+    private static func thirdParty(_ name: String, team: String, executable: String? = nil) -> FixtureApp {
+        FixtureApp(
+            name: name, team: team,
+            path: "/Applications/\(name).app/Contents/MacOS/\(executable ?? name)"
+        )
+    }
+
+    /// The preview's apps, each with three destinations an everyday Mac reaches.
+    private static let catalog: [(FixtureApp, [FixtureDestination])] = [
+        (thirdParty("Slack", team: "BQR82RBBHL"), [
+            .init(host: "wss-primary.slack.com", country: "US"),
+            .init(host: "edgeapi.slack.com", country: "US"),
+            .init(host: "files.slack.com", country: "US"),
+        ]),
+        (thirdParty("Google Chrome", team: "EQHXZ8M8AV"), [
+            .init(host: "www.nikkei.com", country: "JP"),
+            .init(host: "docs.google.com", country: "US", udp: true),
+            .init(host: "www.google-analytics.com", country: "US", blocked: true),
+        ]),
+        (apple("Safari", "/Applications"), [
+            .init(host: "securepubads.g.doubleclick.net", country: "US", blocked: true),
+            .init(host: "www.apple.com", country: "US"),
+            .init(host: "news.ycombinator.com", country: "US"),
+        ]),
+        (thirdParty("Spotify", team: "2FNC3A47ZF"), [
+            .init(host: "spclient.wg.spotify.com", country: "SE"),
+            .init(host: "audio4-ak.spotifycdn.com", country: "NL"),
+            .init(host: "api.spotify.com", country: "SE"),
+        ]),
+        (apple("Mail"), [
+            .init(host: "imap.gmail.com", country: "US", port: 993),
+            .init(host: "p63-imap.mail.me.com", country: "US", port: 993),
+            .init(host: "smtp.fastmail.com", country: "AU", port: 465),
+        ]),
+        (thirdParty("Figma", team: "T8RA8NE3B7"), [
+            .init(host: "www.figma.com", country: "US"),
+            .init(host: "s3-alpha.figma.com", country: "US"),
+            .init(host: "api.figma.com", country: "US"),
+        ]),
+        (apple("Music"), [
+            .init(host: "amp-api.music.apple.com", country: "US"),
+            .init(host: "aod.itunes.apple.com", country: "US"),
+            .init(host: "play.itunes.apple.com", country: "US"),
+        ]),
+        (thirdParty("zoom.us", team: "BJ4HAAB9B3"), [
+            .init(host: "zoom.us", country: "US"),
+            .init(host: "us05web.zoom.us", country: "US"),
+            .init(host: "zoom.us", country: "US"),
+        ]),
+        (apple("Messages"), [
+            .init(host: "identity.ess.apple.com", country: "US"),
+            .init(host: "init.ess.apple.com", country: "US"),
+            .init(host: "query.ess.apple.com", country: "US"),
+        ]),
+        (thirdParty("Discord", team: "53Q6R32WPB"), [
+            .init(host: "gateway.discord.gg", country: "US"),
+            .init(host: "cdn.discordapp.com", country: "US"),
+            .init(host: "media.discordapp.net", country: "SG"),
+        ]),
+        (thirdParty("Visual Studio Code", team: "UBF8T346G9", executable: "Electron"), [
+            .init(host: "mobile.events.data.microsoft.com", country: "IE", blocked: true),
+            .init(host: "marketplace.visualstudio.com", country: "US"),
+            .init(host: "update.code.visualstudio.com", country: "US"),
+        ]),
+        (thirdParty("WhatsApp", team: "57T9237FN3"), [
+            .init(host: "g.whatsapp.net", country: "DE"),
+            .init(host: "mmg.whatsapp.net", country: "DE"),
+            .init(host: "web.whatsapp.com", country: "IN"),
+        ]),
+        (apple("Maps"), [
+            .init(host: "gspe19-ssl.ls.apple.com", country: "US"),
+            .init(host: "gsp-ssl.ls.apple.com", country: "US"),
+            .init(host: "cdn.apple-mapkit.com", country: "US"),
+        ]),
+        (apple("Photos"), [
+            .init(host: "p63-content.icloud.com", country: "US"),
+            .init(host: "cvws.icloud-content.com", country: "US"),
+            .init(host: "gateway.icloud.com", country: "US"),
+        ]),
+        (apple("Terminal", "/System/Applications/Utilities"), [
+            .init(host: "github.com", country: "US"),
+            .init(host: "formulae.brew.sh", country: "DE"),
+            .init(host: "registry.npmjs.org", country: "US"),
+        ]),
+        (apple("Calendar"), [
+            .init(host: "caldav.icloud.com", country: "US"),
+            .init(host: "calendar.google.com", country: "US"),
+            .init(host: "p52-caldav.icloud.com", country: "US"),
+        ]),
+        (apple("App Store"), [
+            .init(host: "apps.apple.com", country: "US"),
+            .init(host: "xp.apple.com", country: "US", blocked: true),
+            .init(host: "buy.itunes.apple.com", country: "US"),
+        ]),
+        (apple("News"), [
+            .init(host: "news-assets.apple.com", country: "GB"),
+            .init(host: "c.apple.news", country: "US"),
+            .init(host: "news-edge.apple.com", country: "US"),
+        ]),
     ]
 
-    /// Builds one synthetic connection. `addressIndex` picks the documentation
-    /// address (and so the preview country); it must stay below 254.
+    private static func entry(for addressIndex: Int) -> (FixtureApp, FixtureDestination) {
+        let (app, destinations) = catalog[addressIndex % catalog.count]
+        return (app, destinations[(addressIndex / catalog.count) % destinations.count])
+    }
+
+    private static func appIdentity(named name: String) throws -> ProcessIdentity {
+        guard let app = catalog.first(where: { $0.0.name == name })?.0 else { throw FixtureError.unknownApp }
+        return try app.identity
+    }
+
+    /// Builds one synthetic connection. `addressIndex` picks the app, its
+    /// destination, the documentation address and so the preview country; it
+    /// must stay below 254.
     static func makeRow(index: Int, addressIndex: Int, occurredAt: Date) throws -> MonitorEventRow {
         let provider = try requiredUUID("612E26C2-C04B-42EA-90E9-78BD0567799C")
-        let appName = appNames[index % appNames.count]
-        let identity = ProcessIdentity.developerID(try SignedCodeIdentity(
-            teamIdentifier: "RIFTPREVIEW",
-            signingIdentifier: appName
-        ))
-        let host = try DomainName("node-\(addressIndex + 1).rift.test")
+        let (app, destination) = entry(for: addressIndex)
+        let identity = try app.identity
+        let host = try DomainName(destination.host)
         let address = try IPAddress(address(for: addressIndex))
         let endpoint = Endpoint(
             address: address,
-            port: index % 7 == 0 ? 993 : 443,
+            port: destination.port,
             hostname: host,
             hostnameCoverage: .observed,
             classes: [],
@@ -219,19 +349,20 @@ enum MonitorFixtureData {
             sourceAppIdentity: identity,
             sourceProcessIdentity: identity,
             owner: .user(uid: 501),
-            direction: index % 11 == 0 ? .incoming : .outgoing,
-            transportProtocol: index % 5 == 0 ? .udp : .tcp,
+            direction: .outgoing,
+            transportProtocol: destination.udp ? .udp : .tcp,
             localEndpoint: nil,
             remoteEndpoint: endpoint,
             observedHostname: host,
             metadataConfidence: [.appIdentity, .endpoint, .observedHostname, .owner]
         )
         let reason: RuntimeEventReason = switch index {
+        case _ where destination.blocked: .concreteDecision
         case _ where index % 13 == 0: .unmatchedModeFallback
         case _ where index % 17 == 1: .promptDeadlineFallback
         default: .concreteDecision
         }
-        let missingBytes = index % 10 == 0
+        let missingBytes = destination.blocked || index % 10 == 0
         let scale = UInt64(index % 54 + 1)
         return MonitorEventRow(
             event: RuntimeEvent(
@@ -239,13 +370,13 @@ enum MonitorFixtureData {
                 sequence: UInt64(index + 1),
                 occurredAt: occurredAt,
                 flow: flow,
-                action: index % 6 == 0 && reason != .promptDeadlineFallback ? .deny : .allow,
+                action: destination.blocked ? .deny : .allow,
                 reason: reason,
                 policy: nil,
                 processes: FlowProcessDetails(
                     process: ObservedProcess(
-                        processID: Int32(400 + index % appNames.count),
-                        executablePath: "/Applications/\(appName).app/Contents/MacOS/\(appName)"
+                        processID: Int32(400 + (addressIndex % catalog.count) * 37),
+                        executablePath: app.path
                     ),
                     app: nil
                 )
@@ -261,19 +392,16 @@ enum MonitorFixtureData {
     private static func makeRules() throws -> [Rule] {
         let lineage = try requiredUUID("A4F31042-EA13-4D42-B307-AB1D70160322")
         let specifications: [(String, String, FilterAction, UInt16, Bool)] = [
-            ("Safari", "media.rift.test", .allow, 443, true),
-            ("Calendar", "sync.rift.test", .allow, 443, true),
-            ("Messages", "presence.rift.test", .deny, 443, true),
-            ("Google Chrome", "storage.rift.test", .allow, 443, false),
-            ("Mail", "mail.rift.test", .ask, 993, true),
-            ("Music", "audio.rift.test", .deny, 443, true),
+            ("Safari", "www.apple.com", .allow, 443, true),
+            ("Calendar", "caldav.icloud.com", .allow, 443, true),
+            ("Google Chrome", "www.google-analytics.com", .deny, 443, true),
+            ("Visual Studio Code", "mobile.events.data.microsoft.com", .deny, 443, false),
+            ("Mail", "imap.gmail.com", .ask, 993, true),
+            ("Spotify", "spclient.wg.spotify.com", .allow, 443, true),
         ]
         let manualRules = try specifications.enumerated().map { index, value in
             let (appName, hostname, action, port, enabled) = value
-            let identity = ProcessIdentity.developerID(try SignedCodeIdentity(
-                teamIdentifier: "RIFTPREVIEW",
-                signingIdentifier: appName
-            ))
+            let identity = try appIdentity(named: appName)
             let createdAt = referenceNow.addingTimeInterval(TimeInterval(-(index + 1) * 86_400))
             return try Rule(
                 id: requiredUUID(String(
@@ -294,7 +422,7 @@ enum MonitorFixtureData {
                 expiresAt: index == 4 ? referenceNow.addingTimeInterval(86_400) : nil,
                 isEnabled: enabled,
                 reviewState: index == 2 ? .unreviewed : .reviewed,
-                notes: index == 2 ? "Review after testing" : "",
+                notes: index == 2 ? "Analytics, not needed for browsing" : "",
                 createdAt: createdAt,
                 modifiedAt: createdAt.addingTimeInterval(3_600)
             )
@@ -306,7 +434,7 @@ enum MonitorFixtureData {
             action: .filter(.deny),
             priority: .blocklistDeny,
             process: .anyProcess,
-            destination: .normalizedExactHostnameSet([try DomainName("tracker.rift.test")]),
+            destination: .normalizedExactHostnameSet([try DomainName("securepubads.g.doubleclick.net")]),
             transportProtocol: .anySupportedProtocol,
             port: nil,
             direction: .bidirectional,
@@ -321,9 +449,8 @@ enum MonitorFixtureData {
 
     /// Preview countries for the documentation-only addresses fixture rows use.
     static func countryCode(for address: IPAddress) -> String? {
-        let countries = ["US", "DE", "JP", "GB", "SG", "IE", "FR", "BR", "AU", "NL", "IN", "CA"]
-        guard address.family == .ipv4, let last = address.bytes.last else { return nil }
-        return countries[Int(last) % countries.count]
+        guard address.family == .ipv4, let last = address.bytes.last, last > 0 else { return nil }
+        return entry(for: Int(last) - 1).1.country
     }
 
     private static func address(for index: Int) -> String {
@@ -348,6 +475,7 @@ enum MonitorFixtureData {
 
     private enum FixtureError: Error {
         case invalidUUID
+        case unknownApp
     }
 }
 #endif
