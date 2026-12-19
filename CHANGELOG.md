@@ -2,6 +2,13 @@
 
 The changelog records notable user-visible changes.
 
+## Unreleased
+
+- Import Rules now adds the rules. In 0.5.0, clicking Import in the
+  confirmation closed it without adding anything.
+- German, French and Spanish: 80 corrections to meaning, grammar, plural
+  forms and terminology.
+
 ## 0.5.0
 
 These notes list the changes since 0.4.0. Some need the updated network filter

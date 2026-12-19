@@ -1,80 +1,108 @@
-# Rift Core 1.0 threat model
+# Threat model
 
-## Assets and boundaries
+This page describes what Rift trusts, what it doesn't, and how it protects its
+policy.
 
-Untrusted inputs include:
+## Components
 
-- Network metadata
-- Audit-token-derived code identity
-- Blocklist and archive files
+| Component | Runs as | Owns |
+|---|---|---|
+| Rift app | You, sandboxed | `config.sqlite`, `history.sqlite`, configuration backups |
+| Filter (system extension) | root | The compiled policy, its backup copy, expiry records, ownership state |
+| `riftctl` | You | Nothing. It talks to the filter and the app. |
+
+The app and the filter don't share files. The app sends the policy to the
+filter over XPC, and the filter saves it in its own root-owned folder.
+
+## Untrusted input
+
+Rift treats these as untrusted:
+
+- Connection metadata from the network
+- The code identity of the process behind a connection
+- Blocklist, `.lsrules`, and configuration archive files
 - XPC messages
 - SQLite files
-- Requests from another local user
-
-Trusted boundaries include the exact signed app peer, the system extension, and
-its fixed root-owned store. They also include the authorized owner UID, current
-console session, and canonical policy validation.
-
-The App Group authorizes sandboxed Mach lookup. It does not create a shared
-policy-file bridge because the app and root extension resolve different
-containers. The app alone owns `config.sqlite`, `history.sqlite`, and
-configuration backups. The extension alone owns fixed-name A/B compiled slots,
-ownership and high-water state, the slot index, expiry tombstones, and bounded
-in-memory rings.
+- Requests from other user accounts
 
 ## Controls
 
-- XPC uses the exact app and CLI signing identifiers, Team ID, privileged
-  lookup, and audit-token EUID and session authorization. It also uses one
-  controller lease, role-specific capabilities, bounded secure DTOs, and
-  protocol and schema negotiation. XPC does not use PID-only authentication.
-  Native connection-requirement enforcement runs before role classification.
-- Snapshot mutation binds owner UID, lineage, monotonic generation, hash, exact
-  offsets, deadline, and one staging transfer. Hashes detect corruption. They do
-  not resist root modification.
-- Root files use fixed paths and no-follow opens. Directories use `0700`. Files
-  use `0600`. Same-directory replacement is atomic. Rift reopens and validates
-  files, uses A/B recovery, and locks mutation when ownership is ambiguous.
-- Callback work does not use disk, databases, DNS or network, UI, icons, or
-  synchronous signature inspection. Missing state follows the documented
-  allow/degraded behavior.
-- Privacy-hide suppresses the event before it enters the extension runtime ring,
-  history, diagnostics, aggregates, or usage counters. An independently matched
-  notification can cross only the separate, bounded, expiring ephemeral queue
-  available to the app controller. Default notifications exclude endpoint and
-  path details. The queue retains no reconstructable row.
-- Archives, lists, IPC, queues, history, and display strings have size or count
-  bounds. The CLI sends archives through the extension broker as ordered chunks
-  of 256 KiB or less, with total, deadline, and concurrency limits. The
-  extension does not stage the complete archive. Rift has no analytics,
-  telemetry, payload capture, remote geolocation, or default network
-  subscription.
-- Rift never silently replaces corrupt configuration or reconstructs it from
-  compiled root bytes. It moves corrupt history intact into an owner-only
-  quarantine before it creates a clean history store. Filtering configuration
-  remains separate.
-- In-app uninstall is an authenticated, retryable, two-phase operation. It
-  enters a durable resetting and fail-open state. It erases only fixed
-  policy/index/expiry artifacts. It verifies their absence. It changes ownership
-  to `unclaimed`. It then requests OS deactivation. It never deactivates first
-  and cleans up afterward.
+### XPC
 
-- The app checks a Sparkle feed on GitHub for updates. It installs one only when
-  the archive carries an EdDSA signature from Rift's update key, Sparkle verifies
-  it before extracting it, and the new app has a Developer ID signature from the
-  same team as the installed copy. Releases are notarized, but the updater
-  doesn't check for it. Control of GitHub alone
-  can't ship code. The filter and CLI have no update code; the new app replaces
-  the filter through the normal system-extension request.
+- The filter accepts connections only from the Rift app and `riftctl`, checked
+  by signing identifier and Team ID. It doesn't identify clients by process ID.
+- It checks the caller's user ID and login session from the audit token.
+- Only one app instance controls the filter at a time.
+- Each role, app or CLI, has its own set of allowed requests.
+- Both sides agree on a protocol version before they exchange data.
+- Messages have size and count limits.
 
-## Compromise boundaries
+### Policy updates
 
-Arbitrary root authority can alter the extension cache. The protection claim
-does not cover it. Same-user code that escapes normal sandbox or DAC restrictions
-may alter the user's source database. Reconciliation still requires the exact
-signed app and controller path. Persistent self-protection and enterprise
-administration are deferred.
+- Each policy update names its owner, its version number, and its hash. The
+  filter rejects an update that doesn't match. The hash detects damage. It
+  doesn't protect against root.
+- `riftctl` sends configuration archives in pieces of 256 KiB or less, with
+  total size, time, and concurrency limits.
 
-Someone holding both Rift's update key and its Developer ID signing identity
-could ship an update. Both stay on the maintainer's Mac, outside the repository
-and CI.
+### Files
+
+- The filter uses fixed file paths and doesn't follow symbolic links.
+- Folders have mode `0700` and files `0600`.
+- The filter replaces files atomically, keeps two copies of the policy, and
+  checks each one when it reads it. If ownership is unclear, it refuses
+  changes.
+- If the app's configuration is damaged, Rift doesn't replace it or rebuild it
+  from the filter's copy. You choose to restore or reset it.
+- If history is damaged, Rift moves it to a private folder and starts a new
+  history.
+
+### Connection handling
+
+- While handling a connection, the filter doesn't read files, query a
+  database, use DNS or the network, or check signatures. If it lacks
+  information, it follows the documented fallback, which allows the connection.
+- Connections from apps you hide for privacy never enter the filter's buffers,
+  history, diagnostics, or counters. A notification for one uses a separate,
+  short-lived queue.
+- Notifications don't include destinations unless you turn on **Show
+  destination details** in **Settings › Alerts**.
+
+### Data
+
+Rift has no analytics, telemetry, packet capture, or remote IP lookup, and it
+subscribes to no list by default. Archives, lists, queues, history, and
+displayed text have size limits.
+
+### Uninstall
+
+Uninstall happens in two steps. Rift first saves a state that allows all
+connections, deletes the filter's policy files, and checks that they're gone.
+Only then does it ask macOS to remove the extension. If a step fails, you can
+retry it.
+
+### Updates
+
+Rift checks a Sparkle feed on GitHub. It installs an update only if:
+
+- The archive has an EdDSA signature from Rift's update key. Sparkle checks it
+  before it extracts the archive.
+- The new app has a Developer ID signature from the same team as the installed
+  copy.
+
+Releases are notarized, but the updater doesn't check notarization. Access to
+the GitHub repository alone isn't enough to ship code. The filter and
+`riftctl` contain no update code. macOS replaces the filter when the new app
+asks it to.
+
+## Limits
+
+- A process with root access can change the filter's policy files. Rift
+  doesn't protect against root.
+- Code running as you that escapes the sandbox can change the app's
+  configuration database. The filter still accepts a policy only from the
+  signed Rift app.
+- Rift can't stop an administrator from turning it off.
+- Someone with both Rift's update key and its Developer ID signing identity can
+  ship an update. Both are kept on the maintainer's Mac, outside the repository
+  and CI.

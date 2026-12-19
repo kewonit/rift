@@ -1,123 +1,149 @@
 # Build and sign Rift
 
-The local lane builds for Apple silicon (`arm64`) only. The
-`Scripts/test-nonfiltering.sh` script runs package tests, creates a Release build
-with signing disabled, and checks product architecture and embedding. It does
-not need an Apple account or signing assets. It cannot activate the content
+This page covers building Rift, signing it for development, and publishing a
+release.
+
+## Build without signing
+
+Run the following command:
+
+```sh
+./Scripts/test-nonfiltering.sh
+```
+
+The script runs the package tests, creates a Release build with signing turned
+off, and checks the architecture and contents of each product. It needs no
+Apple account. The build runs the interface but can't turn on the network
 filter.
 
-## Configure signed development
+Rift builds for Apple silicon (`arm64`) only, with a deployment target of
+macOS 15.
 
-A free Personal Team can sign ordinary personal apps. It cannot support the
-complete Rift firewall lane. Live content-filter testing requires an Apple
-Developer Program team with matching capabilities and development profiles for
-the app and extension:
+## Sign for development
 
-- App Group
-- System Extension
-- Network Extension
+To test the network filter, you need an Apple Developer Program team. A free
+Personal Team can't sign the filter.
 
-This signed development lane does not require App Store submission or
-notarization. Sign the app and extension with an Apple Development identity and
-matching development profiles. Use the standard `content-filter-provider`
-entitlement value for both products, and keep System Integrity Protection (SIP)
-enabled. Register the shared App Group and assign it to both App IDs in the
-developer portal. With automatic signing, set `REGISTER_APP_GROUPS = YES` so the
-generated profiles explicitly authorize the shared App Group. Verify that each
-embedded profile includes that authorization. If Xcode keeps selecting an older
-profile, generate fresh macOS App Development profiles for both App IDs and
-select them explicitly. Apple's
-[Network Extension development guide](https://developer.apple.com/forums/thread/725805)
-describes this workflow:
+1. In the developer portal, create App IDs for `io.rift.firewall` and
+   `io.rift.firewall.filter` with these capabilities:
+   - App Groups
+   - System Extension
+   - Network Extensions
+2. Create an App Group and assign it to both App IDs.
+3. Sign the app and the extension with an Apple Development identity and
+   matching development profiles. Use the `content-filter-provider`
+   entitlement value for both.
+4. If you use automatic signing, set `REGISTER_APP_GROUPS = YES`. Check that
+   each embedded profile includes the App Group. If Xcode keeps an older
+   profile, create new macOS App Development profiles for both App IDs and
+   select them.
+5. Copy the signed app to `/Applications` and open that copy.
+6. Approve the system extension and the network filter when macOS asks.
 
-1. Copy the signed app to `/Applications` and launch that copy.
-2. Activate the embedded system extension from the app.
-3. Approve the extension and network filtering when macOS asks.
+Keep System Integrity Protection on. You don't need `systemextensionsctl`
+developer mode. For details, see Apple's
+[Network Extension development guide](https://developer.apple.com/forums/thread/725805).
 
-Neither disabling SIP nor enabling `systemextensionsctl` developer mode is a
-prerequisite for this development workflow. Developer ID distribution uses the
-separate signing and notarization procedure below.
+The app and the extension communicate through a Mach service named
+`group.io.rift.firewall.control.<version>.<build>`. The name must start with
+the App Group identifier, without the Team ID in front. It includes the version
+and build to avoid a
+[registration issue during upgrades](https://developer.apple.com/forums/thread/779395)
+(`FB17032197`).
 
-The shared Mach service name must start with the exact App Group identifier:
-`group.io.rift.firewall.control.<version>.<build>`. Do not prepend the Team ID to this service
-name when the App Group itself uses the `group.` prefix. The app and extension
-must use the same service name. Include the version and build to avoid the
-[Network Extension upgrade registration issue](https://developer.apple.com/forums/thread/779395)
-tracked by Apple as `FB17032197`.
+## Sign a release
 
-## Choose the distribution lane
+Rift is distributed as a Developer ID build on GitHub. Mac App Store
+distribution isn't set up.
 
-The intended paid lane is the Mac App Store. It requires an Apple Developer
-Program organization or individual account, App Store Connect access, an app
-record, agreements and banking/tax setup, and matching Mac App Store
-distribution profiles for the app and extension. Confirm that Apple has enabled
-the required Network Extension and System Extension capabilities for the exact
-App ID before treating submission as available. Validate the archive with
-App Store Connect and TestFlight before setting a publication date. App Store
-builds do not use the Developer ID notarization procedure below.
+A release needs:
 
-A GitHub binary is a separate direct-distribution lane. It requires Developer
-ID profiles and certificates plus notarization. Publishing source is free.
-Source users can run only the non-filtering lane unless they provide their own
-authorized team and identifiers.
+- A Team ID, supplied outside the source
+- Developer ID profiles for `io.rift.firewall` and `io.rift.firewall.filter`
+- The App Group, the Mach service, the Network Extension entitlement, and the
+  hardened runtime
 
-## Sign and verify a direct-distribution release
+The command-line tool, `Contents/Helpers/riftctl`, has the identifier
+`io.rift.firewall.cli`. It has no App Group, Network Extension, keychain,
+database, or network entitlement.
 
-Release signing requires a Team identifier supplied outside the source. Use
-separate, matching Developer ID profiles for `io.rift.firewall` and
-`io.rift.firewall.filter`. Configure the App Group, global Mach service,
-restricted Network Extension entitlement, and hardened runtime.
+When you sign by hand:
 
-The embedded `Contents/Helpers/riftctl` identifier is
-`io.rift.firewall.cli`. It has no App Group, Network Extension, Keychain-group,
-database, or network-client entitlement.
-
-Follow these steps:
-
-1. Sign `riftctl` and the system extension before the host app. Add timestamps.
-2. Do not use `codesign --deep`.
-3. Verify the designated requirements and entitlements for all three products.
-4. Notarize and staple the release.
-5. Install the app in `/Applications`.
-6. Approve both macOS surfaces.
-7. Run the serialized filter matrix.
-8. Test uninstall and recovery.
-
-Signed and notarized outputs are traceable, but they are not promised to be
-byte-identical. Timestamps and notarization tickets vary.
-
-## Use the embedded CLI
-
-Invoke the app-bundled CLI at
-`/Applications/Rift.app/Contents/Helpers/riftctl`. A user can create a symlink
-in an existing personal `PATH`. Rift never writes `/usr/local/bin` or edits
-shell startup files.
+1. Sign `riftctl` and the system extension before the app, with timestamps.
+2. Don't use `codesign --deep`.
+3. Check the designated requirement and entitlements of all three products.
+4. Notarize the release and staple the ticket.
 
 ## Publish an update
 
 Installed copies of Rift use Sparkle to check
 `https://github.com/kewonit/rift/releases/latest/download/appcast.xml` once a
-day. They install a new version only when it carries Rift's EdDSA update
-signature and a Developer ID signature from the same team. The new copy then
-replaces the system extension by itself when it opens.
+day. They install a new version only if it has Rift's EdDSA update signature
+and a Developer ID signature from the same team. When the new copy opens, it
+replaces the system extension.
 
-1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in
-   `Configuration/Base.xcconfig`. Sparkle compares `CURRENT_PROJECT_VERSION`, so
-   it must always increase.
-2. Put the release notes under a `## <version>` heading in `CHANGELOG.md`,
-   matching `MARKETING_VERSION`. They become the GitHub release notes.
-3. Merge to `main`, then run `Scripts/release.sh --publish`. It builds, signs
-   inside out, notarizes, staples, signs the archive for Sparkle, writes
-   `appcast.xml`, and asks before it tags the version and creates the GitHub
-   release.
+1. Increase `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in
+   `Configuration/Base.xcconfig`. Sparkle compares `CURRENT_PROJECT_VERSION`,
+   so it must always increase.
+2. Add the release notes to `CHANGELOG.md` under a `## <version>` heading that
+   matches `MARKETING_VERSION`. They become the GitHub release notes.
+3. Merge to `main`, then run `Scripts/release.sh --publish`.
 
-The script reads the Developer ID identity, provisioning profiles, notary
-profile (`RIFT_NOTARY_PROFILE`, default `rift`) and Sparkle key
-(`RIFT_SPARKLE_ACCOUNT`, default `rift`) from the Mac. None of them are in the
-repository. Back up the Sparkle key with Sparkle's `generate_keys -x`: without
-it, installed copies can't accept a new version.
+The script builds, signs, notarizes, staples, signs the archive for Sparkle,
+and writes `appcast.xml`. It asks before it tags the version and creates the
+GitHub release. Without `--publish`, it builds into `.build/release/` and
+stops. To test an update before you publish it, use `--download-base` with a
+local web server.
 
-Without `--publish`, the script builds everything in `.build/release/` and
-stops. Use `--download-base` with a local web server to test an update before
-publishing it.
+The script reads these from the Mac:
 
+- The Developer ID identity and provisioning profiles
+- The notary profile, `RIFT_NOTARY_PROFILE` (default `rift`)
+- The Sparkle key, `RIFT_SPARKLE_ACCOUNT` (default `rift`)
+
+None of them are in the repository. Back up the Sparkle key with Sparkle's
+`generate_keys -x`. Without it, installed copies can't accept a new version.
+
+## Keep symbols
+
+A Release build creates three symbol bundles:
+
+- `Rift.app.dSYM`
+- `io.rift.firewall.filter.systemextension.dSYM`
+- `riftctl.dSYM`
+
+Keep them privately, with the source revision and the SHA-256 hash of each
+published file. They aren't included in the download.
+
+## Reproducibility
+
+Rift 0.5.0 was built on macOS 27.0.1 (`26A434`) with Xcode 27.2 (`27B52`) and
+Swift 6.4.2. GitHub Actions uses the same Xcode. Older Swift toolchains don't
+compile string catalogs in Swift packages, so some package tests fail with
+them.
+
+Compiled policies are deterministic. Whole app builds aren't byte-for-byte
+reproducible, and signatures, timestamps and notarization tickets differ on
+every build. To trace a release to its source, use the source tag, the
+dependency locks, the toolchain above, the symbol bundles, and the published
+hashes.
+
+## Dependencies
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| GRDB.swift | 7.10.0 | MIT | The app's configuration and history databases |
+| Swift Argument Parser | 1.8.2 | Apache-2.0 | `riftctl` arguments |
+| Sparkle | 2.10.0 | MIT | Updates, in the app only |
+| ip-location-db server-country | `6953822` | PDDL-1.0 | `ip-country.bin`, the Map's country lookup |
+| OpenStreetMap undersea cables | Snapshot 2026-10-25 | ODbL-1.0 | Cable lines in `network-map.json` |
+| Natural Earth admin-0 countries | 1:50m 5.1.1 | Public domain | `country-grid.bin`, country labels and land |
+
+The three lockfiles pin every package to an exact revision.
+`Scripts/release-local-audit.sh` checks that the lockfiles, the
+[SBOM](sbom.spdx.json) and the [third-party notices](../../THIRD_PARTY_NOTICES.md)
+list the same revisions. `Scripts/build-network-data.sh` rebuilds the map data
+and checks each source against a pinned SHA-256 hash.
+
+Before you change a dependency, review its license, its own dependencies, and
+which products link it.
