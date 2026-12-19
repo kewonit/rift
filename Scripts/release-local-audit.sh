@@ -9,7 +9,7 @@ plutil -lint "$ROOT/Rift.xcodeproj/project.pbxproj" "$ROOT"/Configuration/*.plis
 jq empty "$ROOT/docs/release/sbom.spdx.json"
 
 for required in CHANGELOG.md CONTRIBUTING.md LICENSE PRIVACY.md README.md \
-  SECURITY.md THIRD_PARTY_NOTICES.md docs/release/reproducibility.md \
+  SECURITY.md THIRD_PARTY_NOTICES.md docs/release/build-signing.md \
   .github/workflows/nonfiltering.yml; do
   if [[ ! -s "$ROOT/$required" ]]; then
     print -u2 "missing source-release material: $required"

@@ -1,29 +1,34 @@
 # Contributing
 
-Read the [Rift overview](README.md) for the unsigned source lane and its
-signing boundary.
+## Set up
 
-## Prepare your environment
+Use Xcode 27.2 or later. Rift uses Swift 6 with strict concurrency checking.
 
-Use Xcode 27.2 or newer with Swift 6 strict concurrency. Run
-`Scripts/release-local-audit.sh` for the Apple silicon local lane, and make sure
-it passes before you open a pull request. The unsigned, non-filtering GitHub
-Actions job runs on `main`.
+Before you open a pull request, run:
 
-## Keep changes safe
+```sh
+./Scripts/release-local-audit.sh
+```
 
-- Keep production files below 500 lines.
-- Preserve existing formatting.
-- Add bounded tests for parsers and state machines.
-- Do not add payload capture, remote lookups of destination addresses, insecure
-  blocklist URLs, broad signing requirements, or unbounded buffers. Map data
-  stays bundled; rebuild it with `Scripts/build-network-data.sh`.
+The audit runs the package tests, builds an unsigned Release copy, and checks
+the source tree. GitHub Actions runs the unsigned build on `main`.
 
-## Work with signed features
+To check interface changes without the filter, use the
+[UI fixtures](docs/testing/ui-fixtures.md).
 
-Ordinary contributors cannot run the signed Network Extension lane. It requires
-Apple's restricted entitlement, matching app and extension profiles, and macOS
-approval.
+## Rules for changes
 
-Never commit team identifiers, signing identities, profiles, certificates,
-notary credentials, or fixture secrets.
+- Keep each production Swift file under 500 lines.
+- Follow the existing formatting.
+- Add tests with fixed size limits for parsers and state machines.
+- Don't add packet capture, remote IP lookups, blocklist downloads over HTTP,
+  broad signing requirements, or unbounded buffers.
+- Keep map data bundled. To rebuild it, run `Scripts/build-network-data.sh`.
+
+## Signed builds
+
+To test the network filter, you need an Apple Developer Program team with the
+Network Extension entitlement. See [Build and sign Rift](docs/release/build-signing.md).
+
+Don't commit Team IDs, signing identities, profiles, certificates, notarization
+credentials, or secrets.

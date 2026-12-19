@@ -2,22 +2,30 @@
 
 ## Report a vulnerability
 
-Report suspected vulnerabilities privately through GitHub's [private
-vulnerability reporting](https://github.com/kewonit/rift/security/advisories/new).
-Don't open a public issue for a vulnerability. Include the affected version,
-macOS build, redacted reproduction steps, and whether filtering was enabled. Do not include connection metadata, policy contents,
-signing keys, provisioning profiles, or notarization credentials in a public
-report.
+Report vulnerabilities through GitHub's
+[private vulnerability reporting](https://github.com/kewonit/rift/security/advisories/new).
+Don't open a public issue.
 
-The project publishes no security bounty or release SLA.
+Include:
+
+- The Rift version and macOS build
+- Steps to reproduce, with private details removed
+- Whether the network filter was on
+
+Don't include connection data, rules, signing keys, provisioning profiles, or
+notarization credentials.
+
+Rift has no bug bounty and no response-time commitment.
 
 ## Supported versions
 
-Only the latest release gets security fixes. They ship in the next release.
+Only the latest release gets security fixes. Fixes ship in the next release.
 
-## Security boundaries
+## Scope
 
-Rift fails open when no compatible, validated policy is available. The integrity
-claim does not cover a root attacker. After a sandbox or discretionary access
-control (DAC) compromise, same-user code can change editable configuration. It
-must not directly write the extension's root-owned durable policy cache.
+- If the filter has no valid policy, it allows connections.
+- Rift doesn't protect against a process with root access.
+- Code running as you that escapes the sandbox can change the app's
+  configuration. It can't write the filter's root-owned policy files.
+
+For details, see the [threat model](docs/security/threat-model.md).

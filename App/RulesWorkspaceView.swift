@@ -34,7 +34,7 @@ struct RulesWorkspaceView: View {
                 Text(deleteMessage)
             }
             .confirmationDialog(importTitle, isPresented: importPresented, titleVisibility: .visible) {
-                Button("Import") { Task { await model.confirmImport() } }
+                Button("Import") { model.confirmImport() }
                 Button("Cancel", role: .cancel) { model.cancelImport() }
             } message: {
                 Text(model.pendingImport?.summary ?? "")

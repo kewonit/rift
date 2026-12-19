@@ -446,9 +446,15 @@ final class RulesWorkspaceController {
         }
     }
 
-    func confirmImport() async {
+    /// Takes the pending import at once: closing the dialog clears it before
+    /// a task would run.
+    func confirmImport() {
         guard let pending = pendingImport else { return }
         pendingImport = nil
+        Task { await importRules(pending) }
+    }
+
+    private func importRules(_ pending: PendingRuleImport) async {
         do {
             let (result, added) = try await controlPlane.importRules(pending.payload)
             if await focusRuleIDsAfterReload(added) == .loadFailed { await reload() }

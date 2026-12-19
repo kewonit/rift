@@ -1,155 +1,169 @@
 # Privacy
 
-Rift makes firewall decisions on the Mac. It does not use analytics, an
-advertising SDK, a telemetry service, automatic diagnostics upload, or
-packet-payload capture. It doesn't send destination IP addresses to any
-service. Rift subscribes to no blocklist or rule group on its own; it downloads
-one only from a web address you enter, as described under
-[Subscriptions](#subscriptions). It checks GitHub once a day
-for software updates, as described under [Update checks](#update-checks).
+Rift makes firewall decisions on the Mac. It has no analytics, advertising
+code, or telemetry. It doesn't read packet contents, doesn't upload
+diagnostics, and doesn't send destination IP addresses to any service.
 
-## Data kept on the Mac
+Rift connects to the internet only for these reasons:
 
-- The signed app's local container stores editable configuration: rules,
-  profiles, groups, blocklist metadata, app and process identity conditions,
-  notes, and local settings.
-- The system extension's separate, root-owned container stores only the
-  validated compiled current and previous policies, ownership state, bounded
-  expiry metadata, and recovery indexes. It does not store connection history.
-- Setup offers to keep connection history for 7 days, so you can review what
-  connected, and suggests it when you choose Allow and Watch. If you turn it
-  off, Rift saves no connection history. Optional activity then keeps at
-  most 10 recent connections in memory for five minutes while the Map page is
-  visible, or five when only the menu panel is open. Collection stops and
-  these buffers are released when all activity views are hidden, minimized,
-  fully obscured, or closed. Rules and prompt handling remain active.
-- Persistent history keeps up to the number of connections you choose in
-  Settings › History, from 1,000 to 200,000 (50,000 unless you change it), for
-  the number of days you choose, from 1 day to a year (30 days unless you
-  change it, or 7 when turned on in setup), whichever limit comes first.
-  It contains bounded decision metadata and close-reported byte totals when
-  macOS supplies them. The metadata includes the process ID and the path of
-  the program that connected, which can contain your account name. A JSON
-  history export includes them; diagnostics never do. Existing history
-  preferences are preserved. Turning
-  recording off keeps old logs; deleting them requires Clear History.
-  Privacy-hidden decisions do not enter visible history or aggregates.
-- Rule-use counters are separate from connection history. Users can clear them
-  separately. New usage is recorded only while persistent history is enabled.
-- Whether the configuration is locked is saved in the app's local preferences.
-  Unlocking uses the Touch ID or password prompt macOS shows; Rift never sees
-  your fingerprint or password.
-- Rift keeps notifications private by default. It never includes complete URLs
-  or packet contents in prompts, history, logs, or diagnostics.
-- Rift reads application names and icons only from installed local apps. It
-  shows artwork only when a candidate exactly matches the recorded code-signing
-  identity. It caches artwork in memory, does not add it to history or exports,
-  and never uploads it. Unavailable or ambiguous matches use a generic icon.
-- If you place this Mac on the map, Rift saves that location in the app's local
-  preferences, rounded to `0.25°`. Rift never looks up your location: it makes
-  no IP-address request and doesn't use Location Services. Choose **Clear My
-  Location** in the map's **My Location** menu to remove it.
+- A daily update check, described in [Update checks](#update-checks)
+- Blocklists and rule groups you subscribe to, described in
+  [Subscriptions](#subscriptions)
+- Map imagery from Apple Maps, described in [Map](#map)
 
-## Map network behavior
+This page describes Rift 0.5.0.
 
-The Live Map uses Apple MapKit for map imagery, labels, and geographic context.
-MapKit communicates with Apple while the map is visible and when you pan or
-zoom. Rift doesn't give Apple destination IP addresses, hostnames, application
-identities, rules, firewall decisions, or connection history.
+## Data stored on the Mac
 
-To show which undersea cables a connection likely uses, Rift looks up the
-country of each destination address in a table bundled with the app. The lookup
-happens on the Mac; Rift sends the address nowhere. Rift then estimates a path
-from the location you placed to that country across the bundled cable map. The
-country can be wrong for VPNs, relays, and content delivery networks, and the
-path is an estimate, not the route your data actually takes. Countries and
-paths are shown only while the map is open and aren't saved.
+### Configuration
+
+The app stores your rules, profiles, groups, blocklists, notes, and settings in
+its own container. Rules include the code identity or path of each app.
+
+The filter stores only the compiled policy, a backup copy, expiry records, and
+recovery state, in a root-owned folder. It doesn't store connection history.
+
+### Connection history
+
+Setup offers to keep connection history for 7 days. You can turn it off in
+setup or in **Settings › History**.
+
+With history off, Rift saves no connections. It keeps up to 10 recent
+connections in memory for 5 minutes while the Map is visible, or 5 while only
+the menu-bar panel is open, and clears them when these views close.
+
+With history on, Rift keeps connections until either limit in **Settings ›
+History** is reached:
+
+| Limit | Range | Default |
+|---|---|---|
+| Connections | 1,000 to 200,000 | 50,000 |
+| Days | 1 day to 1 year | 30 days, or 7 when turned on in setup |
+
+Each entry includes the decision, the destination, byte totals when macOS
+reports them, the process ID, and the path of the program. The path can
+contain your account name. A JSON history export includes these fields.
+Diagnostics don't.
+
+Turning history off keeps existing entries. To delete them, choose **Clear
+History**.
+
+Rule-use counters are stored separately from history and recorded only while
+history is on. You can clear them separately.
+
+### Other data
+
+- **Lock state.** Whether the configuration is locked is saved in the app's
+  preferences. Unlocking uses the macOS Touch ID or password prompt. Rift never
+  sees your fingerprint or password.
+- **App icons.** Rift reads app names and icons from apps installed on the Mac.
+  It shows an icon only when the app's code signature matches. Icons stay in
+  memory and aren't saved or exported.
+- **Your location on the Map.** If you place this Mac on the Map, Rift saves
+  the location rounded to 0.25°. Rift doesn't look up your location or use
+  Location Services. To remove it, choose **Clear My Location** in the Map's
+  **My Location** menu.
+- **Hidden apps.** Connections from apps you hide for privacy don't appear in
+  history or totals.
+
+Notifications, prompts, history, logs and diagnostics never include full URLs
+or packet contents. Notifications include destinations only if you turn on
+**Show destination details** in **Settings › Alerts**.
+
+## Map
+
+The Map uses Apple Maps for imagery and labels. Apple Maps contacts Apple while
+the Map is visible and when you pan or zoom. Rift doesn't send Apple any
+addresses, hostnames, apps, rules, decisions, or history.
+
+To draw routes, Rift looks up each destination's country in a table bundled
+with the app, on the Mac. It then estimates a path from your location to that
+country over the bundled cable map. Countries and paths are shown only while
+the Map is open and aren't saved. They can be wrong for VPNs, relays, and
+content delivery networks.
 
 ## Switching profiles by network
 
-**Settings › Networks** is off until you turn it on. Rift then remembers the
-networks the Mac joins, on this Mac only, so you can choose a profile for each.
-It recognizes a network by its router's address. If you also turn on
-**Recognize Wi-Fi networks by name**, macOS asks whether Rift may use Location
-Services, because macOS lets apps read Wi-Fi names only with that permission.
-Rift reads only the network's name and never asks for the Mac's location.
+**Settings › Networks** is off by default. When you turn it on, Rift remembers
+the networks the Mac joins, on this Mac only, so you can choose a profile for
+each. It recognizes a network by its router's address.
+
+If you also turn on **Recognize Wi-Fi networks by name**, macOS asks whether
+Rift can use Location Services, because macOS requires that permission to read
+Wi-Fi names. Rift reads only the network name.
 
 ## Subscriptions
 
-If you subscribe to a blocklist in **Settings › Blocklists**, Rift downloads it
-from the address you entered right away, then checks for a new version while
-Rift is running as often as you choose for that list (every hour, day or week,
-or only when you ask; daily unless you change it), and when you choose
-**Update Now** or **Update All Subscriptions**.
+Rift downloads a blocklist or rule group only from an address you enter. It
+suggests no lists and adds no subscriptions by itself.
 
-If you subscribe to a rule group with **Subscribe to Rule Group…** on the Rules
-page, Rift downloads the `.lsrules` file from the address you entered, shows
-what it would add, and adds nothing until you confirm. It then checks the file
-as often as you choose for that group, the same way as a blocklist, and when
-you choose **Update Now**. Unless you turn it off for that group, allow rules
-that arrive in an update stay off until you turn them on.
+- **Blocklists.** Subscribe in **Settings › Blocklists**. Rift downloads the
+  list, then checks for a new version while it's running: every hour, day, or
+  week, or only when you choose **Update Now** or **Update All
+  Subscriptions**. The default is daily.
+- **Rule groups.** Subscribe with **Subscribe to Rule Group…** on the Rules
+  page. Rift downloads the `.lsrules` file and shows what it would add. It adds
+  nothing until you confirm. It checks for updates on the same schedule as a
+  blocklist. By default, Allow rules that arrive in an update stay off until
+  you turn them on.
 
-Rift downloads only over HTTPS, sends no cookies and no details about the Mac,
-and identifies itself only as "Rift". The server sees your IP address and when
-Rift checks, as with any download. Removing the blocklist or rule group stops
-the checks. Rift suggests no lists or groups and never adds a subscription by
-itself.
+Rift downloads only over HTTPS. It sends no cookies or details about the Mac
+and identifies itself as "Rift". The server sees your IP address and the time
+of each check. Removing the subscription stops the checks.
 
-## Explaining a connection
+## Connection explanations
 
-Alert details and the Map inspector describe common macOS services from notes
-that ship inside Rift, so nothing is looked up. For an app signed with a
-Developer ID or from the Mac App Store, they also show what the app's developer
-says a connection is for, and what blocking it would break, from the Internet
-Access Policy file the developer ships inside the app. Rift reads that file
-from the app on disk, uses it only when the app's signature covers it, and
-keeps it in memory only. When history is on and has been recording for at
-least a day, an alert can also say it's the first time the app has connected
-to a domain; that comes from your history on this Mac. **Search the Web** opens
-your browser with a DuckDuckGo search for the app's identifier and the
-destination. Rift sends nothing itself, and the search happens only when you
-click it.
+Alerts and the Map inspector describe common macOS services using notes built
+into Rift.
+
+For apps signed with a Developer ID or from the Mac App Store, they also show
+the app's Internet Access Policy, if the developer includes one. Rift reads it
+from the app on disk, uses it only if the app's signature covers it, and keeps
+it in memory only.
+
+If history has been on for at least a day, an alert can say that this is the
+first time an app has connected to a domain. This comes from your history on
+the Mac.
+
+**Search the Web** opens your browser with a DuckDuckGo search for the app's
+identifier and the destination. The search happens only when you click it.
 
 ## Update checks
 
-Rift checks for a new version once a day by downloading a small feed from
-GitHub. GitHub sees your IP address and Rift's version in that request, as with
-any download. Rift sends no connections, rules, history, or details about the
-Mac. Turn off **Check for updates automatically** in **Settings › General** to
-stop the daily check; **Check for Updates…** in the Rift menu still works.
+Once a day, Rift downloads a small update feed from GitHub. GitHub sees your IP
+address and Rift's version. Rift sends no connections, rules, history, or
+details about the Mac.
 
-An update installs only when it's signed with Rift's update key and by the same
-Apple Developer ID team as the copy you have. Every release is also notarized
+To stop the daily check, turn off **Check for updates automatically** in
+**Settings › General**. **Check for Updates…** in the Rift menu still works.
+
+Rift installs an update only if it's signed with Rift's update key and by the
+same Apple Developer ID team as the installed copy. Every release is notarized
 by Apple.
 
-## Exports and sharing
+## Exports
 
-Configuration archives exclude history, counters, machine identifiers, policy
-lineage and generation, and signing material. They include blocklist and rule
-group subscription addresses, alert settings, and **Settings › Networks**, so a
-restore brings those back too. When profile switching by network is on, that
-means the names of remembered networks, which can include Wi-Fi names and
-router addresses. Rules exported as a rule set or as a `.lsrules` file contain
-the apps' code identifiers or executable paths, destinations, and notes.
-Diagnostics are created only after
-a user action. They preview their contents, default to aggregate and redacted
-state, and are never uploaded automatically. Optional recent activity and rule
-summaries use fresh pseudonyms that are linkable only within that bundle.
+| Export | Includes | Excludes |
+|---|---|---|
+| Configuration archive | Rules, profiles, groups, blocklists, subscription addresses, alert settings, **Settings › Networks** (network names and router addresses) | History, counters, machine identifiers, signing material |
+| Rules or `.lsrules` file | App identifiers or paths, destinations, notes | Everything else |
+| Diagnostics | Counts and redacted state. Optional recent activity and rule summaries use pseudonyms that are only consistent within one file. | Readable destinations, paths, and rule contents |
 
-`riftctl` can show status and profiles and save redacted diagnostics. It can
-export connection history only after you turn on **Allow access from
-Terminal** in **Settings › Advanced**, because any app running as you can run
-`riftctl`.
+Rift creates diagnostics only when you ask. It shows their contents first and
+never uploads them.
 
-Exported files are outside Rift's control. Review them before sharing. Use a
-secure channel. Do not include private traffic data or Apple signing credentials
-in a public issue.
+`riftctl` can show status and profiles and save diagnostics. It can export
+history only if you turn on **Allow access from Terminal** in **Settings ›
+Advanced**, because any app running as you can run `riftctl`.
 
-## Removal and recovery
+Review exported files before you share them. Don't post connection data or
+Apple signing credentials in a public issue.
 
-In-app extension removal keeps editable configuration and history unless the
-user clears them separately. Deleting the app without completing removal can
-leave the approved system extension and its last durable policy active. Follow
-the recovery steps in [runtime limitations and recovery](docs/release/runtime-limitations.md).
+## Removing Rift
 
-This page describes Rift 0.5.0.
+Uninstalling the network filter keeps your configuration and history. Clear
+them separately.
+
+If you delete the app without uninstalling the filter first, the filter and its
+last policy can stay active. See
+[Recover from a problem](docs/release/runtime-limitations.md#recover-from-a-problem).

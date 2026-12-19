@@ -356,7 +356,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gère le relais privé iCloud et les autres proxys réseau gérés par macOS."
+            "value" : "Gère le Relais privé iCloud et les autres proxys réseau gérés par macOS."
           }
         }
       }
@@ -782,7 +782,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicia sesión en tu cuenta de Apple y la mantiene autenticada para los servicios de Apple."
+            "value" : "Inicia sesión en tu Cuenta de Apple y la mantiene autenticada para los servicios de Apple."
           }
         },
         "fr" : {

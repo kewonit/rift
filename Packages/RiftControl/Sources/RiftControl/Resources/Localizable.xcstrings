@@ -79,7 +79,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " • por defecto"
+            "value" : " • de forma predeterminada"
           }
         },
         "fr" : {
@@ -1456,13 +1456,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Regel wird übersprungen, weil Rift sie nicht wie angegeben anwenden kann, etwa eine für ICMP oder ein anderes Benutzerkonto."
+                  "value" : "%lld Regel wird übersprungen, weil Rift sie nicht wie angegeben anwenden kann, etwa eine für ICMP oder einen anderen Benutzeraccount."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Regeln werden übersprungen, weil Rift sie nicht wie angegeben anwenden kann, etwa solche für ICMP oder ein anderes Benutzerkonto."
+                  "value" : "%lld Regeln werden übersprungen, weil Rift sie nicht wie angegeben anwenden kann, etwa solche für ICMP oder einen anderen Benutzeraccount."
                 }
               }
             }
@@ -3199,7 +3199,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demander pour les nouvelles connexions sans règle."
+            "value" : "Demander quoi faire des nouvelles connexions sans règle."
           }
         }
       }
@@ -3293,7 +3293,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquer sauf autorisé"
+            "value" : "Bloquer sauf autorisation"
           }
         }
       }
@@ -4350,7 +4350,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du nicht rechtzeitig antwortest, wird die Verbindung blockiert. Das gilt auch für Verbindungen, die eine Antwort bräuchten, während Rift nicht geöffnet ist. Bevor du dich anmeldest oder während ein anderes Benutzerkonto diesen Mac verwendet, werden sie weiterhin erlaubt."
+            "value" : "Wenn du nicht rechtzeitig antwortest, wird die Verbindung blockiert. Das gilt auch für Verbindungen, die eine Antwort bräuchten, während Rift nicht geöffnet ist. Bevor du dich anmeldest oder während ein anderer Benutzeraccount diesen Mac verwendet, werden sie weiterhin erlaubt."
           }
         },
         "es" : {
@@ -4572,7 +4572,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es ist nicht mit Apples Berechtigung für Netzwerkfilter signiert und kann daher keine Verbindungen sehen oder blockieren."
+            "value" : "Sie ist nicht mit Apples Berechtigung für Netzwerkfilter signiert und kann daher keine Verbindungen sehen oder blockieren."
           }
         },
         "es" : {
@@ -6322,7 +6322,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rift blockiert jede Verbindung, die keine Regel erlaubt. Apps ohne erlaubende Regel verlieren den Netzwerkzugriff. Rift filtert nur TCP und UDP, anderer Datenverkehr wie Ping wird also nicht blockiert."
+            "value" : "Rift blockiert jede Verbindung, die keine Regel erlaubt. Apps ohne Erlauben-Regel verlieren den Netzwerkzugriff. Rift filtert nur TCP und UDP, anderer Datenverkehr wie Ping wird also nicht blockiert."
           }
         },
         "es" : {
@@ -7302,7 +7302,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette destination, tout port"
+            "value" : "Cette destination, tous les ports"
           }
         }
       }
@@ -7378,7 +7378,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Name enthält internationale Buchstaben, die in der Form xn-- angezeigt werden. Prüfe, dass er keinen dir bekannten Namen nachahmt."
+            "value" : "Dieser Name enthält internationale Buchstaben, die in der Form xn-- angezeigt werden. Stelle sicher, dass er keinen dir bekannten Namen nachahmt."
           }
         },
         "es" : {
@@ -7469,7 +7469,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Um auch die %lld aufgeführten Ziele der Datei zu blockieren, importiere sie in Einstellungen › Sperrlisten."
+                  "value" : "Um auch das %lld aufgeführte Ziel der Datei zu blockieren, importiere sie in Einstellungen › Sperrlisten."
                 }
               },
               "other" : {
