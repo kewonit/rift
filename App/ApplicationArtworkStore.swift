@@ -52,6 +52,14 @@ final class ApplicationArtworkStore {
         "Books": "com.apple.iBooksX",
         "Podcasts": "com.apple.podcasts",
         "TV": "com.apple.TV",
+        "News": "com.apple.news",
+        "Slack": "com.tinyspeck.slackmacgap",
+        "Spotify": "com.spotify.client",
+        "Figma": "com.figma.Desktop",
+        "zoom.us": "us.zoom.xos",
+        "Discord": "com.hnc.Discord",
+        "Visual Studio Code": "com.microsoft.VSCode",
+        "WhatsApp": "net.whatsapp.WhatsApp",
     ]
     private let usesFixtureArtwork: Bool
 #endif

@@ -4,7 +4,7 @@ Rift is an open-source network firewall for Apple silicon Macs. It shows which
 apps connect where, draws each connection's likely route across the world's
 undersea cables, and lets you allow or block apps and sites.
 
-![Rift's Map page in dark mode, showing a connection's route to Japan and its details](docs/images/map.webp)
+![Rift in dark mode: the Map page traces connections from San Francisco to Europe above a table of apps and decisions, the Rules page sits behind it, and a connection alert asks whether Slack may connect to wss-primary.slack.com](docs/images/overview.webp)
 
 > **Early release.** Signed live-filtering, clean-install, fault, and soak
 > testing are not complete. Don't treat Rift as an independently verified
