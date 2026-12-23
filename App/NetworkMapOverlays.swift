@@ -196,7 +196,8 @@ enum RouteSmoothing {
 final class NetworkMapContainerView: NSView {
     let mapView = MKMapView()
     var appearanceChanged: (() -> Void)?
-    var sizeChanged: (() -> Void)?
+    /// Called before the map resizes, which it reports as a region change.
+    var sizeWillChange: (() -> Void)?
     var showsPlacementCursor = false {
         didSet { if showsPlacementCursor != oldValue { window?.invalidateCursorRects(for: self) } }
     }
@@ -216,9 +217,8 @@ final class NetworkMapContainerView: NSView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
+        if newSize != frame.size { sizeWillChange?() }
         super.setFrameSize(newSize)
-        if changed { sizeChanged?() }
     }
 
     override func resetCursorRects() {

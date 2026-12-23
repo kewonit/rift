@@ -50,8 +50,8 @@ struct NetworkMapView: NSViewRepresentable {
         container.appearanceChanged = { [weak coordinator = context.coordinator] in
             coordinator?.refreshStyle()
         }
-        container.sizeChanged = { [weak coordinator = context.coordinator] in
-            coordinator?.paneResized()
+        container.sizeWillChange = { [weak coordinator = context.coordinator] in
+            coordinator?.paneWillResize()
         }
         return container
     }
@@ -335,12 +335,16 @@ struct NetworkMapView: NSViewRepresentable {
                 y: (180 - frame.y) * degree - height / 2, width: width, height: height
             )
             fittedCountries = countries
+            // MapKit calls regionWillChange before this returns, and not at all
+            // if nothing moves.
             fitting = true
             mapView.setVisibleMapRect(rect, animated: animated && parent?.reduceMotion == false)
+            fitting = false
         }
 
-        /// The pane changed size, so fit again unless the user has moved the map.
-        func paneResized() {
+        /// Fits again once the pane stops changing size, unless the user has moved
+        /// the map.
+        func paneWillResize() {
             guard fittedCountries != nil else { return }
             resizing = true
             refitTask?.cancel()
@@ -418,10 +422,6 @@ struct NetworkMapView: NSViewRepresentable {
             guard !fitting, !resizing else { return }
             fittedCountries = nil
             leftOverview = false
-        }
-
-        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            fitting = false
         }
 
         // MARK: Placing the user's location
