@@ -45,7 +45,8 @@ final class StatusMenuActions {
         case .setProfile(let id): setProfile(id)
         case .reviewWaiting: session.showWaitingConnections()
         case .reviewApps: show(.review)
-        case .allowForFiveMinutes(let id): allowForFiveMinutes(id)
+        case .allowForFiveMinutes(let id):
+            if let row = model.rows[id] { allowForFiveMinutes(row) }
         case .showConnection(let id):
             controller.markRecentDenyViewed()
             session.requestedMonitorEventID = id
@@ -125,8 +126,8 @@ final class StatusMenuActions {
 
     /// Allows a blocked connection the way the Map does, with the narrowest
     /// useful scope.
-    private func allowForFiveMinutes(_ id: String, overridesBlocklist: Bool = false) {
-        guard let row = model.rows[id], let breadth = MonitorRuleScope.options(for: [row]).first else { return }
+    private func allowForFiveMinutes(_ row: MonitorEventRow, overridesBlocklist: Bool = false) {
+        guard let breadth = MonitorRuleScope.options(for: [row]).first else { return }
         change {
             do {
                 let change = try await self.controller.applyMonitorRule(
@@ -140,7 +141,7 @@ final class StatusMenuActions {
                     message: String(localized: "This app can connect to \(RecentlyBlocked.server(row)) for 5 minutes. The server stays blocked for other apps."),
                     button: String(localized: "Allow for 5 Minutes")
                 ) else { return }
-                self.allowForFiveMinutes(id, overridesBlocklist: true)
+                self.allowForFiveMinutes(row, overridesBlocklist: true)
             } catch ControlPlaneController.RuleCommandError.permanentRuleConflict(let rule) {
                 self.results.post(String(localized: "A permanent rule blocks this server. Change that rule to allow it."), tone: .failure, ruleIDs: [rule])
             } catch ControlPlaneController.RuleCommandError.overriddenByRule(let rule) {
@@ -182,8 +183,11 @@ final class StatusMenuActions {
     private func quit() {
         let mode = model.mode ?? .degradedFallback
         if mode.quitNeedsConfirmation(waitingConnections: model.waitingConnections) {
+            let blocksUnanswered = controller.filterSupportsExtendedPolicy
+                && UserDefaults.standard.bool(forKey: UnansweredAlertSettings.blocksKey)
             guard confirm(
-                String(localized: "Quit Rift?"), message: mode.quitMessage, button: String(localized: "Quit Rift")
+                String(localized: "Quit Rift?"), message: mode.quitMessage(blocksUnanswered: blocksUnanswered),
+                button: String(localized: "Quit Rift")
             ) else { return }
         }
         NSApplication.shared.terminate(nil)
@@ -191,16 +195,16 @@ final class StatusMenuActions {
 
     // MARK: Results
 
-    /// Runs a change and makes sure its result is seen. The main window shows
-    /// results in its own line. Without it, an alert says what didn't work,
-    /// and a change that did work is already in the menu.
-    private func change(_ operation: @escaping @MainActor () async -> Void) {
+    /// Runs a change and makes sure its result is seen: in the main window's
+    /// own line, or in an alert when that window isn't in view. A new mode or
+    /// profile posts nothing, because its checkmark already shows it.
+    private func change(reportsSuccess: Bool = true, _ operation: @escaping @MainActor () async -> Void) {
         let earlier = results.current?.id
         Task { @MainActor in
             await operation()
-            guard let result = results.current, result.id != earlier, !WindowActions.shared.mainWindowIsOpen else { return }
+            guard let result = results.current, result.id != earlier, !WindowActions.shared.mainWindowIsInView else { return }
             results.dismiss()
-            if result.tone != .success || !result.offersUndo { alert(result) }
+            if reportsSuccess || result.tone != .success { alert(result) }
         }
     }
 
@@ -208,10 +212,18 @@ final class StatusMenuActions {
         let alert = NSAlert()
         alert.messageText = result.message
         alert.addButton(withTitle: String(localized: "OK"))
-        if !result.ruleIDs.isEmpty { alert.addButton(withTitle: String(localized: "Show Rule")) }
-        guard Self.show(alert) == .alertSecondButtonReturn else { return }
-        session.requestedRuleIDs = result.ruleIDs
-        show(.rules)
+        if result.offersUndo, controller.canUndoRuleChange {
+            alert.addButton(withTitle: String(localized: "Undo"))
+            guard Self.show(alert) == .alertSecondButtonReturn else { return }
+            change(reportsSuccess: false) { await self.session.undoRuleChange().value }
+        } else if !result.ruleIDs.isEmpty {
+            alert.addButton(withTitle: String(localized: "Show Rule"))
+            guard Self.show(alert) == .alertSecondButtonReturn else { return }
+            session.requestedRuleIDs = result.ruleIDs
+            show(.rules)
+        } else {
+            _ = Self.show(alert)
+        }
     }
 
     private func confirm(_ title: String, message: String, button: String) -> Bool {
@@ -238,9 +250,10 @@ final class WindowActions {
     fileprivate var openWindow: OpenWindowAction?
     fileprivate var openSettings: OpenSettingsAction?
 
-    var mainWindowIsOpen: Bool {
-        !NSApplication.shared.isHidden && NSApplication.shared.windows.contains {
-            $0.identifier?.rawValue == "main" && $0.isVisible && !$0.isMiniaturized
+    /// False when it's closed, minimized, covered, or on another desktop.
+    var mainWindowIsInView: Bool {
+        NSApplication.shared.windows.contains {
+            $0.identifier?.rawValue == "main" && $0.isVisible && $0.occlusionState.contains(.visible)
         }
     }
 

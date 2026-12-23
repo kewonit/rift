@@ -105,16 +105,21 @@ enum FixturePreviewOptions {
         }
     }
 
+    /// Shortly before launch, or long before with a filter that went quiet.
+    static let lastConnectionSeen = Date().addingTimeInterval(
+        value(after: "--ui-fixture-status") == "silent" ? -FilterLiveness.silenceThreshold - 120 : -4
+    )
+
     /// Shows one status instead of Preview, for reviewing how each state reads.
     static var statusInputs: ProtectionInputs? {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "--ui-fixture-status"),
-              arguments.indices.contains(flag + 1) else { return nil }
+        guard let name = value(after: "--ui-fixture-status") else {
+            return MonitorFixtureData.scenario == .healthSetup ? ProtectionInputs(lifecycle: .notInstalled) : nil
+        }
         var healthy = ProtectionInputs(
             lifecycle: .enabled, controller: .connected(.ready), filterServiceConfirmed: true,
             hasActivePolicy: true, desiredKnown: true, rulesMatchDesired: true, mode: .silentAllow
         )
-        switch arguments[flag + 1].lowercased() {
+        switch name {
         case "cannot-filter": return ProtectionInputs(buildCanFilter: false)
         case "unreadable":
             return ProtectionInputs(lifecycle: .enabled, hasActivePolicy: true, configurationUnreadable: true)

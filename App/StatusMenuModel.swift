@@ -88,16 +88,7 @@ final class StatusMenuModel {
     }
 
     func loadRecentlyBlocked() async {
-        var found: [MonitorEventRow]
-#if DEBUG
-        if session.isUIFixture {
-            found = RecentlyBlocked.rows(in: MonitorFixtureData.rows, limit: recentlyBlockedLimit)
-        } else {
-            found = await controller.recentlyBlocked(limit: recentlyBlockedLimit)
-        }
-#else
-        found = await controller.recentlyBlocked(limit: recentlyBlockedLimit)
-#endif
+        let found = await blockedRows()
         var connections: [StatusMenu.BlockedConnection] = []
         for row in found {
             let identity = row.event.flow.sourceAppIdentity ?? row.event.flow.sourceProcessIdentity
@@ -108,6 +99,13 @@ final class StatusMenuModel {
         }
         rows = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if recentlyBlocked != connections { recentlyBlocked = connections }
+    }
+
+    private func blockedRows() async -> [MonitorEventRow] {
+#if DEBUG
+        if session.isUIFixture { return RecentlyBlocked.rows(in: MonitorFixtureData.rows, limit: recentlyBlockedLimit) }
+#endif
+        return await controller.recentlyBlocked(limit: recentlyBlockedLimit)
     }
 
     /// With history off, nothing is kept once the menu closes.

@@ -27,8 +27,11 @@ open -n .build/DerivedData/Build/Products/Debug/Rift.app --args \
   --ui-fixture-state missing-origin --ui-fixture
 ```
 
-Use `--ui-fixture --ui-fixture-status-menu` to render the menu-bar dashboard in
-a Debug window without changing the real macOS status area.
+Use `--ui-fixture --ui-fixture-status-menu` to show every item of the menu bar
+menu as text in a window. Add `--ui-fixture-open-menu <menu>` to also open the
+real menu over that window: `menu` for the whole menu, or `mode`, `profile`,
+`blocked` or `temporary` for a submenu. `blocked/blocked` and
+`temporary/temporary` open the menu of the first entry in those submenus.
 
 Other preview options:
 
@@ -37,6 +40,13 @@ Other preview options:
 - `--ui-fixture-select` selects a connection, which opens the inspector.
 - `--ui-fixture-alert` shows a connection alert for a sample request.
 - `--ui-fixture-settings` opens the Settings window.
+- `--ui-fixture-settings-pane <pane>` opens it on `general`, `alerts`,
+  `history`, `profiles`, `networks` or `advanced`.
+- `--ui-fixture-locked` starts with the configuration locked. It doesn't change
+  the saved setting.
+- `--ui-fixture-menu-command <command>` runs a menu bar command, for the alert
+  it shows: `pause`, `block`, `quit` or `allow`, which allows the newest
+  blocked connection for 5 minutes.
 - `--ui-fixture-dark` uses the dark appearance.
 - `--ui-fixture-float` keeps preview windows above other apps without taking
   focus, so screenshots of the map render.
@@ -54,12 +64,12 @@ Other preview options:
   `JP`, as if its marker was clicked.
 - `--ui-fixture-past` starts the Map on the previous time range.
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
-- `--ui-fixture-status <state>` shows one status on Status, the menu-bar panel
-  and the Map instead of Preview. The states are `cannot-filter`, `unreadable`,
-  `setup`, `installing`, `approval`, `off`, `problem`, `connecting`,
-  `unreachable`, `allowing`, `at-risk`, `not-current`, `waiting`, `watch`,
-  `ask`, `block`, `paused` and `setup-question`, which also shows the last step
-  of setup.
+- `--ui-fixture-status <state>` shows one status on Status, in the menu bar and
+  on the Map instead of Preview. The states are `cannot-filter`, `unreadable`,
+  `setup`, `installing`, `approval`, `denied`, `off`, `problem`, `connecting`,
+  `unreachable`, `allowing`, `at-risk`, `not-current`, `silent`, `waiting`,
+  `watch`, `ask`, `block`, `paused` and `setup-question`, which also shows the
+  last step of setup.
 
 macOS reads launch arguments as `-key value` pairs, and treats a leftover word
 as a document to open, which stops the window from appearing. Put options that

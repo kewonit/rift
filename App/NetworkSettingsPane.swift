@@ -13,16 +13,14 @@ struct NetworkSettingsPane: View {
         Form {
             Section {
                 Toggle("Switch profiles by network", isOn: $switcher.enabled)
-                Toggle("Notify me when Rift switches or finds a new network", isOn: $switcher.notifies)
+                Toggle("Notify me about switches and new networks", isOn: $switcher.notifies)
                     .disabled(!switcher.enabled)
                 Toggle("Recognize Wi-Fi networks by name", isOn: $switcher.usesWiFiNames)
-                if switcher.usesWiFiNames {
-                    locationNote
-                }
+                if switcher.usesWiFiNames { locationProblem }
             } footer: {
-                Text("Rift switches on its own only to a profile at least as strict as the current one. Anyone can name a Wi-Fi network after yours, so when a network calls for a less strict profile, Rift notifies you instead, and you can switch from the menu bar. While you're on a network, you can allow it there anyway.")
+                Text(footer)
             }
-            Section("This network") {
+            Section("This Network") {
                 if let current = switcher.current, let key = current.key {
                     picker(current.displayName, key: key, choice: switcher.remembered[key]?.choice ?? switcher.otherNetworks)
                     if let network = switcher.remembered[key], network.choice != .leaveAsIs {
@@ -30,14 +28,12 @@ struct NetworkSettingsPane: View {
                             get: { network.allowsLessStrictSwitch == true },
                             set: { switcher.setAllowsLessStrict($0, for: key) }
                         ))
-                        Text("Another network can use this name or router address. Rift always tells you when it makes a less strict switch, and changing this network’s profile turns this off.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
                     Text("Not connected to a network Rift can recognize.").foregroundStyle(.secondary)
                 }
                 if let message = switcher.lastMessage {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
+                    Text(message).foregroundStyle(.secondary)
                 }
             }
             Section {
@@ -59,33 +55,36 @@ struct NetworkSettingsPane: View {
                     }
                 }
             } header: {
-                Text("Networks Rift has seen")
-            } footer: {
-                Text("A new network starts with the choice for new networks. Rift remembers networks only on this Mac.")
+                Text("Other Networks")
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private var footer: String {
+        let strictness = String(localized: "Rift switches on its own only to a profile that’s at least as strict. For a less strict one it notifies you, because any network can copy the name of yours.")
+        guard switcher.usesWiFiNames else { return strictness }
+        return strictness + " " + String(localized: "Reading Wi-Fi names needs Location Services. Rift doesn’t read your location.")
     }
 
     @ViewBuilder
-    private var locationNote: some View {
+    private var locationProblem: some View {
         switch switcher.locationStatus {
         case .denied, .restricted:
-            HStack {
-                Label("Rift can’t read Wi-Fi names because Location Services is off for Rift.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                Spacer()
-                Button("Open Settings") {
+            LabeledContent {
+                Button("Open System Settings") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
                         NSWorkspace.shared.open(url)
                     }
                 }
+            } label: {
+                HStack(spacing: RiftDesign.Spacing.s) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .accessibilityHidden(true)
+                    Text("Location Services is off for Rift")
+                }
             }
-            .font(.caption)
-        default:
-            Text("macOS lets apps read Wi-Fi names only with Location Services permission. Rift reads only the network’s name, never the Mac’s location. Without it, Rift recognizes networks by their router’s address.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        default: EmptyView()
         }
     }
 

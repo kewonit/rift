@@ -59,4 +59,11 @@ extension OperationMode {
             String(localized: "Your rules stay in effect, and connections with no rule stay allowed. Activity may have gaps.", bundle: RiftLocale.bundle)
         }
     }
+
+    /// The same, for someone who chose to block what they don't answer.
+    /// - Parameter blocksUnanswered: whether the filter does that by itself.
+    public func quitMessage(blocksUnanswered: Bool) -> String {
+        guard self == .alert, blocksUnanswered else { return quitMessage }
+        return String(localized: "Your rules stay in effect, but Rift can’t ask while it’s closed. Connections with no rule are blocked until you open it again.", bundle: RiftLocale.bundle)
+    }
 }

@@ -28,6 +28,16 @@ import Testing
     #expect(OperationMode.silentDeny.quitMessage.contains("stay blocked"))
 }
 
+@Test func quittingSaysUnansweredConnectionsAreBlockedWhenTheyAre() {
+    let message = OperationMode.alert.quitMessage(blocksUnanswered: true)
+    #expect(message.contains("are blocked"))
+    #expect(!message.contains("allowed"))
+    for mode in OperationMode.choices {
+        #expect(mode.quitMessage(blocksUnanswered: false) == mode.quitMessage)
+    }
+    #expect(OperationMode.silentAllow.quitMessage(blocksUnanswered: true) == OperationMode.silentAllow.quitMessage)
+}
+
 @Test func quittingAsksFirstUnlessItChangesNothing() {
     for mode: OperationMode in [.alert, .silentAllow, .silentDeny] {
         #expect(mode.quitNeedsConfirmation(waitingConnections: 0))

@@ -246,7 +246,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .filterSilent,
             title: String(localized: "No connections are reaching Rift", bundle: RiftLocale.bundle),
-            detail: String(localized: "The filter is on, but nothing has reached Rift for \(Int(FilterLiveness.silenceThreshold / 60)) minutes, so your rules may not be in effect. If this continues, restart your Mac.", bundle: RiftLocale.bundle),
+            detail: String(localized: "The filter is on, but nothing has reached Rift for more than \(Int(FilterLiveness.silenceThreshold / 60)) minutes, so your rules may not be in effect. If this continues, restart your Mac.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .unknown, action: .showStatus, symbolName: "exclamationmark.shield"
         )
     }

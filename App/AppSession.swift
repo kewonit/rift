@@ -82,7 +82,7 @@ final class AppSession {
         return true
     }
 
-    /// What Rift is doing right now. Status, the menu-bar panel and the Map
+    /// What Rift is doing right now. Status, the menu bar and the Map
     /// all read this, so they can't disagree.
     var protectionStatus: ProtectionStatus {
 #if DEBUG
@@ -125,10 +125,11 @@ final class AppSession {
     }
 
     /// Reverses the last rule change, or redoes it after an undo.
-    func undoRuleChange() {
+    @discardableResult
+    func undoRuleChange() -> Task<Void, Never> {
         let controller = controlPlane
         let wasRedo = controller.ruleChanges.isRedo
-        Task { @MainActor in
+        return Task { @MainActor in
             do {
                 let result = try await controller.undoLastRuleChange()
                 let needsAttention = result?.requiresAttention == true
