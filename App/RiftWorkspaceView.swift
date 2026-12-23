@@ -106,7 +106,9 @@ struct RiftWorkspaceView: View {
                 }
                 .environment(session)
         }
-        .frame(minWidth: 1_000, minHeight: 600)
+        // Any narrower, and the toolbar shrinks the Rules page's search field to
+        // a button that hides what was typed.
+        .frame(minWidth: 1_220, minHeight: 600)
         .onOpenURL { url in
             let target = (url.host ?? url.pathComponents.dropFirst().first)?.lowercased()
             if url.scheme?.lowercased() == "rift", target == "settings" {

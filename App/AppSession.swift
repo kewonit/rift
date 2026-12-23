@@ -256,7 +256,7 @@ final class AppSession {
                         ))
                     }
                     if FixturePreviewOptions.usesMinimumSize {
-                        window.setContentSize(NSSize(width: 1_000, height: 600))
+                        window.setContentSize(NSSize(width: 1_220, height: 600))
                     }
                     window.level = .floating
                     window.orderFrontRegardless()
@@ -274,7 +274,7 @@ final class AppSession {
                 for window in NSApplication.shared.windows
                 where window.isVisible && window.styleMask.contains(.resizable)
                     && shrunk.insert(ObjectIdentifier(window)).inserted {
-                    window.setContentSize(NSSize(width: 1_000, height: 600))
+                    window.setContentSize(NSSize(width: 1_220, height: 600))
                 }
             }
         }

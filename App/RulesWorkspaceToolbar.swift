@@ -9,19 +9,20 @@ struct RulesToolbar: ToolbarContent {
     var body: some ToolbarContent {
         let editable = model.selectedRows.count(where: \.isEditable)
         ToolbarItem(placement: .primaryAction) { showMenu }
+        // Symbols, because names here leave no room for the search field.
         ToolbarItem(placement: .primaryAction) {
             Button("Add Rule", systemImage: "plus") { model.isAdding = true }
                 .help("Add a rule")
         }
         ToolbarItem(placement: .primaryAction) {
-            ControlGroup {
-                Button("Edit") { model.edit(model.selection) }
-                    .disabled(editable == 0)
-                    .help(editable > 1 ? "Change the selected rules together" : "Edit the selected rule")
-                Button("Delete") { model.delete(model.selection) }
-                    .disabled(editable == 0)
-                    .help("Delete the selected rules")
-            }
+            Button("Edit", systemImage: "pencil") { model.edit(model.selection) }
+                .disabled(editable == 0)
+                .help(editable > 1 ? "Change the selected rules together" : "Edit the selected rule")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Delete", systemImage: "trash") { model.delete(model.selection) }
+                .disabled(editable == 0)
+                .help("Delete the selected rules")
         }
         ToolbarItem(placement: .primaryAction) { moreMenu }
         if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }

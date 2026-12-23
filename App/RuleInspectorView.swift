@@ -298,10 +298,9 @@ struct RuleInspectorPlaceholder: View {
     let selectedCount: Int
 
     var body: some View {
-        ContentUnavailableView(
-            selectedCount > 1 ? String(localized: "\(selectedCount) Rules Selected") : String(localized: "No Rule Selected"),
-            systemImage: "list.bullet.rectangle"
-        )
+        Text(selectedCount > 1 ? String(localized: "\(selectedCount) Rules Selected") : String(localized: "No Selection"))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

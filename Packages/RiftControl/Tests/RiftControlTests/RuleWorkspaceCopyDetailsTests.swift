@@ -79,7 +79,7 @@ import Testing
     #expect(text.contains("Application identity: Unsigned"))
     #expect(text.contains("Application path: \(DisplaySanitizer.plainText("/Applications/Tool"))"))
     #expect(text.contains("Application file SHA-256: \(hash.description)"))
-    #expect(text.contains("Owner: System"))
+    #expect(text.contains("Account: System"))
     #expect(text.contains("Profile: All profiles"))
     #expect(text.contains("Group: No group"))
 }

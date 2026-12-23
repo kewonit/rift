@@ -20,7 +20,7 @@ public enum RuleWorkspaceCopyDetails {
             "Protocol: \(transport(rule.transportProtocol))",
             "Port: \(port(rule.port))",
             "Direction: \(direction(rule.direction))",
-            "Owner: \(rule.priority == .blocklistDeny ? "Every account" : owner(rule.owner))",
+            "Account: \(rule.priority == .blocklistDeny ? "Every account" : owner(rule.owner))",
         ])
         appendAssignment(
             label: "Profile",
@@ -79,7 +79,7 @@ public enum RuleWorkspaceCopyDetails {
             "Names with subdomains: \(count { if case .domainSet(let values) = $0 { values.count } else { 0 } })",
             "Addresses: \(count { if case .ipSet(let values) = $0 { values.count } else { 0 } })",
             "Action: \(action(rule.action))",
-            "Owner: Every account",
+            "Account: Every account",
             "Enabled: \(rules.allSatisfy(\.isEnabled) ? "Yes" : "No")",
             "Modified: \(timestamp(rules.map(\.modifiedAt).max() ?? rule.modifiedAt))",
         ].joined(separator: "\n")
