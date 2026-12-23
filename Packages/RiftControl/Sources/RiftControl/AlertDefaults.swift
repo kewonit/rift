@@ -57,11 +57,11 @@ public enum AlertLifetime: String, CaseIterable, Identifiable, Sendable {
     public var phrase: String? {
         switch self {
         case .once, .permanent: nil
-        case .fiveMinutes: String(localized: "five minutes", bundle: .module)
-        case .fifteenMinutes: String(localized: "fifteen minutes", bundle: .module)
-        case .oneHour: String(localized: "one hour", bundle: .module)
-        case .oneDay: String(localized: "one day", bundle: .module)
-        case .oneWeek: String(localized: "one week", bundle: .module)
+        case .fiveMinutes: String(localized: "5 minutes", bundle: .module)
+        case .fifteenMinutes: String(localized: "15 minutes", bundle: .module)
+        case .oneHour: String(localized: "1 hour", bundle: .module)
+        case .oneDay: String(localized: "1 day", bundle: .module)
+        case .oneWeek: String(localized: "1 week", bundle: .module)
         }
     }
 }

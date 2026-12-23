@@ -2,107 +2,60 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
-/// The rule fields most people never need, kept out of the way.
+/// The rule fields most people never need.
 struct RuleEditorAdvancedSection: View {
-    @Binding var isExpanded: Bool
-    @Binding var owner: OwnerCondition
-    @Binding var transport: ManualRuleEditorView.ProtocolChoice
-    @Binding var direction: DirectionCondition
-    @Binding var portText: String
-    @Binding var profileID: UUID?
-    @Binding var localGroupID: UUID?
-    @Binding var temporary: Bool
-    @Binding var expiry: Date
-    @Binding var isEnabled: Bool
-    @Binding var isReviewed: Bool
-    @Binding var note: String
-    @Binding var highPriority: Bool
-    /// The rule is a blocklist exception, which already outranks everything.
-    let overridesBlocklists: Bool
-    let permitsSystemOwner: Bool
+    @Binding var fields: RuleEditorFields
+    let problem: RuleEditorProblem?
+    let permitsSystem: Bool
     let profiles: [PolicyProfile]
     let groups: [LocalRuleGroup]
 
     var body: some View {
-        Section {
-            DisclosureGroup("Advanced", isExpanded: $isExpanded) {
-                Picker("Owner", selection: $owner) {
-                    Text("Your account").tag(OwnerCondition.authorizedUser)
-                    Text("System process").tag(OwnerCondition.system)
-                        .disabled(!permitsSystemOwner)
-                }
-                if owner == .system {
-                    Text("System rules apply no matter who is logged in.")
-                        .foregroundStyle(.orange)
-                }
-                Picker("Protocol", selection: $transport) {
-                    ForEach(ManualRuleEditorView.ProtocolChoice.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Direction", selection: $direction) {
-                    Text("Outgoing").tag(DirectionCondition.outgoing)
-                    Text("Incoming").tag(DirectionCondition.incoming)
-                    Text("Both").tag(DirectionCondition.bidirectional)
-                }
-                TextField("Ports", text: $portText, prompt: Text("Any"))
-                    .help("One port, a range like 8000-8080, or a list like 20-30, 80, 443")
-                Picker("Profile", selection: $profileID) {
-                    Text("All profiles").tag(UUID?.none)
-                    ForEach(profiles) { Text($0.name).tag(Optional($0.id)) }
-                }
-                Picker("Group", selection: $localGroupID) {
-                    Text("No group").tag(UUID?.none)
-                    ForEach(groups) { Text($0.name).tag(Optional($0.id)) }
-                }
-                Toggle("High priority", isOn: $highPriority)
-                    .disabled(overridesBlocklists)
-                    .help("Wins over every normal rule, however specific. Blocklists still come first.")
-                Toggle("Temporary", isOn: $temporary)
-                if temporary { DatePicker("Expires", selection: $expiry, in: Date()...) }
-                Toggle("On", isOn: $isEnabled)
-                Toggle("Reviewed", isOn: $isReviewed)
-                TextField("Note", text: $note, axis: .vertical).lineLimit(2...4)
+        TextField("Port:", text: $fields.ports, prompt: Text("Any port"))
+            .help("A port, a range, or a list, such as 80, 443, 8000-8080")
+        message(.port)
+        Picker("Protocol:", selection: $fields.transport) {
+            ForEach([ProtocolCondition.anySupportedProtocol, .tcp, .udp], id: \.self) { Text($0.title).tag($0) }
+        }
+        Picker("Profile:", selection: $fields.profileID) {
+            Text("All Profiles").tag(UUID?.none)
+            ForEach(profiles) { Text($0.name).tag(Optional($0.id)) }
+        }
+        Picker("Group:", selection: $fields.groupID) {
+            Text("No Group").tag(UUID?.none)
+            ForEach(groups) { Text($0.name).tag(Optional($0.id)) }
+        }
+        Picker("Priority:", selection: $fields.priority) {
+            ForEach(priorities, id: \.self) { Text($0.title).tag($0) }
+        }
+        .help("High wins over every normal rule. Blocklists win over both, except for a rule above blocklists.")
+        message(.priority)
+        Picker("Account:", selection: $fields.owner) {
+            Text("Your Account").tag(OwnerCondition.authorizedUser)
+            if case .specificUser(let uid) = fields.owner {
+                Text("User ID \(String(uid))").tag(fields.owner)
+            }
+            if permitsSystem || fields.owner == .system {
+                Text("System Processes").tag(OwnerCondition.system)
             }
         }
-    }
-}
-
-extension ManualRuleEditorView {
-    enum DestinationKind: String, CaseIterable, Identifiable {
-        case hostOrAddress = "Specific sites or addresses"
-        case broadcast = "Broadcast"
-        case multicast = "Multicast"
-        case bonjour = "Bonjour"
-        case localNetwork = "Local network"
-        case any = "Any destination"
-        var id: String { rawValue }
+        .help("System rules apply no matter who is logged in")
+        message(.account)
+        Toggle("Rule is on", isOn: $fields.isEnabled)
+        Toggle("Reviewed", isOn: $fields.isReviewed)
+        TextField("Note:", text: $fields.note, axis: .vertical)
+            .lineLimit(1...4)
+        message(.note)
     }
 
-    enum ProtocolChoice: String, CaseIterable, Identifiable {
-        case tcp = "TCP"
-        case udp = "UDP"
-        case any = "TCP or UDP"
-        var id: String { rawValue }
-        var value: ProtocolCondition {
-            switch self { case .tcp: .tcp; case .udp: .udp; case .any: .anySupportedProtocol }
-        }
+    /// Only a rule that allows can go above a blocklist.
+    private var priorities: [RuleEditorFields.Priority] {
+        RuleEditorFields.Priority.allCases.filter { $0 != .aboveBlocklists || fields.action == .allow }
     }
 
-    enum EditorAction: String, CaseIterable, Identifiable {
-        case allow = "Allow"
-        case deny = "Block"
-        case ask = "Ask"
-        case notify = "Notify"
-        case hide = "Hide from history"
-        var id: String { rawValue }
-        var value: RuleAction {
-            switch self {
-            case .allow: .filter(.allow)
-            case .deny: .filter(.deny)
-            case .ask: .filter(.ask)
-            case .notify: .notification(.notify)
-            case .hide: .privacy(.hide)
-            }
-        }
+    @ViewBuilder
+    private func message(_ field: RuleEditorProblem.Field) -> some View {
+        if let problem, problem.field == field { RuleProblemLabel(problem.message) }
     }
 }
 

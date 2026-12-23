@@ -37,7 +37,6 @@
 		10000000000000000000001B /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001F /* Security.framework */; };
 		10000000000000000000001C /* ConnectionAlertView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* ConnectionAlertView.swift */; };
 		100000000000000000000100 /* ConnectionAlertMinimized.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000100 /* ConnectionAlertMinimized.swift */; };
-		100000000000000000000101 /* ConnectionAlertDestination.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000101 /* ConnectionAlertDestination.swift */; };
 		10000000000000000000001D /* PromptPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* PromptPanelController.swift */; };
 		10000000000000000000001E /* StatusMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000022 /* StatusMenuView.swift */; };
 		10000000000000000000001F /* RulesWorkspaceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023 /* RulesWorkspaceController.swift */; };
@@ -76,7 +75,6 @@
 		100000000000000000000030 /* riftctl in Embed CLI Helper */ = {isa = PBXBuildFile; fileRef = 200000000000000000000032 /* riftctl */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		100000000000000000000031 /* MonitorPolicyActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000033 /* MonitorPolicyActions.swift */; };
 		100000000000000000000032 /* ControlPlaneRulePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000034 /* ControlPlaneRulePreview.swift */; };
-		100000000000000000000033 /* RuleImpactPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000035 /* RuleImpactPreviewView.swift */; };
 		100000000000000000000034 /* DiagnosticsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000036 /* DiagnosticsBundle.swift */; };
 		100000000000000000000035 /* AdvancedSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000037 /* AdvancedSettingsPane.swift */; };
 		100000000000000000000036 /* ControlPlaneHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000038 /* ControlPlaneHistory.swift */; };
@@ -105,7 +103,6 @@
 		100000000000000000000049 /* FilterLifecycleSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004B /* FilterLifecycleSupport.swift */; };
 		10000000000000000000004A /* InterfaceRouteSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004C /* InterfaceRouteSnapshotStore.swift */; };
 		10000000000000000000004B /* ControlPlaneCommandErrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004D /* ControlPlaneCommandErrors.swift */; };
-		10000000000000000000004C /* ManualRuleOverrideConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004E /* ManualRuleOverrideConfirmation.swift */; };
 		10000000000000000000004D /* ControlPlaneBlocklistEntries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004F /* ControlPlaneBlocklistEntries.swift */; };
 		10000000000000000000004E /* RuntimeEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000050 /* RuntimeEnvironment.swift */; };
 		10000000000000000000004F /* PolicyRuntimeReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000051 /* PolicyRuntimeReset.swift */; };
@@ -268,7 +265,6 @@
 		20000000000000000000001F /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		200000000000000000000020 /* ConnectionAlertView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertView.swift; sourceTree = "<group>"; };
 		200000000000000000000100 /* ConnectionAlertMinimized.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertMinimized.swift; sourceTree = "<group>"; };
-		200000000000000000000101 /* ConnectionAlertDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertDestination.swift; sourceTree = "<group>"; };
 		200000000000000000000021 /* PromptPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptPanelController.swift; sourceTree = "<group>"; };
 		200000000000000000000022 /* StatusMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuView.swift; sourceTree = "<group>"; };
 		200000000000000000000023 /* RulesWorkspaceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWorkspaceController.swift; sourceTree = "<group>"; };
@@ -304,7 +300,6 @@
 		200000000000000000000032 /* riftctl */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = riftctl; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000033 /* MonitorPolicyActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorPolicyActions.swift; sourceTree = "<group>"; };
 		200000000000000000000034 /* ControlPlaneRulePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneRulePreview.swift; sourceTree = "<group>"; };
-		200000000000000000000035 /* RuleImpactPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleImpactPreviewView.swift; sourceTree = "<group>"; };
 		200000000000000000000036 /* DiagnosticsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsBundle.swift; sourceTree = "<group>"; };
 		200000000000000000000037 /* AdvancedSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedSettingsPane.swift; sourceTree = "<group>"; };
 		200000000000000000000038 /* ControlPlaneHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneHistory.swift; sourceTree = "<group>"; };
@@ -333,7 +328,6 @@
 		20000000000000000000004B /* FilterLifecycleSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterLifecycleSupport.swift; sourceTree = "<group>"; };
 		20000000000000000000004C /* InterfaceRouteSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceRouteSnapshotStore.swift; sourceTree = "<group>"; };
 		20000000000000000000004D /* ControlPlaneCommandErrors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneCommandErrors.swift; sourceTree = "<group>"; };
-		20000000000000000000004E /* ManualRuleOverrideConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualRuleOverrideConfirmation.swift; sourceTree = "<group>"; };
 		20000000000000000000004F /* ControlPlaneBlocklistEntries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneBlocklistEntries.swift; sourceTree = "<group>"; };
 		200000000000000000000050 /* RuntimeEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeEnvironment.swift; sourceTree = "<group>"; };
 		200000000000000000000051 /* PolicyRuntimeReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyRuntimeReset.swift; sourceTree = "<group>"; };
@@ -494,7 +488,6 @@
 				20000000000000000000004D /* ControlPlaneCommandErrors.swift */,
 				200000000000000000000020 /* ConnectionAlertView.swift */,
 				200000000000000000000100 /* ConnectionAlertMinimized.swift */,
-				200000000000000000000101 /* ConnectionAlertDestination.swift */,
 				200000000000000000000021 /* PromptPanelController.swift */,
 				200000000000000000000022 /* StatusMenuView.swift */,
 				200000000000000000000023 /* RulesWorkspaceController.swift */,
@@ -508,7 +501,6 @@
 				200000000000000000000056 /* RulesWorkspaceDragSupport.swift */,
 				200000000000000000000057 /* RuleWorkspaceCommands.swift */,
 				200000000000000000000024 /* ManualRuleEditorView.swift */,
-				20000000000000000000004E /* ManualRuleOverrideConfirmation.swift */,
 				200000000000000000000025 /* RulesWorkspaceView.swift */,
 				2000000000000000000000FD /* RuleBulkEditSheet.swift */,
 				200000000000000000000043 /* ConnectionInspectorView.swift */,
@@ -545,7 +537,6 @@
 				20000000000000000000004F /* ControlPlaneBlocklistEntries.swift */,
 				200000000000000000000033 /* MonitorPolicyActions.swift */,
 				200000000000000000000034 /* ControlPlaneRulePreview.swift */,
-				200000000000000000000035 /* RuleImpactPreviewView.swift */,
 				200000000000000000000036 /* DiagnosticsBundle.swift */,
 				200000000000000000000037 /* AdvancedSettingsPane.swift */,
 				200000000000000000000038 /* ControlPlaneHistory.swift */,
@@ -862,7 +853,6 @@
 				10000000000000000000004B /* ControlPlaneCommandErrors.swift in Sources */,
 				10000000000000000000001C /* ConnectionAlertView.swift in Sources */,
 				100000000000000000000100 /* ConnectionAlertMinimized.swift in Sources */,
-				100000000000000000000101 /* ConnectionAlertDestination.swift in Sources */,
 				10000000000000000000001D /* PromptPanelController.swift in Sources */,
 				10000000000000000000001E /* StatusMenuView.swift in Sources */,
 				10000000000000000000001F /* RulesWorkspaceController.swift in Sources */,
@@ -876,7 +866,6 @@
 				100000000000000000000054 /* RulesWorkspaceDragSupport.swift in Sources */,
 				100000000000000000000055 /* RuleWorkspaceCommands.swift in Sources */,
 				100000000000000000000020 /* ManualRuleEditorView.swift in Sources */,
-				10000000000000000000004C /* ManualRuleOverrideConfirmation.swift in Sources */,
 				100000000000000000000021 /* RulesWorkspaceView.swift in Sources */,
 				1000000000000000000000FD /* RuleBulkEditSheet.swift in Sources */,
 				100000000000000000000041 /* ConnectionInspectorView.swift in Sources */,
@@ -913,7 +902,6 @@
 				10000000000000000000004D /* ControlPlaneBlocklistEntries.swift in Sources */,
 				100000000000000000000031 /* MonitorPolicyActions.swift in Sources */,
 				100000000000000000000032 /* ControlPlaneRulePreview.swift in Sources */,
-				100000000000000000000033 /* RuleImpactPreviewView.swift in Sources */,
 				100000000000000000000034 /* DiagnosticsBundle.swift in Sources */,
 				100000000000000000000035 /* AdvancedSettingsPane.swift in Sources */,
 				100000000000000000000036 /* ControlPlaneHistory.swift in Sources */,

@@ -4,6 +4,7 @@ import RiftCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The sheet that adds a rule or edits one.
 struct ManualRuleEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.filterSupportsExtendedRules) private var filterSupportsExtendedRules
@@ -14,33 +15,21 @@ struct ManualRuleEditorView: View {
     let previewEnvironment: RulePreviewEnvironment?
     let artworkStore: ApplicationArtworkStore
     let save: (ManualRuleDraft) async -> Bool
-    @State private var action: EditorAction = .deny
-    @State private var showingAdvanced = false
+    @State private var fields: RuleEditorFields
+    @State private var showingAdvanced: Bool
     @State private var chosenApps: [RuleIdentityChoice] = []
-    @State private var chosenNames: [ProcessCondition: String] = [:]
-    @State private var process: ProcessCondition = .anyProcess
-    @State private var owner: OwnerCondition = .authorizedUser
-    @State private var destinationKind: DestinationKind = .hostOrAddress
-    @State private var destinationText = ""
-    @State private var includesChildren = false
-    @State private var transport: ProtocolChoice = .any
-    @State private var direction: DirectionCondition = .outgoing
-    @State private var portText = ""
-    @State private var temporary = false
-    @State private var expiry = Date().addingTimeInterval(3_600)
-    @State private var note = ""
-    @State private var overrideBlocklists = false
-    @State private var highPriority = false
-    @State private var profileID: UUID?
-    @State private var localGroupID: UUID?
-    @State private var isEnabled = true
-    @State private var isReviewed = true
-    @State private var validation: String?
+    @State private var chosenNames: [ProcessIdentity: String] = [:]
+    @State private var artwork: [ProcessIdentity: ApplicationArtwork] = [:]
+    /// The problem shown beside its field.
+    @State private var shownProblem: RuleEditorProblem?
+    @State private var appProblem: String?
+    @State private var saveProblem: String?
+    @State private var conflict: RuleConflict?
     @State private var saving = false
-    @State private var pendingOverrideDraft: ManualRuleDraft?
-    @State private var showingOverrideConfirmation = false
-    @State private var preview: RuleImpactPreview?
-    @State private var previewTask: Task<Void, Never>?
+    @State private var pendingException: ManualRuleDraft?
+    /// The time the sheet opened. The rule on screen is worked out from it, so
+    /// it doesn't change by itself.
+    @State private var openedAt = Date()
 
     init(
         initial: Rule? = nil,
@@ -49,6 +38,7 @@ struct ManualRuleEditorView: View {
         profiles: [PolicyProfile],
         previewEnvironment: RulePreviewEnvironment?,
         artworkStore: ApplicationArtworkStore,
+        fields: RuleEditorFields? = nil,
         save: @escaping (ManualRuleDraft) async -> Bool
     ) {
         self.initial = initial
@@ -58,207 +48,85 @@ struct ManualRuleEditorView: View {
         self.previewEnvironment = previewEnvironment
         self.artworkStore = artworkStore
         self.save = save
-        if let initial {
-            switch initial.action {
-            case .filter(.allow): _action = State(initialValue: .allow)
-            case .filter(.deny): _action = State(initialValue: .deny)
-            case .filter(.ask): _action = State(initialValue: .ask)
-            case .privacy: _action = State(initialValue: .hide)
-            case .notification: _action = State(initialValue: .notify)
-            }
-            _process = State(initialValue: initial.process)
-            _owner = State(initialValue: initial.owner)
-            _destinationKind = State(initialValue: Self.destinationKind(initial.destination))
-            _destinationText = State(initialValue: Self.destinationText(initial.destination))
-            if case .domainSet = initial.destination { _includesChildren = State(initialValue: true) }
-            switch initial.transportProtocol {
-            case .tcp: _transport = State(initialValue: .tcp)
-            case .udp: _transport = State(initialValue: .udp)
-            case .anySupportedProtocol: _transport = State(initialValue: .any)
-            }
-            _direction = State(initialValue: initial.direction)
-            _portText = State(initialValue: initial.port?.text() ?? "")
-            _temporary = State(initialValue: initial.expiresAt != nil)
-            _expiry = State(initialValue: initial.expiresAt ?? Date().addingTimeInterval(3_600))
-            _note = State(initialValue: initial.notes)
-            _overrideBlocklists = State(initialValue: initial.priority == .elevatedUser)
-            _highPriority = State(initialValue: initial.priority == .high)
-            _profileID = State(initialValue: initial.profileID)
-            _localGroupID = State(initialValue: initial.localGroupID)
-            _isEnabled = State(initialValue: initial.isEnabled)
-            _isReviewed = State(initialValue: initial.reviewState == .reviewed)
-        }
+        let fields = fields ?? RuleEditorFields(rule: initial)
+        _fields = State(initialValue: fields)
+        _showingAdvanced = State(initialValue: fields.usesAdvanced)
     }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Action", selection: $action) {
-                    ForEach(EditorAction.allCases) { Text($0.title).tag($0) }
-                }
-                if action == .hide {
-                    Text("Matching connections won’t appear on the Map or in history. Past records stay.")
-                        .foregroundStyle(.orange)
-                }
-                if action == .notify {
-                    Text(UserDefaults.standard.bool(forKey: "notificationsEnabled")
-                        ? "Rift notifies you when this rule matches, up to a limit. It doesn’t change filtering."
-                        : "Notifications are off, so this rule won’t notify you until you turn them on in Settings.")
-                        .foregroundStyle(.secondary)
-                }
-                if action == .allow {
-                    Toggle("Allow even if a blocklist blocks it", isOn: $overrideBlocklists)
-                }
-                HStack {
-                    Picker("App", selection: $process) {
-                        ForEach(availableIdentities) { choice in
-                            Text(displayName(choice)).tag(choice.process)
-                        }
-                    }
-                    Button("Choose App or Tool…", action: chooseApp)
-                }
-                Picker("Destination", selection: $destinationKind) {
-                    ForEach(visibleDestinationKinds) { Text($0.title).tag($0) }
-                }
-                if destinationKind == .hostOrAddress {
-                    TextField(
-                        "Sites or IP addresses",
-                        text: $destinationText,
-                        axis: .vertical
-                    )
-                    .lineLimit(2...5)
-                    if PublicSuffixList.shared.isAvailable || includesChildren {
-                        Toggle("Include subdomains", isOn: $includesChildren)
-                    }
-                    Text(includesChildren
-                        ? "Separate entries with commas or new lines. Each site also covers its subdomains: example.com covers www.example.com."
-                        : "Separate entries with commas or new lines. Sites match exactly; www.example.com isn’t covered by example.com.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            RuleEditorAdvancedSection(
-                isExpanded: $showingAdvanced,
-                owner: $owner,
-                transport: $transport,
-                direction: $direction,
-                portText: $portText,
-                profileID: $profileID,
-                localGroupID: $localGroupID,
-                temporary: $temporary,
-                expiry: $expiry,
-                isEnabled: $isEnabled,
-                isReviewed: $isReviewed,
-                note: $note,
-                highPriority: $highPriority,
-                overridesBlocklists: action == .allow && overrideBlocklists,
-                permitsSystemOwner: selectedIdentityPermitsSystemOwner,
-                profiles: profiles,
-                groups: groups
-            )
-
-            Section("Preview") {
-                RuleImpactPreviewView(
-                    preview: preview,
-                    hasRetainedSamples: previewEnvironment?.samples.isEmpty == false
-                )
-            }
-
-        }
-        .formStyle(.grouped)
-        .frame(width: 600, height: 620)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                if let validation {
-                    Text(validation)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Changes apply to new connections and ones waiting for a decision.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Save", action: persist)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(saving)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(.bar)
-        }
-        .onChange(of: process) { _, _ in
-            if owner == .system && !selectedIdentityPermitsSystemOwner {
-                owner = .authorizedUser
-            }
-        }
-        .onChange(of: action) { _, value in
-            if value != .allow { overrideBlocklists = false }
-        }
-        .onChange(of: previewDraft) { _, draft in schedulePreview(draft) }
-        .task { schedulePreview(previewDraft) }
-        .onDisappear { previewTask?.cancel() }
-        .confirmationDialog(
-            "Save blocklist exception?",
-            isPresented: $showingOverrideConfirmation,
-            titleVisibility: .visible
+        RuleSheet(
+            title: initial == nil ? String(localized: "Add Rule") : String(localized: "Edit Rule"),
+            confirmTitle: initial == nil ? String(localized: "Add Rule") : String(localized: "Save"),
+            disabledReason: problem?.message,
+            isWorking: saving,
+            confirm: persist,
+            cancel: { dismiss() }
         ) {
-            Button("Save Exception") {
-                guard let draft = pendingOverrideDraft else { return }
-                pendingOverrideDraft = nil
-                performSave(draft)
+            RuleEditorForm(
+                fields: $fields,
+                showingAdvanced: $showingAdvanced,
+                problem: shownProblem,
+                appProblem: appProblem,
+                apps: appChoices,
+                permitsSystem: permitsSystem,
+                profiles: profiles,
+                groups: groups,
+                chooseApp: { Task { chooseApp() } }
+            )
+        } footer: {
+            if summary != nil || warning != nil { RuleEditorSummary(sentence: summary, warning: warning) }
+        }
+        .onChange(of: fields) { old, new in
+            saveProblem = nil
+            if old.process != new.process {
+                appProblem = nil
+                if new.owner == .system, !permitsSystem { fields.owner = .authorizedUser }
             }
-            Button("Cancel", role: .cancel) { pendingOverrideDraft = nil }
-        } message: {
-            if let draft = pendingOverrideDraft {
-                let label = availableIdentities.first { $0.process == draft.process }?.label
-                    ?? String(localized: "Selected app")
-                Text(ManualRuleOverrideConfirmation.message(
-                    draft: draft,
-                    applicationLabel: label
-                ))
-            }
+            if new.action != .allow, new.priority == .aboveBlocklists { fields.priority = .normal }
+        }
+        .task(id: problem) { await showProblem() }
+        .task(id: draft) { await checkForConflict() }
+        .task { await loadArtwork() }
+        .confirmationDialog(
+            "Allow this even if a blocklist blocks it?",
+            isPresented: Binding(get: { pendingException != nil }, set: { if !$0 { pendingException = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingException
+        ) { draft in
+            // Destructive, so a second or held Return doesn't press it.
+            Button("Allow", role: .destructive) { performSave(draft) }
+            Button("Cancel", role: .cancel) {}
+        } message: { draft in
+            Text(sentence(draft))
+        }
+    }
+
+    // MARK: The rule
+
+    private func makeDraft(now: Date) throws(RuleEditorProblem) -> ManualRuleDraft {
+        try fields.draft(
+            editing: initial, apps: availableApps,
+            filterSupportsExtendedRules: filterSupportsExtendedRules, now: now
+        )
+    }
+
+    private var draft: ManualRuleDraft? { try? makeDraft(now: openedAt) }
+
+    private var problem: RuleEditorProblem? {
+        do throws(RuleEditorProblem) {
+            _ = try makeDraft(now: openedAt)
+            return nil
+        } catch {
+            return error
         }
     }
 
     private func persist() {
-        do {
-            let draft = try makeDraft()
-            validation = nil
-            if draft.priority == .elevatedUser {
-                pendingOverrideDraft = draft
-                showingOverrideConfirmation = true
-            } else {
-                performSave(draft)
-            }
-        } catch let error as EditorError {
-            validation = error.message
-        } catch let error as RuleValidationError {
-            switch error {
-            case .elevatedPriorityRequiresExactProcess:
-                validation = String(localized: "Choose a specific app for a blocklist exception.")
-            case .elevatedPriorityRequiresExactDestination:
-                validation = String(localized: "Enter exact hostnames or IP addresses for a blocklist exception.")
-            default:
-                validation = String(localized: "Make the exception more specific, then save.")
-            }
-        } catch DestinationEditorError.mixedTypes {
-            validation = String(localized: "Use either hostnames or IP addresses in one rule, not both.")
-        } catch DestinationEditorError.overLimit {
-            validation = String(localized: "There are too many entries. Split them into more than one rule.")
-        } catch DestinationEditorError.someSubdomains {
-            validation = String(localized: "Turn on Include subdomains, or remove *. so every site matches exactly.")
-        } catch DestinationEditorError.childDomainsNeedNames {
-            validation = String(localized: "Subdomains apply to names. Turn off Include subdomains to enter IP addresses.")
-        } catch DestinationEditorError.childDomainsUnavailable {
-            validation = String(localized: "Rift couldn’t read its list of domain suffixes, so it can’t check subdomain rules.")
-        } catch DestinationEditorError.wholeRegistry(let name) {
-            validation = String(localized: "Anyone can register names under \(name), so this would cover far too much. Enter a domain someone registered, like example.co.uk.")
+        do throws(RuleEditorProblem) {
+            let draft = try makeDraft(now: Date())
+            if draft.priority == .elevatedUser { pendingException = draft } else { performSave(draft) }
         } catch {
-            validation = String(localized: "Enter a valid hostname, IP address, or IP range.")
+            saveProblem = error.message
         }
     }
 
@@ -268,109 +136,131 @@ struct ManualRuleEditorView: View {
             if await save(draft) {
                 dismiss()
             } else {
-                validation = String(localized: "The rule wasn’t saved. Your rules may have changed, so check it and try again.")
+                saveProblem = String(localized: "The rule wasn’t saved. Your rules may have changed. Try again.")
             }
             saving = false
         }
     }
 
-    private var previewDraft: ManualRuleDraft? { try? makeDraft() }
+    // MARK: Summary
 
-    private func makeDraft() throws -> ManualRuleDraft {
-        let destination = try destinationCondition()
-        if direction != .outgoing,
-           case .domainSet = destination { throw EditorError.incomingDomain }
-        if direction != .outgoing,
-           case .exactHostnameSet = destination { throw EditorError.incomingDomain }
-        let port = try parsePort(portText)
-        guard !temporary || expiry > Date() else { throw EditorError.expired }
-        guard note.unicodeScalars.count <= PolicyLimits.maximumNotesScalars else {
-            throw EditorError.noteTooLong
-        }
-        guard availableIdentities.contains(where: { $0.process == process }),
-              owner != .system || selectedIdentityPermitsSystemOwner else {
-            throw EditorError.unavailableIdentity
-        }
-        // A rule that's already high priority keeps it. Making one waits for
-        // a filter that knows the tier, or the whole policy would be refused.
-        guard !highPriority || filterSupportsExtendedRules || initial?.priority == .high else {
-            throw EditorError.highPriorityNeedsNewerFilter
-        }
-        let draft = ManualRuleDraft(
-            action: action.value,
-            priority: action == .allow && overrideBlocklists
-                ? .elevatedUser : (highPriority ? .high : .normal),
-            process: process,
-            destination: destination,
-            transport: transport.value,
-            port: port,
-            direction: direction,
-            owner: owner,
-            profileID: profileID,
-            localGroupID: localGroupID,
-            expiresAt: temporary ? expiry : nil,
-            isEnabled: isEnabled,
-            reviewState: isReviewed ? .reviewed : .unreviewed,
-            note: note
-        )
-        try Rule.validatePriorityScope(
-            action: draft.action,
-            priority: draft.priority,
-            process: draft.process,
-            destination: draft.destination
-        )
-        return draft
+    /// What the rule does, or what's missing. Nothing while a problem is shown
+    /// beside its field.
+    private var summary: String? {
+        if let draft { return sentence(draft) }
+        if problem == .noServer { return RuleEditorProblem.noServer.message }
+        // An empty line keeps the sheet's height while someone is typing.
+        return shownProblem == nil ? " " : nil
     }
 
-    private func schedulePreview(_ draft: ManualRuleDraft?) {
-        previewTask?.cancel()
-        guard let draft, let previewEnvironment else {
-            preview = nil
+    /// Waits for a pause in typing before it calls half a name a mistake. An
+    /// empty field isn't one: the summary asks for a server instead.
+    private func showProblem() async {
+        guard let problem, problem != .noServer else {
+            shownProblem = nil
             return
         }
+        if shownProblem?.field != problem.field, problem.field == .server || problem.field == .port {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+        }
+        shownProblem = problem
+    }
+
+    private var warning: String? {
+        if let saveProblem { return saveProblem }
+        if let problem, problem.field.isAdvanced, !showingAdvanced { return problem.message }
+        guard let draft else { return nil }
+        if let conflict {
+            return conflict.message(
+                for: draft,
+                summary: sentence(draft),
+                blocklists: { id in previewEnvironment?.configuration.blocklists.first { $0.id == id }?.name },
+                sentence: { rule in
+                    RulePlainLanguage.sentence(
+                        rule, application: application(rule.process),
+                        duration: rule.expiresAt.map { .until($0) } ?? .always
+                    )
+                }
+            )
+        }
+        if draft.action == .notification(.notify), !UserDefaults.standard.bool(forKey: "notificationsEnabled") {
+            return String(localized: "Notifications are off in Settings.")
+        }
+        return nil
+    }
+
+    private func sentence(_ draft: ManualRuleDraft) -> String {
+        RulePlainLanguage.sentence(
+            action: draft.action, application: application(draft.process), destination: draft.destination,
+            transport: draft.transport, port: draft.port, direction: draft.direction,
+            duration: fields.sentenceDuration
+        )
+    }
+
+    private func checkForConflict() async {
+        guard let draft, let previewEnvironment else {
+            conflict = nil
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(180))
+        guard !Task.isCancelled else { return }
         let editingID = initial?.id
-        previewTask = Task {
-            try? await Task.sleep(for: .milliseconds(180))
-            guard !Task.isCancelled else { return }
-            let value = await Task.detached(priority: .userInitiated) {
-                try? RuleImpactPreviewEvaluator.evaluate(
-                    draft: draft,
-                    editingRuleID: editingID,
-                    environment: previewEnvironment
-                )
-            }.value
-            guard !Task.isCancelled else { return }
-            preview = value
-        }
+        let found = await Task.detached(priority: .userInitiated) {
+            try? RuleImpactPreviewEvaluator.conflict(
+                draft: draft, editingRuleID: editingID, environment: previewEnvironment
+            )
+        }.value
+        if !Task.isCancelled { conflict = found }
     }
 
-    private var availableIdentities: [RuleIdentityChoice] {
+    // MARK: Apps
+
+    private var availableApps: [RuleIdentityChoice] {
         let known = identities + chosenApps
-        guard let initial,
-              !known.contains(where: { $0.process == initial.process }) else {
-            return known
-        }
-        return known + [RuleIdentityChoice(
-            process: initial.process,
-            permitsSystemOwner: initial.owner == .system
-        )]
+        guard let initial, !known.contains(where: { $0.process == initial.process }) else { return known }
+        return known + [RuleIdentityChoice(process: initial.process, permitsSystemOwner: initial.owner == .system)]
     }
 
-    /// Rare destinations stay out of the list until they're needed.
-    private var visibleDestinationKinds: [DestinationKind] {
-        DestinationKind.allCases.filter { kind in
-            showingAdvanced || kind == destinationKind
-                || kind == .hostOrAddress || kind == .localNetwork || kind == .any
+    private var permitsSystem: Bool {
+        availableApps.first { $0.process == fields.process }.map(RuleEditorFields.permitsSystem) ?? false
+    }
+
+    private var appChoices: [RuleAppChoice] {
+        let choices = availableApps.filter { $0.process != .anyProcess }.map { choice in
+            RuleAppChoice(
+                process: choice.process,
+                title: application(choice.process),
+                icon: applicationIdentity(choice.process).flatMap { artwork[$0]?.menuIcon }
+            )
+        }
+        // Two apps can share a name. Their signing identifiers tell them apart.
+        let shared = Dictionary(grouping: choices, by: \.title).filter { $0.value.count > 1 }
+        return choices.map { choice in
+            guard shared[choice.title] != nil else { return choice }
+            let title = "\(choice.title) (\(RuleWorkspacePresentation.process(choice.process)))"
+            return RuleAppChoice(process: choice.process, title: title, icon: choice.icon)
+        }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    private func application(_ process: ProcessCondition) -> String {
+        RulePlainLanguage.application(process) { identity in
+            DisplaySanitizer.plainText(
+                chosenNames[identity] ?? artwork[identity]?.displayName ?? MonitorQuery.identityLabel(identity)
+            )
         }
     }
 
-    private func displayName(_ choice: RuleIdentityChoice) -> String {
-        if let name = chosenNames[choice.process] { return name }
-        if case .exact(let identity) = choice.process,
-           let name = artworkStore.cachedArtworkIfAvailable(for: identity)?.displayName {
-            return name
+    /// Names and icons for the App menu, the chosen app first.
+    private func loadArtwork() async {
+        let selected = fields.process
+        let processes = [selected] + availableApps.map(\.process).filter { $0 != selected }
+        let identities = processes.prefix(ApplicationArtworkStore.maximumEntries / 2).flatMap(\.identities)
+        for identity in identities where artwork[identity] == nil {
+            guard !Task.isCancelled else { return }
+            if let found = await artworkStore.artwork(for: identity) { artwork[identity] = found }
         }
-        return choice.label
     }
 
     private func chooseApp() {
@@ -386,107 +276,27 @@ struct ManualRuleEditorView: View {
                 try StaticCodeIdentityResolver.identity(at: url)
             }.value
             guard let identity else {
-                validation = String(localized: "Rift couldn’t verify that app, so it can’t make a rule for it.")
+                appProblem = String(localized: "Rift couldn’t verify that app, so it can’t make a rule for it.")
                 return
             }
-            let condition = ProcessCondition.exact(identity)
-            if !availableIdentities.contains(where: { $0.process == condition }) {
-                chosenApps.append(RuleIdentityChoice(process: condition, permitsSystemOwner: false))
+            let process = ProcessCondition.exact(identity)
+            if !availableApps.contains(where: { $0.process == process }) {
+                chosenApps.append(RuleIdentityChoice(process: process, permitsSystemOwner: false))
             }
-            chosenNames[condition] = url.pathExtension == "app"
+            chosenNames[identity] = url.pathExtension == "app"
                 ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent
-            process = condition
-            validation = nil
+            artwork[identity] = await artworkStore.artwork(for: identity)
+            fields.process = process
+            appProblem = nil
         }
     }
+}
 
-    private var selectedIdentityPermitsSystemOwner: Bool {
-        process != .anyProcess && availableIdentities.contains {
-            $0.process == process && $0.permitsSystemOwner
-        }
-    }
-
-    private var remainingDestinationCapacity: Int {
-        let count = destinationText.split(whereSeparator: { $0 == "," || $0 == "\n" }).count
-        return max(0, PolicyLimits.maximumDestinationMembers - count)
-    }
-
-    private func destinationCondition() throws -> DestinationCondition {
-        switch destinationKind {
-        case .hostOrAddress:
-            // An unchanged domain rule keeps its destination, so it can still
-            // be edited if the suffix list can't be read.
-            if includesChildren, let initial, case .domainSet = initial.destination,
-               destinationText == Self.destinationText(initial.destination) {
-                return initial.destination
-            }
-            return try DestinationEditorParser.parse(
-                destinationText,
-                domainsIncludeChildren: includesChildren
-            )
-        case .broadcast: return .endpointClass(.broadcast)
-        case .multicast: return .endpointClass(.multicast)
-        case .bonjour: return .endpointClass(.bonjour)
-        case .localNetwork: return .endpointClass(.localNetwork)
-        case .any: return .anyEndpoint
-        }
-    }
-
-    private func parsePort(_ input: String) throws -> PortRange? {
-        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return nil }
-        guard let ports = try? PortRange.parse(value) else { throw EditorError.port }
-        // A rule that already has a list keeps it. A new list waits for a
-        // filter that can apply one, or the whole policy would be refused.
-        guard !ports.isList || filterSupportsExtendedRules || initial?.port == ports else {
-            throw EditorError.portListNeedsNewerFilter
-        }
-        return ports
-    }
-
-    private static func destinationText(_ destination: DestinationCondition) -> String {
-        switch destination {
-        case .ipSet(let values): values.map(\.description).joined(separator: "\n")
-        case .exactHostnameSet(let values), .domainSet(let values):
-            values.map(\.ascii).joined(separator: "\n")
-        case .endpointClass(let value): value.rawValue
-        case .anyEndpoint: ""
-        }
-    }
-
-    private static func destinationKind(_ destination: DestinationCondition) -> DestinationKind {
-        switch destination {
-        case .ipSet, .exactHostnameSet, .domainSet: .hostOrAddress
-        case .endpointClass(.broadcast): .broadcast
-        case .endpointClass(.multicast): .multicast
-        case .endpointClass(.bonjour): .bonjour
-        case .endpointClass(.localNetwork): .localNetwork
-        case .endpointClass: .hostOrAddress
-        case .anyEndpoint: .any
-        }
-    }
-
-    private enum EditorError: Error {
-        case incomingDomain, expired, noteTooLong, port, portListNeedsNewerFilter, unavailableIdentity
-        case highPriorityNeedsNewerFilter
-
-        var message: String {
-            switch self {
-            case .incomingDomain:
-                String(localized: "Hostname rules work only for outgoing connections.")
-            case .expired:
-                String(localized: "Choose an expiration time in the future.")
-            case .noteTooLong:
-                "This note is too long."
-            case .port:
-                String(localized: "Enter a port, like 443, a range, like 8000-8080, or a list, like 20-30, 80, 443, of up to 16.")
-            case .highPriorityNeedsNewerFilter:
-                String(localized: "High priority needs the current network filter. Turn on or update the filter, then try again.")
-            case .portListNeedsNewerFilter:
-                String(localized: "A list of ports needs the current network filter. Turn on or update the filter, then try again.")
-            case .unavailableIdentity:
-                String(localized: "Choose an available app and owner.")
-            }
-        }
+private extension ApplicationArtwork {
+    /// The icon at the size of a menu item.
+    var menuIcon: NSImage? {
+        let icon = image.copy() as? NSImage
+        icon?.size = NSSize(width: 16, height: 16)
+        return icon
     }
 }

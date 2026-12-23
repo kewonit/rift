@@ -188,7 +188,7 @@ private func target(_ row: MonitorEventRow) throws -> MonitorRuleTarget {
     #expect(RulePlainLanguage.change(
         action: .allow, application: "Safari", destination: "example.test", port: nil,
         forOneHour: true, isPreview: true
-    ) == "Safari will be able to connect to example.test for one hour.")
+    ) == "Safari will be able to connect to example.test for 1 hour.")
 }
 
 private func temporaryPlan(
