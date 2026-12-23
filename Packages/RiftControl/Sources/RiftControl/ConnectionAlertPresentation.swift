@@ -94,6 +94,19 @@ public enum ConnectionAlertPresentation {
         }
     }
 
+    /// Everything the developer says blocking breaks, marked as their words.
+    public static func developerSays(_ consequences: [String]) -> String? {
+        guard !consequences.isEmpty else { return nil }
+        let quotes = consequences.map { "“\(developerText($0))”" }.joined(separator: "\n")
+        return String(localized: "The developer says: \(quotes)", bundle: .module,
+                      comment: "What the app's developer says blocking breaks, in quotation marks")
+    }
+
+    /// The developer's text in full, without characters that could disguise it.
+    public static func developerText(_ text: String) -> String {
+        DisplaySanitizer.plainText(text, maximumScalars: InternetAccessPolicy.maximumTextScalars)
+    }
+
     public static func moreWaitingLabel(_ count: Int) -> String? {
         count > 0 ? String(localized: "\(count) more waiting", bundle: .module) : nil
     }

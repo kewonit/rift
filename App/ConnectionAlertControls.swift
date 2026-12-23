@@ -38,12 +38,12 @@ struct ConnectionAlertIcon: View {
     }
 }
 
-/// Block and Allow. Return presses the default button, Esc blocks, and ⌘A and
-/// ⌘B work even while the note is being typed.
+/// Block and Allow. Return presses the default button, Esc blocks, ⌘A allows and
+/// ⌘B blocks. While the note is being typed, only ⌘B still answers.
 struct ConnectionAlertButtons: View {
     let warned: Bool
     let typingNote: Bool
-    let answer: (ConnectionAlertButton, _ fromKey: Bool) -> Void
+    let answer: (ConnectionAlertButton, ConnectionAlertPress) -> Void
 
     var body: some View {
         HStack(spacing: RiftDesign.Spacing.s) {
@@ -57,11 +57,12 @@ struct ConnectionAlertButtons: View {
     }
 
     private func press(_ button: ConnectionAlertButton) {
-        let isClick = switch NSApp.currentEvent?.type {
-        case .leftMouseDown, .leftMouseUp: true
-        default: false
-        }
-        answer(button, !isClick)
+        let event = NSApp.currentEvent
+        let isClick = event?.type == .leftMouseDown || event?.type == .leftMouseUp
+        answer(button, ConnectionAlertPress(
+            clickCount: isClick ? event?.clickCount : nil,
+            age: ProcessInfo.processInfo.systemUptime - (event?.timestamp ?? 0)
+        ))
     }
 
     /// Return on the button it presses, which makes that the default button.
@@ -84,7 +85,15 @@ struct ConnectionAlertButtons: View {
     @ViewBuilder
     private func key(_ key: ConnectionAlertKey, _ shortcut: KeyboardShortcut) -> some View {
         if let button = key.button(warned: warned, typingNote: typingNote) {
-            Button(button.title) { answer(button, true) }.keyboardShortcut(shortcut)
+            Button(button.title) {
+                // Selectable text in Details can have the keyboard too.
+                if key == .commandA, let text = NSApp.keyWindow?.firstResponder as? NSText {
+                    text.selectAll(nil)
+                } else {
+                    answer(button, .other)
+                }
+            }
+            .keyboardShortcut(shortcut)
         }
     }
 }
@@ -202,5 +211,39 @@ struct ConnectionAlertFooter: Layout {
 
         var row: CGFloat { menu.width + menuGap + countdown.width + buttonGap + buttons.width }
         var controls: CGFloat { max(menu.height, buttons.height) }
+    }
+}
+
+/// Holds its content to a height. A `ConnectionAlertScrolling` inside gives up
+/// the room.
+struct ConnectionAlertHeightLimit: Layout {
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let natural = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let limit = min(maximum, proposal.height ?? .infinity)
+        guard natural.height > limit else { return natural }
+        return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Shows its content whole, or scrolls it when there isn't the height.
+struct ConnectionAlertScrolling<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                // Room for the scroller, which can always be showing.
+                content.padding(.trailing, RiftDesign.Spacing.m)
+            }
+            .scrollIndicatorsFlash(onAppear: true)
+        }
     }
 }

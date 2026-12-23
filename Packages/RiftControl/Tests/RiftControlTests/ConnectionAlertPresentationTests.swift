@@ -151,10 +151,45 @@ private func details(_ prompt: PromptRequest, country: String? = nil, signerName
     let helper = ProcessIdentity.unsigned(normalizedPath: "/tmp/updater", fileHash: hash)
     let rows = details(try prompt(helper: helper), signerName: "Slack Technologies, Inc.")
     #expect(rows["App signed by"] == "Slack Technologies, Inc. (BQR82RBBHL)")
-    #expect(rows["Helper signed by"] == "Not signed. A rule for it stops working when it’s updated.")
+    #expect(rows["Helper signature"] == "None. A rule for it stops working when it’s updated.")
+    #expect(rows["Helper signed by"] == nil)
+}
+
+@Test func detailsSayWhenThereIsNoSignature() throws {
+    let unsigned = details(try prompt(app: .unsigned(normalizedPath: "/bin/x", fileHash: hash)))
+    #expect(unsigned["Signature"] == "None. A rule for it stops working when it’s updated.")
+    #expect(unsigned["Signed by"] == nil)
+    let adHoc = details(try prompt(app: .adHoc(cdHash: cdHash)))
+    #expect(adHoc["Signed by"] == "Only itself (ad hoc). A rule for it stops working when it’s updated.")
+}
+
+// MARK: Developer
+
+@Test func everythingTheDeveloperSaysIsShownAndSanitized() throws {
+    #expect(ConnectionAlertPresentation.developerSays([]) == nil)
+    let long = String(repeating: "word ", count: 119) + "end"
+    let text = try #require(ConnectionAlertPresentation.developerSays([long, "Calls stop.\u{202E}"]))
+    #expect(plain(text) == "The developer says: “\(long)”\n“Calls stop.�”")
 }
 
 // MARK: Request
+
+@Test func anAnswerForTheSameAppLeavesOutWarnedConnections() throws {
+    let other = ProcessIdentity.developerID(try SignedCodeIdentity(teamIdentifier: "OTHER", signingIdentifier: "other"))
+    let same = try prompt(host: "files.slack.com")
+    let others = try [
+        same,
+        prompt(app: other),
+        prompt(direction: .incoming),
+        prompt(host: "xn--pple-43d.com"),
+        prompt(helper: .adHoc(cdHash: cdHash)),
+    ]
+    #expect(try prompt().sameApp(in: others).map(\.nonce) == [same.nonce])
+    // Each connection from an unsigned app needs its own answer.
+    let unsigned = ProcessIdentity.unsigned(normalizedPath: "/bin/x", fileHash: hash)
+    #expect(try prompt(app: unsigned).sameApp(in: [prompt(app: unsigned)]).isEmpty)
+    #expect(try prompt(app: nil).sameApp(in: [prompt(app: nil)]).isEmpty)
+}
 
 @Test func onlySystemProcessesNeedConfirmation() throws {
     #expect(try prompt(owner: .system).needsSystemConfirmation)

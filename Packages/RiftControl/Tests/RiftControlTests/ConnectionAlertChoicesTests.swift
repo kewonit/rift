@@ -47,6 +47,18 @@ private let wide = AlertStoredDefaults(
     #expect(start == ConnectionAlertChoices(lifetime: .permanent, destination: .exact))
 }
 
+@Test func aWarnedAlertStartsWithTheCurrentProfile() {
+    let stored = AlertStoredDefaults(profile: .all)
+    #expect(AlertProfileChoice.starting(warned: true, hasActiveProfile: true, stored: stored) == .current)
+    #expect(AlertProfileChoice.starting(warned: false, hasActiveProfile: true, stored: stored) == .all)
+    #expect(AlertProfileChoice.starting(warned: false, hasActiveProfile: true, stored: AlertStoredDefaults()) == .current)
+    for warned in [false, true] {
+        #expect(AlertProfileChoice.starting(
+            warned: warned, hasActiveProfile: false, stored: AlertStoredDefaults()
+        ) == .all)
+    }
+}
+
 // MARK: Last used
 
 private func remembered(
@@ -105,15 +117,15 @@ private func remembered(
 @Test func theOtherKeysAnswerTheSameWayInEveryAlert() {
     for warned in [false, true] {
         #expect(ConnectionAlertKey.escape.button(warned: warned, typingNote: false) == .block)
-        for typing in [false, true] {
-            #expect(ConnectionAlertKey.commandA.button(warned: warned, typingNote: typing) == .allow)
-            #expect(ConnectionAlertKey.commandB.button(warned: warned, typingNote: typing) == .block)
-        }
+        #expect(ConnectionAlertKey.commandA.button(warned: warned, typingNote: false) == .allow)
+        #expect(ConnectionAlertKey.commandB.button(warned: warned, typingNote: false) == .block)
     }
 }
 
-@Test func returnAndEscapeBelongToTheNoteWhileItIsTyped() {
+@Test func returnEscapeAndSelectAllBelongToTheNoteWhileItIsTyped() {
     for warned in [false, true] {
+        #expect(ConnectionAlertKey.commandA.button(warned: warned, typingNote: true) == nil)
+        #expect(ConnectionAlertKey.commandB.button(warned: warned, typingNote: true) == .block)
         #expect(ConnectionAlertKey.return.button(warned: warned, typingNote: true) == nil)
         #expect(ConnectionAlertKey.escape.button(warned: warned, typingNote: true) == nil)
     }
@@ -135,6 +147,37 @@ private func remembered(
     let shown = Date(timeIntervalSince1970: 100)
     #expect(!ConnectionAlertKey.isAccepted(at: shown.addingTimeInterval(0.9), presentedAt: shown))
     #expect(ConnectionAlertKey.isAccepted(at: shown.addingTimeInterval(1), presentedAt: shown))
+}
+
+private func accepts(_ press: ConnectionAlertPress, after seconds: TimeInterval, interval: TimeInterval = 0.5) -> Bool {
+    let shown = Date(timeIntervalSince1970: 100)
+    return press.isAccepted(at: shown.addingTimeInterval(seconds), presentedAt: shown, doubleClickInterval: interval)
+}
+
+@Test func theSecondClickOfADoubleClickNeverAnswers() {
+    #expect(!accepts(.click(count: 2), after: 0.1))
+    #expect(!accepts(.click(count: 2), after: 60))
+    #expect(!accepts(.click(count: 3), after: 60))
+}
+
+@Test func aClickCountsOnceADoubleClickWouldBeOver() {
+    #expect(!accepts(.click(count: 1), after: 0))
+    #expect(!accepts(.click(count: 1), after: 0.4))
+    #expect(accepts(.click(count: 1), after: 0.5))
+    // The person sets the interval in System Settings.
+    #expect(!accepts(.click(count: 1), after: 0.9, interval: 1.2))
+}
+
+@Test func keysAndVoiceOverPressButtonsAfterASecond() {
+    #expect(!accepts(.other, after: 0.9))
+    #expect(accepts(.other, after: 1))
+    #expect(accepts(.other, after: 1, interval: 5))
+}
+
+@Test func anOldClickIsNotWhatPressedTheButton() {
+    #expect(ConnectionAlertPress(clickCount: 2, age: 0.01) == .click(count: 2))
+    #expect(ConnectionAlertPress(clickCount: 2, age: 5) == .other)
+    #expect(ConnectionAlertPress(clickCount: nil, age: 0) == .other)
 }
 
 // MARK: Menus

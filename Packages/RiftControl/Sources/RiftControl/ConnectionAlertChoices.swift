@@ -35,14 +35,14 @@ public enum ConnectionAlertButton: CaseIterable, Sendable {
 public enum ConnectionAlertKey: CaseIterable, Sendable {
     case `return`, escape, commandA, commandB
 
-    /// What the key answers, or nil when it answers nothing. Return and Esc
+    /// What the key answers, or nil when it answers nothing. Return, Esc and ⌘A
     /// belong to the note while it's being typed. Return never allows an alert
     /// with a warning.
     public func button(warned: Bool, typingNote: Bool) -> ConnectionAlertButton? {
         switch self {
         case .return: typingNote ? nil : ConnectionAlertButton.defaultButton(warned: warned)
         case .escape: typingNote ? nil : .block
-        case .commandA: .allow
+        case .commandA: typingNote ? nil : .allow
         case .commandB: .block
         }
     }
@@ -53,6 +53,38 @@ public enum ConnectionAlertKey: CaseIterable, Sendable {
 
     public static func isAccepted(at date: Date, presentedAt: Date) -> Bool {
         date.timeIntervalSince(presentedAt) >= delay
+    }
+}
+
+/// How Block or Allow was pressed.
+public enum ConnectionAlertPress: Sendable, Equatable {
+    /// `count` is 2 for the second click of a double-click.
+    case click(count: Int)
+    /// A key, or an assistive app such as VoiceOver.
+    case other
+
+    /// A click longer ago than this isn't what pressed the button.
+    static let maximumClickAge: TimeInterval = 1
+
+    /// - Parameters:
+    ///   - clickCount: from the app's latest event, or nil when that isn't a click.
+    ///   - age: how long ago that event happened. VoiceOver presses a button
+    ///     without an event, so an old click can still be the latest one.
+    public init(clickCount: Int?, age: TimeInterval) {
+        if let clickCount, age < Self.maximumClickAge {
+            self = .click(count: clickCount)
+        } else {
+            self = .other
+        }
+    }
+
+    /// Whether the press answers the alert. The second click of a double-click
+    /// can land on the alert that replaced the one just answered.
+    public func isAccepted(at date: Date, presentedAt: Date, doubleClickInterval: TimeInterval) -> Bool {
+        switch self {
+        case .click(let count): count <= 1 && date.timeIntervalSince(presentedAt) >= doubleClickInterval
+        case .other: ConnectionAlertKey.isAccepted(at: date, presentedAt: presentedAt)
+        }
     }
 }
 

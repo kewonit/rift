@@ -98,7 +98,6 @@ final class ConnectionAlertAnswer {
         activeProfile = .loading
         choices.lifetime = .once
         let stored = AlertStoredDefaults(.standard)
-        profileChoice = stored.profile
         do {
             var profile = try await controller.policyPresentation().profile
 #if DEBUG
@@ -106,7 +105,7 @@ final class ConnectionAlertAnswer {
 #endif
             guard !Task.isCancelled else { return }
             activeProfile = profile.map { .active($0) } ?? .none
-            if profile == nil { profileChoice = .all }
+            profileChoice = .starting(warned: prompt.isWarned, hasActiveProfile: profile != nil, stored: stored)
         } catch {
             guard !Task.isCancelled else { return }
             activeProfile = .failed
@@ -159,10 +158,12 @@ final class ConnectionAlertAnswer {
 
     // MARK: Answering
 
-    /// Answers from a button. A key counts only once the alert has been on
-    /// screen for a second.
-    func answer(_ action: FilterAction, to prompt: PromptRequest, sameApp: [PromptRequest], fromKey: Bool) {
-        if fromKey, !ConnectionAlertKey.isAccepted(at: Date(), presentedAt: presentedAt) { return }
+    /// Answers from a button or a key, unless the press came too soon to be
+    /// meant for this alert.
+    func answer(_ action: FilterAction, to prompt: PromptRequest, sameApp: [PromptRequest], press: ConnectionAlertPress) {
+        guard press.isAccepted(
+            at: Date(), presentedAt: presentedAt, doubleClickInterval: NSEvent.doubleClickInterval
+        ) else { return }
         guard !isAnswered, Date() < prompt.answerDeadline, noteFits else { return }
         let lasting = lifetime(for: prompt) != .once
         var profileID: UUID?

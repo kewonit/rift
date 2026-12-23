@@ -83,11 +83,12 @@ struct ConnectionAlertCountdownText: View {
     let prompt: PromptRequest
 
     var body: some View {
-        let outcome = ConnectionAlertCountdown.outcome(for: prompt)
-        ZStack(alignment: .trailing) {
-            // Keeps the same width while the time runs down.
-            Text(outcome.countdownLabel(remaining: 59)).hidden()
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            // Settings › Alerts can change the outcome while the alert is open.
+            let outcome = ConnectionAlertCountdown.outcome(for: prompt)
+            ZStack(alignment: .trailing) {
+                // Keeps the same width while the time runs down.
+                Text(outcome.countdownLabel(remaining: 59)).hidden()
                 Text(outcome.countdownLabel(remaining: outcome.secondsRemaining(for: prompt, now: context.date)))
                     .accessibilityLabel("Time to answer")
                     .accessibilityValue(ConnectionAlertSpeech.countdown(for: prompt, now: context.date))

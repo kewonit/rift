@@ -147,6 +147,7 @@ enum AlertFixture {
         case unsigned, helper, international, unidentified
         case longDomain = "long-domain"
         case lookalike, address, incoming, system, developer, profile
+        case developerLong = "developer-long"
         case sameApp = "same-app"
         case blocks
     }
@@ -178,12 +179,27 @@ enum AlertFixture {
     }
 
     static var developerPolicy: InternetAccessPolicy? {
+        if current == .developerLong { return longDeveloperPolicy }
         guard current == .developer else { return nil }
         return try? .decode(Data("""
             {"ApplicationDescription": "Slack is a messaging app.", "Connections": [{
                 "Host": "*.slack.com", "Purpose": "Slack keeps this connection open to receive messages.",
                 "DenyConsequences": "If you deny this connection, you won’t receive new messages."}]}
             """.utf8))
+    }
+
+    /// Long text with a mark that reverses what follows, to show that every
+    /// word fits and nothing is disguised.
+    private static var longDeveloperPolicy: InternetAccessPolicy? {
+        let long = String(repeating: "Without it, messages, calls and files stop arriving until you open Slack again. ", count: 7)
+        let connections = ["*.slack.com", "wss-*.slack.com"].enumerated().map { index, host in
+            [
+                "Host": host, "Purpose": "Purpose \(index + 1). " + long,
+                "DenyConsequences": "Consequence \(index + 1), \u{202E}not reversed. " + long,
+            ]
+        }
+        let policy: [String: Any] = ["ApplicationDescription": "Slack is a messaging app.", "Connections": connections]
+        return (try? JSONSerialization.data(withJSONObject: policy)).flatMap { try? .decode($0) }
     }
 
     static func activeProfile() throws -> PolicyProfile? {

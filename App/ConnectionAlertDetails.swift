@@ -84,7 +84,7 @@ struct ConnectionAlertDetails: View {
         return explanation.connections.flatMap { connection in
             [connection.purpose] + connection.services.map { "\($0.name): \($0.purpose)" }
         }
-        .map { DisplaySanitizer.plainText($0) }.joined(separator: "\n")
+        .map { ConnectionAlertPresentation.developerText($0) }.joined(separator: "\n")
     }
 
     private var country: String? {

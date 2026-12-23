@@ -54,18 +54,37 @@ public enum ConnectionAlertDetailRows {
             rows.append(Row(title: String(localized: "Path", bundle: .module), value: DisplaySanitizer.plainText(path)))
         }
         if let helper = prompt.processIdentity, helper != app {
-            rows.append(Row(title: String(localized: "App signed by", bundle: .module), value: signature(app, name: signerName)))
-            rows.append(Row(title: String(localized: "Helper signed by", bundle: .module), value: signature(helper, name: nil)))
+            rows.append(Row(
+                title: isUnsigned(app)
+                    ? String(localized: "App signature", bundle: .module) : String(localized: "App signed by", bundle: .module),
+                value: signature(app, name: signerName)
+            ))
+            rows.append(Row(
+                title: isUnsigned(helper)
+                    ? String(localized: "Helper signature", bundle: .module) : String(localized: "Helper signed by", bundle: .module),
+                value: signature(helper, name: nil)
+            ))
         } else {
-            rows.append(Row(title: String(localized: "Signed by", bundle: .module), value: signature(app, name: signerName)))
+            rows.append(Row(
+                title: isUnsigned(app)
+                    ? String(localized: "Signature", bundle: .module) : String(localized: "Signed by", bundle: .module),
+                value: signature(app, name: signerName)
+            ))
         }
         return rows
     }
 
-    /// The signer, and what a rule for unsigned code depends on.
+    private static func isUnsigned(_ identity: ProcessIdentity) -> Bool {
+        guard case .unsigned = identity else { return false }
+        return true
+    }
+
+    /// The signer, and what a rule for code without one depends on.
     private static func signature(_ identity: ProcessIdentity, name: String?) -> String {
         switch identity {
-        case .adHoc, .unsigned:
+        case .unsigned:
+            String(localized: "None. A rule for it stops working when it’s updated.", bundle: .module)
+        case .adHoc:
             String(localized: "\(signer(identity)). A rule for it stops working when it’s updated.", bundle: .module)
         default: signer(identity, name: name)
         }

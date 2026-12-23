@@ -13,12 +13,17 @@ struct ConnectionAlertView: View {
     private static let margin: CGFloat = 20
     private static let iconGap: CGFloat = 14
     static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
+    /// The screen's height without the title bar, so the buttons stay on it.
+    private static var maximumHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 40 }
 
     let prompt: PromptRequest
     let others: [PromptRequest]
     let choose: (UUID) -> Void
     let controller: ControlPlaneController
     let artworkStore: ApplicationArtworkStore
+    /// Settings can change the outcome, and with it the deadline, while the
+    /// alert is open.
+    @AppStorage(ConnectionAlertCountdown.blocksUnansweredKey) private var blocksUnanswered = false
     @State private var answer: ConnectionAlertAnswer
     @State private var showsDetails = false
     @State private var isExpired = false
@@ -43,6 +48,28 @@ struct ConnectionAlertView: View {
     }
 
     var body: some View {
+        ConnectionAlertHeightLimit(maximum: Self.maximumHeight) { content }
+            // Its own height, so a taller window can't open gaps between the controls.
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(ConnectionAlertAnnouncements(
+                prompt: prompt, answered: answer.isAnswered,
+                problem: answer.message.flatMap { $0.isProblem ? $0.text : nil }
+            ))
+            .task { await answer.start(prompt) }
+            .task(id: prompt.application) { await answer.loadApplication(prompt.application) }
+            .task(id: prompt.nonce) { await answer.loadFirstContact(prompt) }
+            .task(id: prompt.nonce) {
+                ConnectionAlertSpeech.announceOpening(question(ConnectionAlertPresentation.server(for: prompt)), prompt: prompt)
+            }
+            .task(id: answerDeadline) { await expire() }
+#if DEBUG
+            .task { await runFixtureSteps() }
+#endif
+    }
+
+    // MARK: Parts
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
             HStack(alignment: .top, spacing: Self.iconGap) {
                 ConnectionAlertIcon(
@@ -55,7 +82,13 @@ struct ConnectionAlertView: View {
                         prompt: prompt, answer: answer, sameAppWaiting: sameAppWaiting, labelWidth: $labelWidth
                     )
                     details
-                    if let consequence { message(consequence) }
+                    if let consequence {
+                        ConnectionAlertHeightLimit(maximum: 104) {
+                            ConnectionAlertScrolling {
+                                Text(consequence).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
                     if let result = answer.message { message(result.text, isProblem: result.isProblem) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,8 +105,6 @@ struct ConnectionAlertView: View {
         }
         .padding(Self.margin)
         .frame(width: Self.width)
-        // Its own height, so a taller window can't open gaps between the controls.
-        .fixedSize(horizontal: false, vertical: true)
         .background {
             ConnectionAlertChoiceKeys(
                 typingNote: typingNote,
@@ -82,23 +113,7 @@ struct ConnectionAlertView: View {
             )
             .disabled(isExpired || answer.isAnswered)
         }
-        .modifier(ConnectionAlertAnnouncements(
-            prompt: prompt, answered: answer.isAnswered,
-            problem: answer.message.flatMap { $0.isProblem ? $0.text : nil }
-        ))
-        .task { await answer.start(prompt) }
-        .task(id: prompt.application) { await answer.loadApplication(prompt.application) }
-        .task(id: prompt.nonce) { await answer.loadFirstContact(prompt) }
-        .task(id: prompt.nonce) {
-            ConnectionAlertSpeech.announceOpening(question(ConnectionAlertPresentation.server(for: prompt)), prompt: prompt)
-        }
-        .task(id: prompt.deadline) { await expire() }
-#if DEBUG
-        .task { await runFixtureSteps() }
-#endif
     }
-
-    // MARK: Parts
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
@@ -125,10 +140,14 @@ struct ConnectionAlertView: View {
 
     private var details: some View {
         DisclosureGroup(isExpanded: $showsDetails) {
-            ConnectionAlertDetails(
-                prompt: prompt, answer: answer, controller: controller,
-                labelWidth: labelWidth, typingNote: $typingNote
-            )
+            ConnectionAlertHeightLimit(maximum: 360) {
+                ConnectionAlertScrolling {
+                    ConnectionAlertDetails(
+                        prompt: prompt, answer: answer, controller: controller,
+                        labelWidth: labelWidth, typingNote: $typingNote
+                    )
+                }
+            }
         } label: {
             // macOS opens a disclosure only from its triangle.
             Text("Details").onTapGesture { showsDetails.toggle() }
@@ -158,7 +177,7 @@ struct ConnectionAlertView: View {
                     .symbolRenderingMode(.multicolor)
                     .accessibilityHidden(true)
             }
-            Text(text).lineLimit(4).help(text)
+            Text(text)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -190,28 +209,26 @@ struct ConnectionAlertView: View {
     }
 
     private var consequence: String? {
-        answer.developerExplanation(for: prompt)?.denyConsequences.first.map {
-            String(localized: "The developer says: “\($0)”", comment: "What the app's developer says blocking breaks")
-        }
+        ConnectionAlertPresentation.developerSays(answer.developerExplanation(for: prompt)?.denyConsequences ?? [])
     }
 
     // MARK: Answering
 
-    /// Other waiting connections from the same app, which an Only This Time
-    /// answer can cover too. A lasting rule needs no help: the filter checks
-    /// every waiting connection again when the rules change.
-    private var sameAppWaiting: [PromptRequest] {
-        guard let application = prompt.application else { return [] }
-        return others.filter { $0.application == application && $0.direction == prompt.direction }
+    /// A lasting rule doesn't need these: the filter checks every waiting
+    /// connection again when the rules change.
+    private var sameAppWaiting: [PromptRequest] { prompt.sameApp(in: others) }
+
+    private func decide(_ button: ConnectionAlertButton, press: ConnectionAlertPress) {
+        answer.answer(button.action, to: prompt, sameApp: sameAppWaiting, press: press)
     }
 
-    private func decide(_ button: ConnectionAlertButton, fromKey: Bool) {
-        answer.answer(button.action, to: prompt, sameApp: sameAppWaiting, fromKey: fromKey)
+    private var answerDeadline: Date {
+        UnansweredAlertOutcome(prompt: prompt, blocksUnanswered: blocksUnanswered).answerDeadline(for: prompt)
     }
 
     private func expire() async {
         isExpired = false
-        await Task.sleep(until: prompt.answerDeadline)
+        await Task.sleep(until: answerDeadline)
         guard !Task.isCancelled else { return }
         isExpired = true
         // The filter resolves the connection at the deadline. If that news
@@ -229,7 +246,7 @@ struct ConnectionAlertView: View {
         showsDetails = AlertFixture.opensDetails
         guard let action = AlertFixture.answer else { return }
         try? await Task.sleep(for: .seconds(1))
-        answer.answer(action, to: prompt, sameApp: sameAppWaiting, fromKey: false)
+        answer.answer(action, to: prompt, sameApp: sameAppWaiting, press: .other)
     }
 #endif
 }

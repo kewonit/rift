@@ -77,7 +77,7 @@ public enum AlertDestinationChoice: String, CaseIterable, Identifiable, Sendable
 
     /// The words in the alert's Apply To menu. An incoming rule covers this
     /// Mac's address and port, not a server. Leave out a `domain` too long for
-    /// the menu, because the question above it shows the whole name.
+    /// the menu, and show it below.
     public func menuTitle(domain: String?, incoming: Bool) -> String {
         switch self {
         case .exact where incoming: String(localized: "This Address and Port", bundle: .module)
@@ -116,6 +116,17 @@ public enum AlertProfileChoice: String, CaseIterable, Identifiable, Sendable {
     case all = "All profiles"
 
     public var id: String { rawValue }
+
+    /// An alert with a warning starts with the current profile, whatever
+    /// Settings says. Without an active profile, a rule applies to all of them.
+    public static func starting(
+        warned: Bool,
+        hasActiveProfile: Bool,
+        stored: AlertStoredDefaults
+    ) -> AlertProfileChoice {
+        guard hasActiveProfile else { return .all }
+        return warned ? .current : stored.profile
+    }
 
     public func menuTitle(current name: String) -> String {
         switch self {

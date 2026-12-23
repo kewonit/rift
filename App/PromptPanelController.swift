@@ -15,6 +15,10 @@ final class ConnectionAlertPanel: NSPanel {
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         var frame = frameRect
         if growsLeft, isVisible, frame.width != self.frame.width { frame.origin.x = self.frame.maxX - frame.width }
+        // A taller alert moves up rather than put its buttons below the screen.
+        if isVisible, frame.height > self.frame.height, let area = screen?.visibleFrame, frame.minY < area.minY {
+            frame.origin.y = min(area.minY, area.maxY - frame.height)
+        }
         super.setFrame(frame, display: flag)
     }
 
@@ -163,6 +167,8 @@ final class PromptPanelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
+        // The connection keeps waiting while Rift is hidden, so the alert stays.
+        panel.canHide = false
         panel.contentViewController = host
         panel.growsLeft = minimized
         if !minimized {

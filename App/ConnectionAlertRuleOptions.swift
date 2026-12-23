@@ -39,6 +39,12 @@ struct ConnectionAlertForm: View {
                 }
             }
             .disabled(answer.isAnswered)
+            if answer.destination(for: prompt) == .domain, let domain = prompt.registeredDomain?.ascii,
+               !fits(AlertDestinationChoice.domain.menuTitle(domain: domain, incoming: false)) {
+                Text(domain)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, labelWidth + RiftDesign.Spacing.s)
+            }
             if prompt.needsSystemConfirmation {
                 Toggle("Create a rule for this system process and all users", isOn: $answer.systemConfirmed)
                     .disabled(answer.isAnswered || ConfigurationLock.shared.isLocked)
@@ -72,11 +78,15 @@ struct ConnectionAlertForm: View {
     private func title(_ choice: AlertDestinationChoice) -> String {
         let incoming = prompt.direction == .incoming
         let title = choice.menuTitle(domain: prompt.registeredDomain?.ascii, incoming: incoming)
-        // The pop-up button would cut a long domain at its end.
+        return fits(title) ? title : choice.menuTitle(domain: nil, incoming: incoming)
+    }
+
+    /// Whether a pop-up button shows the whole title. It would cut a long
+    /// domain at its end.
+    private func fits(_ title: String) -> Bool {
         let room = ConnectionAlertView.textWidth - labelWidth - RiftDesign.Spacing.s - Self.popUpInsets
         let font = NSFont.preferredFont(forTextStyle: .body)
-        let fits = (title as NSString).size(withAttributes: [.font: font]).width <= room
-        return fits ? title : choice.menuTitle(domain: nil, incoming: incoming)
+        return (title as NSString).size(withAttributes: [.font: font]).width <= room
     }
 
     private func row(_ title: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {

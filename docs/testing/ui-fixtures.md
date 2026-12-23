@@ -54,7 +54,7 @@ Other preview options:
   `unsigned`, `helper` (a signed app with an unsigned helper), `international`,
   `unidentified`, `lookalike` (a long name that starts like another one),
   `long-domain`, `address` (no server name), `incoming`, `system`, `developer` (the developer
-  says what blocking breaks), `profile` (a profile is active), `same-app` (the
+  says what blocking breaks), `developer-long`, `profile` (a profile is active), `same-app` (the
   waiting connections are from one app) and `blocks` (the filter blocks when
   nobody answers).
 - `--ui-fixture-alert-details` opens the alert's Details.
