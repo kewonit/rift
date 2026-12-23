@@ -8,7 +8,7 @@ Rift has a new interface. It uses standard macOS controls and shows states as
 words. Red is only used for blocked connections.
 
 - **Connection alert.** It has the layout of a macOS permission dialog: a
-  question, two menus (Remember and Apply To), and Block and Allow. Everything
+  question, two menus (Remember and Apply to), and Block and Allow. Everything
   else is under Details.
   - Block now works on the first click when the developer says that blocking
     breaks something. The alert shows what the developer says above the
@@ -46,6 +46,8 @@ words. Red is only used for blocked connections.
   are paused, one line at the top of every page says so.
 - Map, Review, Rules and Status are ⌘1 to ⌘4. Before, Rules and Status were ⌘2
   and ⌘3.
+- The window's smallest width is 1,220 points, up from 1,160, so that the
+  toolbar on the Rules page fits.
 - App names with invisible characters at the start or end, such as WhatsApp,
   no longer show a "�".
 
