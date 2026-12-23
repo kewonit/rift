@@ -6350,24 +6350,24 @@
         }
       }
     },
-    "Couldn’t import the blocklist. Your rules haven’t changed." : {
+    "Couldn’t import the blocklist. Nothing changed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Sperrliste konnte nicht importiert werden. Deine Regeln wurden nicht geändert."
+            "value" : "Die Sperrliste konnte nicht importiert werden. Es wurde nichts geändert."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo importar la lista de bloqueo. Tus reglas no han cambiado."
+            "value" : "No se pudo importar la lista de bloqueo. No cambió nada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossible d’importer la liste de blocage. Vos règles n’ont pas changé."
+            "value" : "Impossible d’importer la liste de blocage. Rien n’a changé."
           }
         }
       }
@@ -6808,28 +6808,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Créer"
-          }
-        }
-      }
-    },
-    "Create Rule" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regel erstellen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crear regla"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer une règle"
           }
         }
       }
@@ -7505,28 +7483,6 @@
         }
       }
     },
-    "Disable Rules" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regeln deaktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar reglas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactiver les règles"
-          }
-        }
-      }
-    },
     "Dismiss" : {
       "localizations" : {
         "de" : {
@@ -8055,28 +8011,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modifier…"
-          }
-        }
-      }
-    },
-    "Enable Rules" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regeln aktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar reglas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activer les règles"
           }
         }
       }
@@ -10594,50 +10528,6 @@
         }
       }
     },
-    "Mark Rules Reviewed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regeln als geprüft markieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marcar reglas como revisadas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marquer les règles comme examinées"
-          }
-        }
-      }
-    },
-    "Mark Rules Unreviewed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regeln als ungeprüft markieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marcar reglas como sin revisar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marquer les règles comme non examinées"
-          }
-        }
-      }
-    },
     "Mark as Needs Review" : {
       "localizations" : {
         "de" : {
@@ -11690,28 +11580,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun profil"
-          }
-        }
-      }
-    },
-    "No Rule Selected" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Regel ausgewählt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ninguna regla seleccionada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune règle sélectionnée"
           }
         }
       }
@@ -20289,28 +20157,6 @@
         }
       }
     },
-    "This only affects new connections and ones waiting for a decision." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dies betrifft nur neue Verbindungen und solche, die auf eine Entscheidung warten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esto solo afecta a las conexiones nuevas y a las que esperan una decisión."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cela ne concerne que les nouvelles connexions et celles en attente de décision."
-          }
-        }
-      }
-    },
     "This removes the blocklist and its rules. Open connections aren’t affected." : {
       "localizations" : {
         "de" : {
@@ -20839,6 +20685,28 @@
         }
       }
     },
+    "Turn Off Rules" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regeln ausschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar reglas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver les règles"
+          }
+        }
+      }
+    },
     "Turn Off…" : {
       "localizations" : {
         "de" : {
@@ -20945,6 +20813,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activer le filtre"
+          }
+        }
+      }
+    },
+    "Turn On Rules" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regeln einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar reglas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer les règles"
           }
         }
       }

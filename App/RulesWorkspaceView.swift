@@ -202,9 +202,9 @@ private struct RuleBlocklistInspector: View {
                 if let source {
                     LabeledContent("Updated", value: source.importedAt.formatted(date: .abbreviated, time: .shortened))
                 }
-                LabeledContent("Times Used", value: row.value.usage.inWords)
+                LabeledContent("Times used", value: row.value.usage.inWords)
                 if let last = row.value.usage.lastUsedAt {
-                    LabeledContent("Last Used", value: last.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Last used", value: last.formatted(date: .abbreviated, time: .shortened))
                 }
             }
             .labeledContentStyle(RiftInspectorRowStyle())

@@ -5,7 +5,7 @@ public enum RuleWorkspacePresentation {
     public static func process(_ condition: ProcessCondition) -> String {
         switch condition {
         case .anyProcess:
-            String(localized: "Any application", bundle: .module)
+            String(localized: "Any App", bundle: .module)
         case .exact(let identity):
             self.identity(identity)
         case .appViaHelper(let app, let helper):

@@ -67,8 +67,8 @@ history is on. You can clear them separately.
   history or totals.
 
 Notifications, prompts, history, logs and diagnostics never include full URLs
-or packet contents. Notifications include destinations only if you turn on
-**Show destination details** in **Settings › Alerts**.
+or packet contents. Notifications include server names only if you
+turn on **Show server names** in **Settings › Alerts**.
 
 ## Map
 
@@ -97,7 +97,7 @@ Wi-Fi names. Rift reads only the network name.
 Rift downloads a blocklist or rule group only from an address you enter. It
 suggests no lists and adds no subscriptions by itself.
 
-- **Blocklists.** Subscribe in **Settings › Blocklists**. Rift downloads the
+- **Blocklists.** Subscribe in **Settings › Profiles & Blocklists**. Rift downloads the
   list, then checks for a new version while it's running: every hour, day, or
   week, or only when you choose **Update Now** or **Update All
   Subscriptions**. The default is daily.

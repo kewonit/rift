@@ -65,8 +65,8 @@ Rift treats these as untrusted:
 - Connections from apps you hide for privacy never enter the filter's buffers,
   history, diagnostics, or counters. A notification for one uses a separate,
   short-lived queue.
-- Notifications don't include destinations unless you turn on **Show
-  destination details** in **Settings › Alerts**.
+- Notifications don't include server names unless you turn on **Show server
+  names** in **Settings › Alerts**.
 
 ### Data
 

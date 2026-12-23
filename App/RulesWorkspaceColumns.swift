@@ -1,3 +1,4 @@
+import AppKit
 import RiftControl
 import SwiftUI
 
@@ -33,6 +34,14 @@ private struct RuleCell<Content: View>: View {
 }
 
 extension RulesWorkspaceTable {
+    /// Room for the checkbox, or for the title where it's a longer word.
+    private static let onColumnWidth: CGFloat = {
+        let title = NSAttributedString(
+            string: String(localized: "On"), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold)]
+        )
+        return max(28, title.size().width.rounded(.up) + 8)
+    }()
+
     @TableColumnBuilder<RulePlace, RuleColumnSort>
     var mainColumns: some TableColumnContent<RulePlace, RuleColumnSort> {
         TableColumn("On", sortUsing: RuleColumnSort(.enabled)) { place in
@@ -40,7 +49,7 @@ extension RulesWorkspaceTable {
                 RuleEnabledCell(row: row, model: model)
             }
         }
-        .width(28)
+        .width(Self.onColumnWidth)
         .customizationID("on")
         .disabledCustomizationBehavior(.visibility)
         TableColumn("App", sortUsing: RuleColumnSort(.app)) { place in

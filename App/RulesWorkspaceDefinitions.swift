@@ -95,7 +95,7 @@ extension RulesWorkspaceController {
 
     func importBlocklist(data: Data, name: String) async -> Bool {
         await definitionCommand(
-            String(localized: "Couldn’t import the blocklist. Your rules haven’t changed.")
+            String(localized: "Couldn’t import the blocklist. Nothing changed.")
         ) { controller, _ in
             try await controller.importBlocklist(data: data, name: name)
         }
@@ -202,7 +202,7 @@ struct RuleDeletion {
             button = String(localized: "Delete \(rows.count) Rules")
         }
         if skipped > 0 { sentences.append(String(localized: "\(skipped) protected or blocklist rules will be skipped.")) }
-        sentences.append(String(localized: "This only affects new connections and ones waiting for a decision."))
+        sentences.append(String(localized: "Open connections aren’t affected."))
         message = sentences.joined(separator: " ")
     }
 }

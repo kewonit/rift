@@ -84,7 +84,7 @@ struct PolicySettingsPane: View {
                     }
                 }
             )) {
-                Text("None").tag(UUID?.none)
+                Text("No Profile").tag(UUID?.none)
                 ForEach(definitions.profiles) { Text($0.name).tag(Optional($0.id)) }
             }
             ForEach(definitions.profiles) { profile in
@@ -335,7 +335,7 @@ struct PolicySettingsPane: View {
             } catch LSRulesFileError.malformedEntry(let entry) {
                 message = SettingsMessage(String(localized: "The blocklist wasn’t imported, because “\(DisplaySanitizer.plainText(entry))” isn’t a valid name or address."))
             } catch {
-                message = SettingsMessage(error, fallback: String(localized: "Couldn’t import the blocklist. Your rules haven’t changed."))
+                message = SettingsMessage(error, fallback: String(localized: "Couldn’t import the blocklist. Nothing changed."))
             }
             await reload()
         }

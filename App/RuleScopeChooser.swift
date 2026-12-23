@@ -11,7 +11,7 @@ struct MonitorRuleRequest: Identifiable {
     let options: [MonitorRuleBreadth]
     let application: String
 
-    var host: String { DisplaySanitizer.plainText(MonitorQuery.hostnameLabel(row)) }
+    var host: String { DisplaySanitizer.plainText(ReviewQueue.destinationLabel(row)) }
     var domain: String? { MonitorRuleScope.domain(for: row)?.ascii }
     var port: UInt16? { row.event.flow.destinationEndpoint?.port }
     var verb: String { action == .deny ? String(localized: "Block") : String(localized: "Allow") }

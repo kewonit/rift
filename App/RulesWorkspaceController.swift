@@ -363,7 +363,7 @@ final class RulesWorkspaceController {
         guard !ids.isEmpty, !isBusy else { return }
         for id in ids { savingEnabled[id] = enabled }
         Task {
-            await ruleCommand(enabled ? String(localized: "Enable Rules") : String(localized: "Disable Rules")) {
+            await ruleCommand(enabled ? String(localized: "Turn On Rules") : String(localized: "Turn Off Rules")) {
                 try await $0.setRulesEnabled(ids, enabled: enabled, expectedGeneration: $1)
             }
             for id in ids { savingEnabled[id] = nil }
@@ -371,7 +371,7 @@ final class RulesWorkspaceController {
     }
 
     func markReviewed(_ reviewed: Bool, _ ids: Set<UUID>) async {
-        await ruleCommand(reviewed ? String(localized: "Mark Rules Reviewed") : String(localized: "Mark Rules Unreviewed")) {
+        await ruleCommand(reviewed ? String(localized: "Mark as Reviewed") : String(localized: "Mark as Needs Review")) {
             try await $0.markRulesReviewed(ids, reviewed: reviewed, expectedGeneration: $1)
         }
     }
@@ -427,7 +427,7 @@ final class RulesWorkspaceController {
     }
 
     func create(_ draft: ManualRuleDraft) async -> Bool {
-        await ruleCommand(String(localized: "Create Rule")) {
+        await ruleCommand(String(localized: "Add Rule")) {
             try await $0.createManualRule(draft, expectedGeneration: $1)
         }
     }

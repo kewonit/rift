@@ -135,7 +135,7 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
         case .exactHostnameSet(let values): destination = values.map(\.ascii).joined(separator: ", ")
         case .domainSet(let values): destination = values.map { "*." + $0.ascii }.joined(separator: ", ")
         case .endpointClass(let value): destination = RuleWorkspacePresentation.endpointClass(value)
-        case .anyEndpoint: destination = String(localized: "Any destination", bundle: .module)
+        case .anyEndpoint: destination = String(localized: "Any server", bundle: .module)
         }
         let port = rule.port.map { $0.text(rangeSeparator: "–") } ?? String(localized: "any port", bundle: .module)
         return DisplaySanitizer.plainText("\(destination) • \(port)")
