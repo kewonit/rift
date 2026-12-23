@@ -9,7 +9,7 @@ import UserNotifications
 struct SavedMapState {
     let query: MonitorQueryState
     let sort: MonitorHierarchySort
-    let selectionID: String?
+    let selection: Set<String>
     let selectedEventID: String?
 }
 

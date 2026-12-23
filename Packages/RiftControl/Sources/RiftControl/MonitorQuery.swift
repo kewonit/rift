@@ -7,6 +7,8 @@ public enum MonitorLens: String, CaseIterable, Sendable, Identifiable {
     case hostname = "Hostname"
     case domain = "Domain"
     case country = "Country"
+    /// One row for each connection.
+    case ungrouped = "Not Grouped"
     public var id: String { rawValue }
 }
 
@@ -183,6 +185,7 @@ public enum MonitorQuery {
         timeWindow: MonitorTimeWindow,
         sort: MonitorSort,
         country: String? = nil,
+        newSince: Date? = nil,
         context: MonitorSearchContext = .none,
         cancellationCheck: () throws -> Void
     ) rethrows -> [MonitorDisplayRow] {
@@ -201,10 +204,11 @@ public enum MonitorQuery {
                   matches(row, locality: locality),
                   matches(row, owner: owner) else { continue }
             guard matches(row, country: country, context: context),
+                  newSince.map({ context.firstSeen.date(for: row) >= $0 }) ?? true,
                   searchQuery.matches(row, context: context) else { continue }
             let rawLabels: (String, String)
             switch lens {
-            case .application:
+            case .application, .ungrouped:
                 let endpoint = row.event.flow.destinationEndpoint
                 let label = endpointLabels[endpoint] ?? endpointLabel(row)
                 if endpointLabels.count < 4_096 { endpointLabels[endpoint] = label }
@@ -279,7 +283,7 @@ public enum MonitorQuery {
     }
 
     private static func endpoint(_ endpoint: Endpoint?) -> String {
-        guard let endpoint else { return String(localized: "Unknown destination", bundle: .module) }
+        guard let endpoint else { return String(localized: "Unknown server", bundle: .module) }
         let host = endpoint.hostname?.ascii ?? endpoint.address.description
         return endpoint.port.map { "\(host):\($0)" } ?? host
     }

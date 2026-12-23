@@ -200,8 +200,8 @@ extension ControlPlaneController {
     func undoLastRuleChange() async throws -> ConfigurationMutationResult? {
 #if DEBUG
         if isUIFixture {
-            if let row = fixtureLastRuleRowID { fixtureRuleActions[row] = nil }
-            fixtureLastRuleRowID = nil
+            for row in fixtureLastRuleRowIDs { fixtureRuleActions[row] = nil }
+            fixtureLastRuleRowIDs = []
             ruleChanges.noteChange()
             return nil
         }
@@ -227,7 +227,7 @@ extension ControlPlaneController {
 
     var canUndoRuleChange: Bool {
 #if DEBUG
-        if isUIFixture { return fixtureLastRuleRowID != nil }
+        if isUIFixture { return !fixtureLastRuleRowIDs.isEmpty }
 #endif
         guard !ruleChanges.isRunning, let plan = ruleChanges.plan else { return false }
         return plan.expectedGeneration == desiredPolicyTuple?.generation

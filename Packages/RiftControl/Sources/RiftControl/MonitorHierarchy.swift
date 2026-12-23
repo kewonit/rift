@@ -69,7 +69,7 @@ public struct MonitorAggregate: Sendable, Hashable {
     public let firstSeen: Date
     public let lastSeen: Date
 
-    init(rows: [MonitorEventRow]) {
+    public init(rows: [MonitorEventRow]) {
         flowCount = rows.count
         allowed = rows.filter { $0.event.tally == .allowed }.count
         denied = rows.filter { $0.event.tally == .blocked }.count
@@ -104,7 +104,14 @@ public struct MonitorHierarchyNode: Sendable, Hashable, Identifiable {
     public let exactRuleSeed: MonitorExactRuleSeed?
     public let ruleSeedEventID: String?
     public let presentationIdentity: ProcessIdentity?
-    public let children: [MonitorHierarchyNode]?
+    public internal(set) var children: [MonitorHierarchyNode]?
+    /// Where the servers are: one name, or how many countries. Nil when Rift
+    /// doesn't know.
+    public internal(set) var country: String?
+    /// When history first has any of these app and server pairs.
+    public internal(set) var firstContact: Date?
+
+    public var firstSeen: Date { min(firstContact ?? aggregate.firstSeen, aggregate.firstSeen) }
 }
 
 public struct MonitorExactRuleSeed: Sendable, Hashable {
@@ -280,7 +287,7 @@ public enum MonitorCoverageEvaluator {
                 ruleIDs: ruleIDs,
                 winningRuleID: winnerID,
                 currentAction: decision.filter.action,
-                winningRuleSummary: summary(of: winner, state: enforcementState),
+                winningRuleSummary: summary(of: winner),
                 decidedByBlocklist: winner.priority == .blocklistDeny
             )
         }
@@ -315,12 +322,14 @@ public enum MonitorCoverageEvaluator {
         return MonitorRuleCoverage(state: .noRule)
     }
 
-    private static func summary(of rule: Rule, state: PolicyOutboxState) -> String {
-        let row = RuleRowViewValue(
-            rule: rule, state: state, generation: 0,
-            usage: RuleUsageValue(lowerBoundCount: 0, lastUsedAt: nil, coverage: .gap)
-        )
-        return "\(row.actionLabel) · \(row.conditionSummary)"
+    /// What the rule does, such as "Block slack.com and subdomains".
+    private static func summary(of rule: Rule) -> String {
+        let server = DisplaySanitizer.plainText(RulePlainLanguage.server(rule))
+        return switch rule.action {
+        case .filter(.deny): String(localized: "Block \(server)", bundle: .module, comment: "A rule in words. The value is a server.")
+        case .filter(.ask): String(localized: "Ask about \(server)", bundle: .module, comment: "A rule in words. The value is a server.")
+        default: String(localized: "Allow \(server)", bundle: .module, comment: "A rule in words. The value is a server.")
+        }
     }
 
     private static func isExact(_ rule: Rule, for flow: FlowDescriptor) -> Bool {

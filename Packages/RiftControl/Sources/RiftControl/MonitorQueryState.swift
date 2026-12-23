@@ -17,6 +17,8 @@ public struct MonitorQueryState: Sendable, Hashable {
     /// Hides connections from before this moment, to watch only what happens
     /// next. Set with From Now.
     public var startsAt: Date?
+    /// Shows only servers an app first connected to today.
+    public var newToday = false
 
     public init(
         search: String = "",
@@ -176,6 +178,7 @@ public struct MonitorQueryState: Sendable, Hashable {
             timeWindow: window,
             sort: sort,
             country: country,
+            newSince: newToday ? calendar.startOfDay(for: now) : nil,
             context: context,
             cancellationCheck: cancellationCheck
         )
@@ -183,14 +186,28 @@ public struct MonitorQueryState: Sendable, Hashable {
 
     public mutating func clearExcludingFilters() {
         search = ""
+        clearFilters()
+        time = .all
+    }
+
+    /// Back to live with every connection in the time range. The search stays,
+    /// because its field shows it and has its own way to clear it.
+    public mutating func clearFilters() {
         country = nil
         decision = .all
         direction = .all
         locality = .all
         owner = .all
-        time = .all
+        newToday = false
         timeAnchor = nil
         selectedTimeRange = nil
         startsAt = nil
+    }
+
+    /// Turns New Today on or off. Turning it on widens a shorter time range,
+    /// which would hide most of the day.
+    public mutating func showOnlyNewToday(_ value: Bool) {
+        newToday = value
+        if value { selectTimeFilter(.day); timeAnchor = nil; startsAt = nil }
     }
 }

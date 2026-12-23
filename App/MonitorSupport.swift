@@ -1,5 +1,39 @@
+import Foundation
 import RiftControl
 import SwiftUI
+
+/// The table's grouping, kept between launches.
+@MainActor
+enum ConnectionsGrouping {
+    private static let key = "connectionsGrouping"
+
+    static var saved: MonitorLens {
+#if DEBUG
+        if let lens = FixturePreviewOptions.grouping { return lens }
+#endif
+        let defaults = UserDefaults.standard
+        if let value = defaults.string(forKey: key) { return MonitorLens(rawValue: value) ?? .application }
+        // Set by the log button in versions before the grouping menu had Not Grouped.
+        return defaults.bool(forKey: "connectionsLogShown") ? .ungrouped : .application
+    }
+
+    static func save(_ lens: MonitorLens, for session: AppSession) {
+        guard !session.isUIFixture else { return }
+        UserDefaults.standard.set(lens.rawValue, forKey: key)
+    }
+}
+
+extension MonitorLens {
+    var groupTitle: String {
+        switch self {
+        case .application: String(localized: "By App")
+        case .hostname: String(localized: "By Server")
+        case .domain: String(localized: "By Domain")
+        case .country: String(localized: "By Country")
+        case .ungrouped: String(localized: "Not Grouped")
+        }
+    }
+}
 
 func monitorCoveragePending(_ state: MonitorRuleCoverageState) -> Bool {
     state == .savedPendingEnforcement || state == .persistedPendingProvider
@@ -46,7 +80,7 @@ struct MonitorManagedListOverrideConfirmation: ViewModifier {
             }
             Button("Cancel", role: .cancel) { pending = nil }
         } message: {
-            Text("This allows only this app and destination, and overrides your blocklists for them.")
+            Text("This allows only this app and server, and overrides your blocklists for them.")
         }
     }
 }

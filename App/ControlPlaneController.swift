@@ -129,7 +129,7 @@ final class ControlPlaneController {
 #if DEBUG
     var fixtureTask: Task<Void, Never>?
     var fixtureRuleActions: [String: FilterAction] = [:]
-    var fixtureLastRuleRowID: String?
+    var fixtureLastRuleRowIDs: Set<String> = []
 #endif
 
     func start() async {

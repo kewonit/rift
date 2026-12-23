@@ -135,10 +135,9 @@ public enum MonitorRuleScope {
         }
     }
 
-    /// The destination as it reads in a sentence about the rule.
-    /// The scope of a one-click rule from a Map row: the whole app for an
-    /// app, the domain for a domain, the name or address for a destination,
-    /// and the one connection for a single flow. Countries have none.
+    /// The default scope of a rule made from a Map row: the whole app for an
+    /// app, the domain for a domain, the name or address for a server, and the
+    /// one connection for a single flow. Countries have none.
     public static func quickBreadth(
         for kind: MonitorHierarchyKind,
         options: [MonitorRuleBreadth]
@@ -153,6 +152,7 @@ public enum MonitorRuleScope {
         return preferred.first(where: options.contains)
     }
 
+    /// The destination as it reads in a sentence about the rule.
     public static func phrase(_ breadth: MonitorRuleBreadth, host: String, domain: String? = nil) -> String {
         switch breadth {
         case .thisHost: String(localized: "\(host) on any port", bundle: .module)

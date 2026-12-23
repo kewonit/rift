@@ -122,7 +122,7 @@ struct LiveMapView: View {
             isViewingPast: feed.query.isViewingPast,
             selectCountry: { feed.query.country = $0 },
             originController: originController,
-            selectedEventIDs: Set(feed.selectedNode?.eventIDs ?? []),
+            selectedEventIDs: feed.selectedNodes.reduce(into: []) { $0.formUnion($1.eventIDs) },
             windowIsVisible: feed.windowIsVisible,
             isPreview: session.isUIFixture,
             promptsForLocation: session.protectionStatus.canShowActivity,
@@ -147,12 +147,7 @@ struct LiveMapView: View {
                 )
                 Divider()
             }
-            ConnectionsPanel(
-                feed: feed,
-                artworkStore: session.applicationArtwork,
-                mapHidden: mapHidden,
-                toggleMap: { mapHidden.toggle() }
-            )
+            ConnectionsPanel(feed: feed, artworkStore: session.applicationArtwork)
         }
     }
 
@@ -160,7 +155,7 @@ struct LiveMapView: View {
     /// nothing is selected and the summary is on.
     private var inspectorShown: Binding<Bool> {
         Binding(
-            get: { feed.selectedNode != nil || summaryShown },
+            get: { !feed.selectedNodes.isEmpty || summaryShown },
             set: { if !$0 { hideInspector() } }
         )
     }
@@ -176,21 +171,15 @@ struct LiveMapView: View {
 
     @ViewBuilder
     private var inspector: some View {
-        if let node = feed.selectedNode {
-            ConnectionInspectorView(
-                node: node,
-                row: feed.selectedRow,
-                applyingEventID: feed.applyingEventID,
-                artworkStore: session.applicationArtwork,
-                apply: { feed.requestRule($0, for: node) },
-                showRules: { feed.showRules(for: node) },
-                ruleSummaries: { await session.controlPlane.ruleSummaries($0) },
-                canDecide: feed.canDecide(node)
-            )
+        if feed.selectedNodes.isEmpty {
+            MonitorSummaryView(summary: feed.summary)
         } else {
-            MonitorSummaryView(
-                summary: feed.summary,
-                isViewingPast: feed.query.isViewingPast
+            ConnectionInspectorView(
+                nodes: feed.selectedNodes,
+                rows: feed.selectedRows,
+                artworkStore: session.applicationArtwork,
+                now: feed.now,
+                showRules: feed.showRules(for:)
             )
         }
     }
@@ -206,9 +195,7 @@ struct LiveMapView: View {
             toggleTimeline: { showingTimeline.toggle() },
             find: { searchFocused = true },
             startFromNow: { feed.query.startFromNow(Date()) },
-            decide: selected.flatMap { node in
-                feed.canDecide(node) ? { feed.requestRule($0, for: node) } : nil
-            },
+            decide: feed.decideSelection,
             showRule: selected.flatMap { node in
                 node.ruleCoverage.ruleIDs.isEmpty ? nil : { feed.showRules(for: node) }
             }
@@ -220,9 +207,7 @@ struct LiveMapView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            RiftDecisionButtons(decide: feed.selectedNode.flatMap { node in
-                feed.canDecide(node) ? { feed.requestRule($0, for: node) } : nil
-            })
+            RiftDecisionButtons(decide: feed.decideSelection)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {

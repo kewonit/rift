@@ -1,39 +1,64 @@
-/// Holds a list still while someone is pointing at it, so a row can't move
-/// under the pointer just before a click.
+import Foundation
+
+/// Holds a list still while someone is using it, so a row can't move under the
+/// pointer just before a click.
 public enum MonitorHierarchyOrder {
+    /// Rows past this many aren't kept once they've left the list.
+    static let maximumRetainedRows = 2_000
+
+    /// - Parameter retainsMissing: keeps rows that have left the list, so the
+    ///   rows below them don't move up.
     public static func keepingPositions(
         of previous: [MonitorHierarchyNode],
-        in updated: [MonitorHierarchyNode]
+        in updated: [MonitorHierarchyNode],
+        retainsMissing: Bool = false
     ) -> [MonitorHierarchyNode] {
-        let positions = Dictionary(
-            previous.enumerated().map { ($0.element.id, $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let children = Dictionary(
-            previous.map { ($0.id, $0.children) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let kept = updated.enumerated().sorted { lhs, rhs in
-            switch (positions[lhs.element.id], positions[rhs.element.id]) {
-            case let (left?, right?): left < right
-            case (.some, nil): true
-            case (nil, .some): false
-            case (nil, nil): lhs.offset < rhs.offset
+        var remaining = Dictionary(updated.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let retains = retainsMissing && previous.count < maximumRetainedRows
+        var kept: [MonitorHierarchyNode] = []
+        kept.reserveCapacity(max(previous.count, updated.count))
+        for old in previous {
+            guard var node = remaining.removeValue(forKey: old.id) else {
+                if retains { kept.append(old) }
+                continue
             }
-        }
-        return kept.map { entry in
-            let node = entry.element
-            guard let newChildren = node.children, let oldChildren = children[node.id] ?? nil else {
-                return node
+            if let newChildren = node.children, let oldChildren = old.children {
+                node.children = keepingPositions(of: oldChildren, in: newChildren, retainsMissing: retains)
             }
-            return MonitorHierarchyNode(
-                id: node.id, kind: node.kind, title: node.title, subtitle: node.subtitle,
-                aggregate: node.aggregate, ruleCoverage: node.ruleCoverage,
-                eventIDs: node.eventIDs, eventID: node.eventID,
-                exactRuleSeed: node.exactRuleSeed, ruleSeedEventID: node.ruleSeedEventID,
-                presentationIdentity: node.presentationIdentity,
-                children: keepingPositions(of: oldChildren, in: newChildren)
-            )
+            kept.append(node)
         }
+        // Rows that are new join the end, in their own order.
+        for node in updated where remaining[node.id] != nil { kept.append(node) }
+        return kept
+    }
+
+    /// The connections behind `kept` that `updated` no longer has.
+    public static func retainedEventIDs(
+        in kept: [MonitorHierarchyNode],
+        missingFrom lookup: Set<String>
+    ) -> Set<String> {
+        kept.reduce(into: Set<String>()) { $0.formUnion($1.eventIDs) }.subtracting(lookup)
+    }
+}
+
+/// When the list holds still: while someone points at it, scrolls it, has a
+/// menu open, or has just moved the selection with the keyboard.
+public struct MonitorListHold: Sendable, Equatable {
+    /// How long the list stays still after the last key press.
+    public static let keyboardPause: TimeInterval = 3
+
+    public var pointerIsOver = false
+    public var menuIsOpen = false
+    public var isScrolling = false
+    public private(set) var keyboardUntil: Date?
+
+    public init() {}
+
+    public mutating func usedKeyboard(at now: Date) {
+        keyboardUntil = now.addingTimeInterval(Self.keyboardPause)
+    }
+
+    public func isActive(at now: Date) -> Bool {
+        pointerIsOver || menuIsOpen || isScrolling || keyboardUntil.map { now < $0 } == true
     }
 }

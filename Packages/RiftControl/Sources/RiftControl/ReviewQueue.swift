@@ -78,8 +78,9 @@ public struct ReviewQueue: Sendable, Hashable {
     /// - Parameters:
     ///   - stillUndecided: the candidate rows no rule decides today, from
     ///     `candidates(in:)`. Anything a rule now covers is left out.
-    ///   - dismissed: when the person chose Not Now for each app. An app comes
-    ///     back once it contacts a destination it hadn't before.
+    ///   - dismissed: when the person chose Not Now, by app or by app and
+    ///     server. An app comes back once it contacts a server it hadn't
+    ///     before, and an unanswered alert once it goes unanswered again.
     public static func build(
         rows: [MonitorEventRow],
         stillUndecided: Set<String>,
@@ -106,7 +107,8 @@ public struct ReviewQueue: Sendable, Hashable {
             guard let identity = identities[app] else { return nil }
             let destinations = hosts.compactMap { host, rows -> Destination? in
                 let sorted = rows.sorted { $0.event.occurredAt > $1.event.occurredAt }
-                guard let latest = sorted.first, !decidedHosts.contains(app + "\n" + host) else { return nil }
+                let key = app + "\n" + host
+                guard let latest = sorted.first, !decidedHosts.contains(key), dismissed[key] == nil else { return nil }
                 return Destination(
                     host: host, firstSeen: sorted.last?.event.occurredAt ?? latest.event.occurredAt,
                     lastSeen: latest.event.occurredAt, count: rows.count, row: latest
@@ -123,8 +125,10 @@ public struct ReviewQueue: Sendable, Hashable {
                 guard let identity = identities[app],
                       let latest = rows.max(by: { $0.event.occurredAt < $1.event.occurredAt }),
                       !decidedHosts.contains(app + "\n" + host) else { return nil }
+                let id = app + "\n" + host
+                if let since = dismissed[id], latest.event.occurredAt <= since { return nil }
                 return Unanswered(
-                    id: app + "\n" + host, identity: identity, host: host,
+                    id: id, identity: identity, host: host,
                     lastSeen: latest.event.occurredAt, count: rows.count, row: latest
                 )
             }
@@ -171,7 +175,7 @@ public struct ReviewQueue: Sendable, Hashable {
     public static func destinationLabel(_ row: MonitorEventRow) -> String {
         let flow = row.event.flow
         if flow.metadataConfidence.contains(.observedHostname), let name = flow.observedHostname { return name.ascii }
-        guard let endpoint = flow.destinationEndpoint else { return String(localized: "Unknown destination", bundle: .module) }
+        guard let endpoint = flow.destinationEndpoint else { return String(localized: "Unknown server", bundle: .module) }
         return endpoint.hostname?.ascii ?? endpoint.address.description
     }
 }

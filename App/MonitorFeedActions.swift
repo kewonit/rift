@@ -7,18 +7,23 @@ extension MonitorFeed {
     // MARK: Selection
 
     func selectionDidChange() {
-        let node = selectionID.flatMap { MonitorHierarchyBuilder.node(withID: $0, in: hierarchy) }
-        if selectedNode != node { selectedNode = node }
-        if let eventID = node?.eventID ?? node?.ruleSeedEventID { selectedEventID = eventID }
-        if selectionID == nil { selectedEventID = nil }
+        let nodes = MonitorSelectionResolver.nodes(withIDs: selection, in: hierarchy)
+        if selectedNodes != nodes { selectedNodes = nodes }
+        let decidable = nodes.contains(where: canDecide)
+        if canDecideSelection != decidable { canDecideSelection = decidable }
+        if nodes.count == 1 {
+            selectedEventID = nodes[0].eventID ?? nodes[0].ruleSeedEventID
+        } else if selection.count != 1 {
+            selectedEventID = nil
+        }
     }
 
-    /// Keeps the same row selected when a refresh rebuilds the tree.
+    /// Keeps the same rows selected when a refresh rebuilds the list.
     func restoreSelection() {
         let target = MonitorSelectionResolver.resolve(
-            selectionID: selectionID, eventID: selectedEventID, in: hierarchy
+            selection: selection, eventID: selectedEventID, in: hierarchy
         )
-        if selectionID != target { selectionID = target } else { selectionDidChange() }
+        if selection != target { selection = target } else { selectionDidChange() }
     }
 
     /// Selects a connection another surface asked for (the menu panel, a
@@ -27,8 +32,7 @@ extension MonitorFeed {
         guard let target = session.requestedMonitorEventID else { return }
         if displayed.contains(where: { $0.source.id == target }),
            let node = MonitorHierarchyBuilder.node(forEventID: target, in: hierarchy) {
-            selectedEventID = target
-            selectionID = node.id
+            selection = [node.id]
             session.requestedMonitorEventID = nil
             return
         }
@@ -53,30 +57,62 @@ extension MonitorFeed {
             .sorted { $0.event.occurredAt > $1.event.occurredAt }
     }
 
+    /// The connections behind every selected row, newest first.
+    var selectedRows: [MonitorEventRow] {
+        selectedNodes.reduce(into: Set<String>()) { $0.formUnion($1.eventIDs) }
+            .compactMap { rowLookup[$0] }
+            .sorted { $0.event.occurredAt > $1.event.occurredAt }
+    }
+
     func canDecide(_ node: MonitorHierarchyNode) -> Bool {
-        !MonitorRuleScope.options(for: node.eventIDs.compactMap { rowLookup[$0] }).isEmpty
+        guard !monitorCoveragePending(node.ruleCoverage.state) else { return false }
+        let rows = node.eventIDs.compactMap { rowLookup[$0] }
+        return !MonitorRuleScope.options(for: rows).isEmpty
+            || !MonitorBulkDecision.items(kind: node.kind, rows: rows).isEmpty
     }
 
-    /// The scope a one-click rule from this row would use, or nil when the
-    /// row can't have one.
-    func quickBreadth(for node: MonitorHierarchyNode) -> MonitorRuleBreadth? {
-        guard let row = representativeRow(for: node) else { return nil }
-        return MonitorRuleScope.quickBreadth(for: node.kind, options: MonitorRuleScope.options(for: [row]))
+    /// Allow or Block for the selection, or nil while there's nothing it can
+    /// change. The toolbar, the Connection menu and its shortcuts use it.
+    var decideSelection: ((FilterAction) -> Void)? {
+        guard canDecideSelection, applyingEventID == nil else { return nil }
+        return { self.decide($0, self.selectedNodes) }
     }
 
-    /// Allows or blocks a row in one click, with the row's own scope, for
-    /// good. The result banner offers Undo.
-    func applyQuickRule(_ action: FilterAction, for node: MonitorHierarchyNode) {
-        let members = rows(in: node)
-        guard let row = members.first, let breadth = quickBreadth(for: node) else { return }
-        let options = MonitorRuleScope.options(for: members)
-        Task {
-            let request = MonitorRuleRequest(
-                action: action, node: node, row: row, options: options,
-                application: await applicationName(for: row)
+    /// One row opens the scope chooser. Several ask once, then each gets the
+    /// scope its row stands for.
+    func decide(_ action: FilterAction, _ nodes: [MonitorHierarchyNode]) {
+        if nodes.count == 1, !MonitorRuleScope.options(for: rows(in: nodes[0])).isEmpty {
+            requestRule(action, for: nodes[0])
+        } else {
+            pendingBulkDecision = MonitorBulkDecision(
+                action: action, nodes: nodes.filter { !monitorCoveragePending($0.ruleCoverage.state) },
+                rows: rows(in:), name: screenName(for:)
             )
-            applyRule(request, breadth: breadth, duration: .always)
         }
+    }
+
+    func apply(_ decision: MonitorBulkDecision) {
+        applyingEventID = decision.items.first?.row.id
+        let controlPlane = session.controlPlane
+        Task {
+            defer { applyingEventID = nil }
+            await controlPlane.applyAndReport(decision)
+            requestPresentationRefresh()
+        }
+    }
+
+    /// The app's name as the list shows it.
+    private func screenName(for row: MonitorEventRow) -> String {
+        let flow = row.event.flow
+        let name = (flow.sourceAppIdentity ?? flow.sourceProcessIdentity)
+            .flatMap { session.applicationArtwork.cachedArtworkIfAvailable(for: $0)?.displayName }
+        return DisplaySanitizer.plainText(name ?? MonitorQuery.applicationLabel(row))
+    }
+
+    /// The selected connections, one line each, for the clipboard.
+    func copyText(for nodes: [MonitorHierarchyNode]) -> String? {
+        let lines = nodes.compactMap { rows(in: $0).first?.copyDescription }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     /// Opens the scope chooser, so the person sees what a rule covers first.
@@ -196,17 +232,17 @@ extension MonitorFeed {
         session.destination = .rules
     }
 
-    /// Adds a Hide rule for connections like this one: the same app to the
-    /// same host. They're still filtered, just left out of the Map and
-    /// history.
-    /// Whether the node stands for one app and one destination, which a Hide
-    /// rule can name.
+    /// Whether the node stands for one app and one server, which a Hide rule
+    /// can name.
     func canHide(_ node: MonitorHierarchyNode) -> Bool {
-        representativeRow(for: node).flatMap(MonitorExactRuleSeed.make(from:)) != nil
+        (node.eventID ?? node.ruleSeedEventID).flatMap { rowLookup[$0] }.flatMap(MonitorExactRuleSeed.make(from:)) != nil
     }
 
+    /// Adds a Hide rule for connections like this one: the same app to the
+    /// same server. They're still filtered, just left out of the Map and
+    /// history.
     func hideConnections(like node: MonitorHierarchyNode) {
-        guard let row = representativeRow(for: node),
+        guard let row = rows(in: node).first,
               let seed = MonitorExactRuleSeed.make(from: row) else { return }
         let controlPlane = session.controlPlane
         let results = controlPlane.actionResults

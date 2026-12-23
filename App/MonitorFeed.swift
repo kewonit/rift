@@ -11,10 +11,18 @@ import SwiftUI
 final class MonitorFeed {
     // MARK: Query
     var query: MonitorQueryState {
-        didSet { if query != oldValue { scheduleQueryUpdate() } }
+        didSet {
+            guard query != oldValue else { return }
+            if query.lens != oldValue.lens {
+                ConnectionsGrouping.save(query.lens, for: session)
+                // App and Count each belong to one of the two tables.
+                if sort.column == .app || sort.column == .count { sort = .mostRecent }
+            }
+            scheduleQueryUpdate()
+        }
     }
-    var sort: MonitorHierarchySort = .activity {
-        didSet { if sort != oldValue { scheduleQueryUpdate() } }
+    var sort: MonitorHierarchySort {
+        didSet { if sort != oldValue { requestPresentationRefresh() } }
     }
     /// Decision buckets cost a pass over every row; build them only while the
     /// timeline shows decisions.
@@ -24,6 +32,11 @@ final class MonitorFeed {
     /// The summary also costs a pass over every row; build it only while it shows.
     var wantsSummary = false {
         didSet { if wantsSummary, !oldValue { scheduleQueryUpdate() } }
+    }
+
+    /// First Seen reads saved history, so it loads only while the column shows.
+    var wantsFirstSeen = false {
+        didSet { if wantsFirstSeen, !oldValue { requestPresentationRefresh() } }
     }
 
     // MARK: Presentation
@@ -44,30 +57,28 @@ final class MonitorFeed {
     var loadError: String?
 
     // MARK: Selection and actions
-    var selectionID: String? {
-        didSet { if selectionID != oldValue { selectionDidChange() } }
+    var selection: Set<String> {
+        didSet { if selection != oldValue { selectionDidChange() } }
     }
-    var selectedNode: MonitorHierarchyNode?
+    /// The selected rows, from the top of the list down.
+    var selectedNodes: [MonitorHierarchyNode] = []
+    /// Whether Allow and Block can do anything with the selection.
+    var canDecideSelection = false
     var applyingEventID: String?
     var pendingManagedListOverride: MonitorHierarchyNode?
     var pendingRuleRequest: MonitorRuleRequest?
+    var pendingBulkDecision: MonitorBulkDecision?
     var pendingOverrideChoice: (request: MonitorRuleRequest, breadth: MonitorRuleBreadth, duration: MonitorRuleDuration)?
-    /// While the pointer is over the list, rows keep their places so a click
-    /// can't land on the wrong one.
-    var pointerIsOverList = false {
-        didSet { if oldValue, !pointerIsOverList { requestPresentationRefresh() } }
-    }
-    private(set) var orderIsPaused = false
 
-    var selectedRow: MonitorEventRow? {
-        selectedNode.flatMap(representativeRow(for:))
+    /// One row at a time, for callers that don't deal with several. With
+    /// several selected this is any one of them.
+    var selectionID: String? {
+        get { selection.first }
+        set { selection = newValue.map { [$0] } ?? [] }
     }
 
-    /// The connection a row stands for: its own, or the one a rule would be made from.
-    func representativeRow(for node: MonitorHierarchyNode) -> MonitorEventRow? {
-        guard let id = node.eventID ?? node.ruleSeedEventID else { return nil }
-        return rowLookup[id]
-    }
+    /// The selected row when there's exactly one.
+    var selectedNode: MonitorHierarchyNode? { selectedNodes.count == 1 ? selectedNodes[0] : nil }
 
     var isMinimal: Bool { session.controlPlane.isMinimalActivity }
 
@@ -96,6 +107,17 @@ final class MonitorFeed {
     /// App names already on screen. Built from the list rather than every row,
     /// because rows can number 50,000 and this runs about once a second.
     @ObservationIgnored private var knownNames: [ProcessIdentity: String] = [:]
+    @ObservationIgnored private var firstSeen = MonitorFirstSeen()
+    /// The day `firstSeen` was loaded. A new day loads it again.
+    @ObservationIgnored private var firstSeenDay: Date?
+    /// Keeps rows in place while someone uses the list, so a click can't land
+    /// on the wrong one.
+    @ObservationIgnored private var hold = MonitorListHold()
+    @ObservationIgnored private var orderIsBehind = false
+    @ObservationIgnored private var keyboardRelease: Task<Void, Never>?
+    /// What the list on screen was built from. A new sort or filter applies
+    /// at once, even while the list holds still.
+    @ObservationIgnored private var publishedOrder: (query: MonitorQueryState, sort: MonitorHierarchySort)?
 
     private struct SourceCache {
         let snapshot: MonitorRowsSnapshot
@@ -106,9 +128,10 @@ final class MonitorFeed {
 
     init(session: AppSession) {
         self.session = session
-        query = session.savedMapState?.query ?? MonitorQueryState(time: .tenMinutes)
-        sort = session.savedMapState?.sort ?? .activity
-        selectionID = session.savedMapState?.selectionID
+        query = session.savedMapState?.query
+            ?? MonitorQueryState(lens: ConnectionsGrouping.saved, time: .tenMinutes)
+        sort = session.savedMapState?.sort ?? .mostRecent
+        selection = session.savedMapState?.selection ?? []
         selectedEventID = session.savedMapState?.selectedEventID
 #if DEBUG
         now = session.isUIFixture ? MonitorFixtureData.referenceNow : Date()
@@ -128,11 +151,12 @@ final class MonitorFeed {
 
     func stop() {
         session.savedMapState = SavedMapState(
-            query: query, sort: sort, selectionID: selectionID,
+            query: query, sort: sort, selection: selection,
             selectedEventID: selectedEventID
         )
         refreshCoordinator.stop()
         queryTask?.cancel()
+        keyboardRelease?.cancel()
         if windowIsVisible { session.monitorDidDisappear() }
         if isMinimal { releaseActivity() }
         windowIsVisible = false
@@ -190,7 +214,35 @@ final class MonitorFeed {
         traffic = .empty
         decisions = DecisionBucketSnapshot(buckets: [], coverage: .gap)
         source = nil; pinnedEventID = nil
-        selectionID = nil; selectedEventID = nil; selectedNode = nil
+        publishedOrder = nil
+        selection = []; selectedEventID = nil
+    }
+
+    // MARK: Holding the list still
+
+    func hold(_ reason: WritableKeyPath<MonitorListHold, Bool>, _ value: Bool) {
+        guard hold[keyPath: reason] != value else { return }
+        hold[keyPath: reason] = value
+        catchUpIfReleased()
+    }
+
+    /// Selects rows the way a click or an arrow key does.
+    func select(_ ids: Set<String>) {
+        selection = ids
+        guard !hold.pointerIsOver else { return }
+        hold.usedKeyboard(at: Date())
+        keyboardRelease?.cancel()
+        keyboardRelease = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(MonitorListHold.keyboardPause))
+            guard !Task.isCancelled else { return }
+            self?.catchUpIfReleased()
+        }
+    }
+
+    private func catchUpIfReleased() {
+        guard orderIsBehind, !hold.isActive(at: Date()) else { return }
+        orderIsBehind = false
+        requestPresentationRefresh()
     }
 
     // MARK: Refresh
@@ -225,6 +277,7 @@ final class MonitorFeed {
                     window: window, previous: sameRange ? source?.snapshot : nil
                 )
             }
+            if wantsFirstSeen || state.newToday { await loadFirstSeen(now: refreshedNow) }
             let context = searchContext()
             let evaluation = try await MonitorQueryEvaluator.evaluate(
                 rows: snapshot.rows, state: state, now: refreshedNow,
@@ -256,7 +309,7 @@ final class MonitorFeed {
             source = SourceCache(
                 snapshot: snapshot, revision: revision, time: state.time, anchor: state.timeAnchor
             )
-            publish(presentation, evaluation: evaluation, now: refreshedNow)
+            publish(presentation, evaluation: evaluation, order: (state, sort), now: refreshedNow)
             let visibleMapRows = state.country == nil
                 ? presentation.visibleRows : Array(unfiltered.displayed.prefix(limit))
             if mapRows != visibleMapRows { mapRows = visibleMapRows }
@@ -272,6 +325,13 @@ final class MonitorFeed {
             guard windowIsVisible, !Task.isCancelled, requestID == activeQueryRequestID else { return }
             loadError = String(localized: "Rift couldn’t refresh activity. Showing what it loaded last.")
         }
+    }
+
+    private func loadFirstSeen(now: Date) async {
+        let day = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        guard firstSeenDay != day else { return }
+        firstSeen = await session.controlPlane.monitorFirstSeen()
+        firstSeenDay = day
     }
 
     private func searchContext() -> MonitorSearchContext {
@@ -298,7 +358,8 @@ final class MonitorFeed {
         return MonitorSearchContext(
             displayNames: knownNames,
             countryCode: lookup,
-            countryName: { Locale.autoupdatingCurrent.localizedString(forRegionCode: $0) }
+            countryName: { Locale.autoupdatingCurrent.localizedString(forRegionCode: $0) },
+            firstSeen: firstSeen
         )
     }
 
@@ -307,6 +368,7 @@ final class MonitorFeed {
     private func publish(
         _ presentation: ActivityPresentation,
         evaluation: MonitorQueryEvaluation,
+        order: (query: MonitorQueryState, sort: MonitorHierarchySort),
         now refreshedNow: Date
     ) {
         if now != refreshedNow { now = refreshedNow }
@@ -314,13 +376,24 @@ final class MonitorFeed {
         let more = evaluation.displayed.count > visibleLimit
         if hasMore != more { hasMore = more }
         if displayed != presentation.visibleRows { displayed = presentation.visibleRows }
-        let nextHierarchy = pointerIsOverList
-            ? MonitorHierarchyOrder.keepingPositions(of: hierarchy, in: presentation.hierarchy)
-            : presentation.hierarchy
-        let paused = nextHierarchy.map(\.id) != presentation.hierarchy.map(\.id)
-        if orderIsPaused != paused { orderIsPaused = paused }
-        if hierarchy != nextHierarchy { hierarchy = nextHierarchy }
-        if rowLookup != presentation.rowLookup { rowLookup = presentation.rowLookup }
+        let holds = hold.isActive(at: Date()) && publishedOrder.map { $0 == order } == true
+        publishedOrder = order
+        var nextHierarchy = presentation.hierarchy
+        var nextLookup = presentation.rowLookup
+        if holds {
+            nextHierarchy = MonitorHierarchyOrder.keepingPositions(of: hierarchy, in: nextHierarchy, retainsMissing: true)
+            orderIsBehind = nextHierarchy.map(\.id) != presentation.hierarchy.map(\.id)
+            for id in MonitorHierarchyOrder.retainedEventIDs(in: nextHierarchy, missingFrom: Set(nextLookup.keys)) {
+                nextLookup[id] = rowLookup[id]
+            }
+        }
+        if rowLookup != nextLookup { rowLookup = nextLookup }
+        if hierarchy != nextHierarchy {
+            // Rows move without animation.
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { hierarchy = nextHierarchy }
+        }
         if traffic != presentation.traffic { traffic = presentation.traffic }
         if presentation.includesDecisions, decisions != presentation.decisions {
             decisions = presentation.decisions
