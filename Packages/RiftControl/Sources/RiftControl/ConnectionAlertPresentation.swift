@@ -22,24 +22,29 @@ public enum ConnectionAlertPresentation {
     }
 
     /// The app's name for the question: the one its verified bundle gives, or
-    /// what its signature says. A command-line tool is known by its file name.
+    /// what its signature says. Code without either is known by its file name.
     /// An app picks its own name, so a long one is cut before it can push the
     /// server out of sight.
     public static func applicationName(
+        for prompt: PromptRequest,
         resolved: String?,
-        identity: ProcessIdentity?,
         maximumLength: Int = 40
     ) -> String {
-        let name = switch identity {
-        case _ where resolved != nil: resolved ?? ""
-        case .unsigned(let path, _): path.split(separator: "/").last.map(String.init) ?? path
-        case .adHoc, nil: String(localized: "an unknown app", bundle: .module)
-        default: MonitorQuery.identityLabel(identity)
+        let signed: String? = switch prompt.application {
+        case .unsigned(let path, _): fileName(path)
+        case .adHoc, nil: (prompt.processes?.app ?? prompt.processes?.process)?.executablePath.flatMap(fileName)
+        case let identity?: MonitorQuery.identityLabel(identity)
         }
-        let text = DisplaySanitizer.plainText(name)
+        let name = resolved ?? signed ?? String(localized: "an unknown app", bundle: .module)
         // The sanitizer wraps the name in a pair of invisible marks.
-        guard text.count > maximumLength + 2 else { return text }
-        return DisplaySanitizer.plainText(name.prefix(maximumLength - 1) + "…")
+        let text = DisplaySanitizer.plainText(name)
+        let characters = text.dropFirst().dropLast()
+        guard characters.count > maximumLength else { return text }
+        return DisplaySanitizer.plainText(characters.prefix(maximumLength - 1) + "…")
+    }
+
+    private static func fileName(_ path: String) -> String? {
+        path.split(separator: "/").last.map(String.init)
     }
 
     /// The server as the question names it, without a port.
@@ -75,7 +80,7 @@ public enum ConnectionAlertPresentation {
     /// app or its helper.
     public static func signerSentence(for prompt: PromptRequest, signerName: String?) -> String? {
         guard !ConnectionAlertWarnings.warnings(for: prompt).contains(where: \.isAboutSignature) else { return nil }
-        switch prompt.appIdentity ?? prompt.processIdentity {
+        switch prompt.application {
         case .applePlatform: return String(localized: "Signed by Apple.", bundle: .module)
         case .appStore: return String(localized: "From the Mac App Store.", bundle: .module)
         case .developerID:

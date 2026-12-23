@@ -248,7 +248,7 @@ final class ConnectionAlertAnswer {
     // MARK: Wording
 
     func applicationName(for prompt: PromptRequest) -> String {
-        ConnectionAlertPresentation.applicationName(resolved: artwork?.displayName, identity: prompt.application)
+        ConnectionAlertPresentation.applicationName(for: prompt, resolved: artwork?.displayName)
     }
 
     /// What the developer says about this connection and the chosen scope.
@@ -274,26 +274,6 @@ final class ConnectionAlertAnswer {
 }
 
 extension PromptRequest {
-    /// The app that's connecting, or the process when no app is known.
-    var application: ProcessIdentity? { appIdentity ?? processIdentity }
-
-    var isWarned: Bool { ConnectionAlertWarnings.isWarned(self) }
-
-    var needsSystemConfirmation: Bool { owner == .system }
-
-    /// The domain the server's name was registered under, like `example.co.uk`
-    /// for `www.example.co.uk`.
-    var registeredDomain: DomainName? {
-        guard direction == .outgoing, let host = endpoint?.hostname else { return nil }
-        return PublicSuffixList.shared.registrableDomain(of: host)
-    }
-
-    /// The name "First connection to …" uses.
-    var contactDomain: String? {
-        guard direction == .outgoing else { return nil }
-        return (registeredDomain ?? endpoint?.hostname)?.ascii
-    }
-
     /// The last moment to answer: the filter's deadline, or a little before it
     /// when Rift has to answer Block for an older filter.
     @MainActor var answerDeadline: Date {

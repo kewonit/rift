@@ -48,7 +48,7 @@ public enum ConnectionAlertDetailRows {
     private static func processes(_ prompt: PromptRequest, signerName: String?) -> [Row] {
         var rows = ProcessDetailsPresentation.rows(for: prompt.processes).filter(\.isPath)
             .map { Row(title: $0.title, value: $0.value) }
-        guard let app = prompt.appIdentity ?? prompt.processIdentity else { return rows }
+        guard let app = prompt.application else { return rows }
         // An older filter sends no paths, but unsigned code is known by its own.
         if rows.isEmpty, case .unsigned(let path, _) = app {
             rows.append(Row(title: String(localized: "Path", bundle: .module), value: DisplaySanitizer.plainText(path)))

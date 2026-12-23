@@ -56,7 +56,7 @@ struct ConnectionAlertMinimizedView: View {
     private func question(_ server: String?) -> String {
         ConnectionAlertPresentation.question(
             application: ConnectionAlertPresentation.applicationName(
-                resolved: artwork?.displayName, identity: prompt.application, maximumLength: 24
+                for: prompt, resolved: artwork?.displayName, maximumLength: 24
             ),
             server: server, direction: prompt.direction
         )

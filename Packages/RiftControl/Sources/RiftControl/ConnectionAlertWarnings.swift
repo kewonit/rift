@@ -46,13 +46,8 @@ public enum ConnectionAlertWarning: Sendable, Hashable {
 }
 
 public enum ConnectionAlertWarnings {
-    /// Whether an alert starts with the narrowest answer and Return blocks.
-    /// Any warning is a reason to read the alert first.
-    public static func isWarned(_ prompt: PromptRequest) -> Bool {
-        !warnings(for: prompt).isEmpty
-    }
-
-    /// Warnings for one alert, most serious first.
+    /// Warnings for one alert, most serious first. Any of them makes the alert
+    /// start with the narrowest answer and makes Return block.
     public static func warnings(for prompt: PromptRequest) -> [ConnectionAlertWarning] {
         var result: [ConnectionAlertWarning] = []
         if let app = prompt.appIdentity ?? prompt.processIdentity,
