@@ -17,6 +17,10 @@ struct LiveMapView: View {
     @State private var showingMapInformation = false
     @State private var mapFitRequest = 0
     @State private var mapPosition = NetworkMapPosition()
+    /// What SwiftUI shows. It ignores a change while the inspector still opens or
+    /// closes, and then reports the older one.
+    @State private var inspectorOpen = false
+    @State private var inspectorChanged = Date.distantPast
     @FocusState private var searchFocused: Bool
 
     init(session: AppSession) {
@@ -38,8 +42,20 @@ struct LiveMapView: View {
             }
         }
         .riftPage()
-        .inspector(isPresented: inspectorShown) {
+        .inspector(isPresented: $inspectorOpen) {
             inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+        }
+        .onChange(of: inspectorShown, initial: true) { _, shown in
+            inspectorChanged = Date()
+            inspectorOpen = shown
+        }
+        .onChange(of: inspectorOpen) { _, open in
+            guard open != inspectorShown else { return }
+            if Date().timeIntervalSince(inspectorChanged) < 1 {
+                Task { inspectorOpen = inspectorShown }
+            } else if !open {
+                hideInspector()
+            }
         }
         .navigationTitle("Map")
         .focusedSceneValue(\.mapCommands, mapCommands)
@@ -189,12 +205,7 @@ struct LiveMapView: View {
 
     /// The inspector shows the selected connection, or a summary when
     /// nothing is selected and the summary is on.
-    private var inspectorShown: Binding<Bool> {
-        Binding(
-            get: { feed.selectedNode != nil || summaryShown },
-            set: { if !$0 { hideInspector() } }
-        )
-    }
+    private var inspectorShown: Bool { feed.selectedNode != nil || summaryShown }
 
     private func hideInspector() {
         feed.selectionID = nil
@@ -202,7 +213,7 @@ struct LiveMapView: View {
     }
 
     private func toggleInspector() {
-        if inspectorShown.wrappedValue { hideInspector() } else { summaryShown = true }
+        if inspectorShown { hideInspector() } else { summaryShown = true }
     }
 
     @ViewBuilder
@@ -230,7 +241,7 @@ struct LiveMapView: View {
         let selected = feed.selectedNode
         return MapCommandActions(
             mapHidden: mapHidden,
-            inspectorShown: inspectorShown.wrappedValue,
+            inspectorShown: inspectorShown,
             timelineShown: showingTimeline,
             toggleMap: { mapHidden.toggle() },
             toggleInspector: toggleInspector,
@@ -262,9 +273,9 @@ struct LiveMapView: View {
             }
             .help(showingTimeline ? "Hide the timeline" : "Show the timeline")
             Button(action: toggleInspector) {
-                Label(inspectorShown.wrappedValue ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
+                Label(inspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
             }
-            .help(inspectorShown.wrappedValue
+            .help(inspectorShown
                 ? "Hide the inspector"
                 : "Show the inspector, with a summary when no connection is selected")
         }

@@ -53,18 +53,6 @@ struct NetworkMapView: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, MKMapViewDelegate, NSGestureRecognizerDelegate {
-        /// What decides a route's geometry. Counts can change without touching it.
-        struct RouteKey: Equatable {
-            let route: CableRoute
-            let allBlocked: Bool
-        }
-
-        private struct Entry {
-            let key: RouteKey
-            let legs: [RouteLegPolyline]
-            let annotation: DestinationAnnotation
-        }
-
         weak var container: NetworkMapContainerView?
         private var parent: NetworkMapView?
         private let muting = MapMutingOverlay.make()
@@ -79,11 +67,14 @@ struct NetworkMapView: NSViewRepresentable {
         private var framedSelection: String?
         private var shownStyle: NetworkMapStyle?
         private var shownOrigin: CoarseMapOrigin??
-        private var shownFitRequest = 0
+        private var shownFitRequest: Int?
         private var fittedOrigin: CoarseMapOrigin?
         /// What the map is fitted to until the user moves it. Empty means every
         /// route.
         private var fittedCountries: Set<String>?
+        /// What to fit once the pane stops changing size, unless the person selects
+        /// something else or moves the map first.
+        private var waiting: Set<String>?
         /// The countries in view the last time every route was asked for.
         private var overview: Set<String> = []
         private var reportedOutOfView: [String] = []
@@ -121,17 +112,20 @@ struct NetworkMapView: NSViewRepresentable {
             }
             let highlightChanged = shownHighlight != view.highlightedCountries
             if shownDestinations != view.destinations || highlightChanged || shownSelection != view.selection {
+                if view.selection != nil, shownSelection != view.selection { needsOverview = false }
                 shownDestinations = view.destinations
                 shownHighlight = view.highlightedCountries
                 shownSelection = view.selection
                 syncRoutes(in: mapView, highlightChanged: highlightChanged)
                 moveSoon()
             }
-            if shownFitRequest != view.fitRequest {
-                shownFitRequest = view.fitRequest
+            // A map that was hidden starts with a request that was already carried out.
+            if let shownFitRequest, shownFitRequest != view.fitRequest {
                 needsOverview = true
+                framedSelection = nil
                 moveSoon()
             }
+            shownFitRequest = view.fitRequest
         }
 
         /// Moves the map once SwiftUI's update is over. MapKit lays out the
@@ -186,10 +180,12 @@ struct NetworkMapView: NSViewRepresentable {
             if shownSelection != nil {
                 guard framedSelection != shownSelection, !shownHighlight.isEmpty else { return }
                 framedSelection = shownSelection
+                waiting = nil
                 guard !shows(countries: shownHighlight, in: mapView) else { return }
                 if fittedCountries?.isEmpty == true { leftOverview = true }
                 fit(countries: shownHighlight, in: mapView, animated: true)
             } else {
+                if framedSelection != nil { waiting = nil }
                 framedSelection = nil
                 guard leftOverview || fittedCountries?.isEmpty == true && !keepsOverview(in: mapView) else { return }
                 leftOverview = false
@@ -366,10 +362,11 @@ struct NetworkMapView: NSViewRepresentable {
         private func fit(countries: Set<String>, in mapView: MKMapView, animated: Bool) {
             let pane = pane(of: mapView)
             let places = places(for: countries, in: pane)
+            // A new size fits it again anyway, so the map moves once.
+            waiting = animated && refitTask != nil ? countries : nil
+            guard waiting == nil else { return }
             fittedCountries = countries
             parent?.position.frame = nil
-            // A new size fits it again anyway, so the map moves once.
-            if animated, refitTask != nil { return }
             guard let frame = MapFraming.frame(places, in: pane) else { return }
             if countries.isEmpty {
                 overview = Set(shownDestinations.filter {
@@ -400,7 +397,7 @@ struct NetworkMapView: NSViewRepresentable {
                 guard !Task.isCancelled, let self else { return }
                 self.refitTask = nil
                 guard let mapView = self.mapView else { return }
-                if let countries = self.fittedCountries {
+                if let countries = self.waiting ?? self.fittedCountries {
                     self.fit(countries: countries, in: mapView, animated: true)
                 } else {
                     self.keepRoutesInView(in: mapView)
@@ -468,6 +465,8 @@ struct NetworkMapView: NSViewRepresentable {
             guard let mapView else { return }
             target = nil
             hasRegion = true
+            needsOverview = false
+            waiting = nil
             fittedCountries = nil
             fittedOrigin = parent?.origin
             leftOverview = false

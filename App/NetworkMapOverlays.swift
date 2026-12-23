@@ -245,6 +245,20 @@ extension MKMapView {
     }
 }
 
+extension NetworkMapView.Coordinator {
+    /// What decides a route's geometry. Counts can change without touching it.
+    struct RouteKey: Equatable {
+        let route: CableRoute
+        let allBlocked: Bool
+    }
+
+    struct Entry {
+        let key: RouteKey
+        let legs: [RouteLegPolyline]
+        let annotation: DestinationAnnotation
+    }
+}
+
 /// Where the person moved the map. It outlives the map, which is removed while
 /// it's hidden.
 final class NetworkMapPosition {
