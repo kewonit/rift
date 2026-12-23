@@ -8,11 +8,11 @@ import SwiftUI
 /// the question, how long and how widely the answer applies, then Block and
 /// Allow.
 struct ConnectionAlertView: View {
-    static let width: CGFloat = 440
-    private static let iconSize: CGFloat = 48
-    private static let margin: CGFloat = 20
-    private static let iconGap: CGFloat = 14
-    static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
+    nonisolated static let width: CGFloat = 440
+    nonisolated private static let iconSize: CGFloat = 48
+    nonisolated private static let margin: CGFloat = 20
+    nonisolated private static let iconGap: CGFloat = 14
+    nonisolated static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
     /// The height of the alert's content that keeps the whole window on screen.
     private static var maximumHeight: CGFloat {
         var screen = PromptPanelController.shared.screen?.visibleFrame.height ?? 800
