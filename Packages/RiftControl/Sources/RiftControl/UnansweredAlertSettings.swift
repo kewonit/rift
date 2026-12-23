@@ -39,14 +39,13 @@ public struct UnansweredAlertSettings: Sendable, Hashable {
         return String(localized: "\(seconds / 60) minutes", bundle: .module)
     }
 
-    /// What Settings says under the choices.
-    public func explanation(filterEnforces: Bool) -> String {
-        guard blocks else {
-            return String(localized: "If you don’t answer in time, Rift lets the connection through.", bundle: .module)
-        }
+    /// What the choice to block does beyond an open alert. Nil when unanswered
+    /// connections are allowed, because the choice says that already.
+    public func explanation(filterEnforces: Bool) -> String? {
+        guard blocks else { return nil }
         return filterEnforces
-            ? String(localized: "If you don’t answer in time, the connection is blocked. That includes connections that would need an answer while Rift isn’t open. Before you log in, or while another account is using this Mac, they’re still allowed.", bundle: .module)
-            : String(localized: "If you don’t answer in time, Rift blocks the connection. When Rift isn’t open, or before you log in, connections nobody can answer are still allowed.", bundle: .module)
+            ? String(localized: "This also blocks connections that need an answer while Rift isn’t open. Before you log in, or while another account is using this Mac, they’re still allowed.", bundle: .module)
+            : String(localized: "While Rift isn’t open, or before you log in, connections nobody can answer are still allowed.", bundle: .module)
     }
 }
 

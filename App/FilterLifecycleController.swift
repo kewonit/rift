@@ -36,6 +36,9 @@ final class FilterLifecycleController: NSObject {
     private(set) var buildCanFilter = FilterBuildCapability.canFilter()
     /// macOS approved the filter, but its configuration was never saved.
     private(set) var filterNeedsConfiguration = false
+    /// The filter is switched off in System Settings › Login Items &
+    /// Extensions, where only the person can turn it back on.
+    private(set) var isOffInSystemSettings = false
 
     override init() {
         super.init()
@@ -51,15 +54,6 @@ final class FilterLifecycleController: NSObject {
     var operationInProgress: Bool {
         switch state {
         case .activating, .active, .savingFilterConfiguration, .replacing, .uninstalling:
-            true
-        default:
-            false
-        }
-    }
-
-    var shouldOfferSettings: Bool {
-        switch state {
-        case .awaitingApproval, .denied, .disabled:
             true
         default:
             false
@@ -286,6 +280,7 @@ final class FilterLifecycleController: NSObject {
             return failed(installedExtensionUpdateAvailable ? .installedExtensionOutdated : .installedExtensionMismatch)
         }
         filterNeedsConfiguration = false
+        isOffInSystemSettings = !observation.enabled
         guard observation.enabled else { return .disabled }
 
         let manager = NEFilterManager.shared()

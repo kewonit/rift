@@ -82,7 +82,7 @@ final class AppSession {
         return true
     }
 
-    /// What Rift is doing right now. Status, the menu-bar panel and the Map
+    /// What Rift is doing right now. Status, the menu bar and the Map
     /// all read this, so they can't disagree.
     var protectionStatus: ProtectionStatus {
 #if DEBUG
@@ -117,18 +117,21 @@ final class AppSession {
             mode: unreadable ? nil : controlPlane.currentMode,
             configurationUnreadable: unreadable,
             waitingPrompts: controlPlane.pendingPrompts.count,
+            isOffInSystemSettings: lifecycle?.isOffInSystemSettings == true,
             unansweredBlocked: controlPlane.pendingPrompts.contains {
                 ConnectionAlertCountdown.outcome(for: $0).blocks
             },
+            blocksUnanswered: ControlPlaneController.unansweredAlertSettings.blocks,
             filterSilent: liveness.isSilent
         )
     }
 
     /// Reverses the last rule change, or redoes it after an undo.
-    func undoRuleChange() {
+    @discardableResult
+    func undoRuleChange() -> Task<Void, Never> {
         let controller = controlPlane
         let wasRedo = controller.ruleChanges.isRedo
-        Task { @MainActor in
+        return Task { @MainActor in
             do {
                 let result = try await controller.undoLastRuleChange()
                 let needsAttention = result?.requiresAttention == true
@@ -147,11 +150,12 @@ final class AppSession {
 
     /// Changes the mode from any page, and says so only when it doesn't work
     /// or needs attention. The mode button already shows a change that did.
-    func setMode(_ mode: OperationMode) {
-        guard !isUIFixture else { return }
+    @discardableResult
+    func setMode(_ mode: OperationMode) -> Task<Void, Never>? {
+        guard !isUIFixture else { return nil }
         let results = controlPlane.actionResults
         if mode == .filterOff { PausedModeMemory.remember(controlPlane.currentMode) }
-        Task { @MainActor in
+        return Task { @MainActor in
             do {
                 let result = try await controlPlane.setEffectiveMode(mode)
                 if result.requiresAttention { results.post(result.message, tone: .pending) }

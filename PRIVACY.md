@@ -30,7 +30,7 @@ setup or in **Settings › History**.
 
 With history off, Rift saves no connections. It keeps up to 10 recent
 connections in memory for 5 minutes while the Map is visible, or 5 while only
-the menu-bar panel is open, and clears them when these views close.
+the menu bar menu is open, and clears them when these views close.
 
 With history on, Rift keeps connections until either limit in **Settings ›
 History** is reached:

@@ -107,13 +107,12 @@ struct UpdateSettingsSection: View {
             Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
             Toggle("Install updates automatically", isOn: $updater.installsAutomatically)
                 .disabled(!updater.checksAutomatically)
-            LabeledContent("Version", value: Self.version)
-            Button("Check Now", action: updater.checkForUpdates)
-                .disabled(!updater.canCheckForUpdates)
-        } header: {
-            Text("Updates")
+            LabeledContent("Version \(Self.version)") {
+                Button("Check Now", action: updater.checkForUpdates)
+                    .disabled(!updater.canCheckForUpdates)
+            }
         } footer: {
-            Text("Rift checks GitHub once a day, which shares your IP address and Rift’s version with GitHub. An update installs only if Rift’s developer signed it.")
+            Text("Rift checks GitHub once a day. GitHub sees your IP address and Rift’s version.")
         }
     }
 

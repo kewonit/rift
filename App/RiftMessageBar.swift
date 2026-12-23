@@ -64,17 +64,9 @@ struct RiftProblemBar: View {
         let status = session.protectionStatus
         if status.showsBanner, session.destination != .health {
             RiftMessageBar(message: status.title, detail: status.detail, kind: .problem) {
-                Button((status.action ?? .showStatus).title) { perform(status.action ?? .showStatus) }
+                Button((status.action ?? .showStatus).title) { session.perform(status.action ?? .showStatus) }
             }
             Divider()
-        }
-    }
-
-    private func perform(_ action: ProtectionStatus.Action) {
-        switch action {
-        case .openSystemSettings: session.lifecycle?.openSystemSettings()
-        case .resumeRules: session.resumeRules()
-        case .setUp, .showStatus, .reviewWaiting: session.destination = .health
         }
     }
 }

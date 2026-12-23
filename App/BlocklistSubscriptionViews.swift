@@ -1,104 +1,67 @@
 import RiftControl
+import RiftCore
 import SwiftUI
 
-/// Where a subscribed blocklist comes from and when it was last checked,
-/// with a way to check now.
-struct BlocklistSubscriptionStatus: View {
-    let sourceID: UUID
-    let reload: @MainActor () async -> Void
-    @Binding var message: String?
-    private var subscriptions: BlocklistSubscriptions { .shared }
+/// The second line under a blocklist's name: how long it is, and for a
+/// subscription where it's from and when Rift last checked it.
+struct BlocklistDetail: View {
+    let source: BlocklistSource
 
     var body: some View {
-        if let item = subscriptions.items[sourceID] {
-            HStack(spacing: RiftDesign.Spacing.s) {
-                if let failure = item.lastFailure {
-                    Label(failure, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                } else {
-                    Text(detail(item)).foregroundStyle(.secondary)
+        if let item = BlocklistSubscriptions.shared.items[source.id] {
+            if let failure = item.lastFailure {
+                HStack(spacing: RiftDesign.Spacing.xs) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .accessibilityHidden(true)
+                    Text(failure)
                 }
-                Spacer(minLength: RiftDesign.Spacing.s)
-                Picker("Check", selection: Binding(
-                    get: { item.effectiveInterval },
-                    set: { subscriptions.setInterval($0, for: sourceID) }
-                )) {
-                    ForEach(BlocklistUpdateInterval.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .controlSize(.small)
-                .help("How often Rift checks this list while it’s running")
-                if subscriptions.refreshing.contains(sourceID) {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Update Now") {
-                        Task { @MainActor in
-                            message = await subscriptions.refresh(sourceID)
-                            await reload()
-                        }
-                    }
-                    .controlSize(.small)
-                }
+            } else {
+                Text(detail(item))
             }
-            .font(.caption)
-            .lineLimit(2)
+        } else {
+            Text(entries)
         }
+    }
+
+    private var entries: String {
+        source.entryCount == 1
+            ? String(localized: "1 entry") : String(localized: "\(source.entryCount.formatted()) entries")
     }
 
     private func detail(_ item: BlocklistSubscription) -> String {
         let host = BlocklistSubscriptionAddress.host(of: item.url)
-        let updates = item.effectiveInterval.phrase
-        guard let checked = item.lastCheckedAt else { return String(localized: "\(updates) from \(host)") }
+        guard let checked = item.lastCheckedAt else { return String(localized: "\(entries), from \(host)") }
         let when = checked.formatted(.relative(presentation: .named))
-        return String(localized: "\(updates) from \(host) • Checked \(when)")
+        return String(localized: "\(entries), from \(host), checked \(when)")
     }
 }
 
-/// Subscribes to a list at a web address the person enters.
-struct BlocklistSubscribeRow: View {
-    @Binding var name: String
-    @Binding var message: String?
+/// The menu items only a subscription has: how often to check it, and
+/// checking it now.
+struct BlocklistSubscriptionActions: View {
+    let sourceID: UUID
     let reload: @MainActor () async -> Void
-    @State private var address = ""
-    @State private var subscribing = false
+    @Binding var message: SettingsMessage?
+    private var subscriptions: BlocklistSubscriptions { .shared }
 
     var body: some View {
-        HStack {
-            TextField("Or subscribe to a web address", text: $address, prompt: Text("https://example.com/list.txt"))
-                .textContentType(.URL)
-                .onSubmit(subscribe)
-            if subscribing {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Subscribe", action: subscribe)
-                    .disabled(!canSubscribe)
+        if let item = subscriptions.items[sourceID] {
+            Button("Update Now") {
+                Task { @MainActor in
+                    let result = await subscriptions.refresh(sourceID)
+                    message = SettingsMessage(result, isProblem: subscriptions.items[sourceID]?.lastFailure != nil)
+                    await reload()
+                }
             }
-        }
-        Text("Rift downloads a subscribed list now and checks for a new version once a day while it’s running. The list’s server sees your IP address, as with any download.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-    }
-
-    private var canSubscribe: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func subscribe() {
-        guard canSubscribe, !subscribing else { return }
-        subscribing = true
-        Task { @MainActor in
-            defer { subscribing = false }
-            do {
-                let result = try await BlocklistSubscriptions.shared.subscribe(address: address, name: name)
-                message = result.message
-                address = ""
-                name = ""
-            } catch {
-                message = String(localized: "Couldn’t subscribe. \(BlocklistSubscriptions.message(for: error))")
+            .disabled(subscriptions.refreshing.contains(sourceID))
+            Picker("Check for Updates", selection: Binding(
+                get: { item.effectiveInterval },
+                set: { subscriptions.setInterval($0, for: sourceID) }
+            )) {
+                ForEach(BlocklistUpdateInterval.allCases) { Text($0.title).tag($0) }
             }
-            await reload()
+            Divider()
         }
     }
 }

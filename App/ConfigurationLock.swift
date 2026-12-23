@@ -21,6 +21,9 @@ final class ConfigurationLock {
 
     private init() {
         state = ConfigurationLockState(launchingWithLockEnabled: UserDefaults.standard.bool(forKey: Self.storageKey))
+#if DEBUG
+        if FixturePreviewOptions.isLocked { state.lock() }
+#endif
     }
 
     func lock() {

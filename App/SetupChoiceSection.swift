@@ -2,7 +2,7 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
-/// The last step of setup: how Rift should behave, and the two choices that
+/// The last step of setup: how Rift should behave, and the choices that
 /// decide what the first week is like. Allow and Watch keeps a week of
 /// history, so there is something to review; Ask Me starts with Apple's own
 /// services allowed, so there are fewer questions.
@@ -21,42 +21,31 @@ struct SetupChoiceSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.s) {
-                Text("How should Rift handle new connections?")
-                    .font(.headline)
-                Text("You can change this at any time.")
-                    .foregroundStyle(.secondary)
-                option(
-                    .silentAllow,
-                    badge: String(localized: "Recommended"),
-                    detail: String(localized: "See what’s connecting first, and block anything you choose from the Map. Nothing is blocked until you say so.")
-                )
-                option(
-                    .alert,
-                    detail: String(localized: "Rift asks each time an app connects somewhere new, so expect many questions at first. Rift has to stay open to ask.")
-                )
+            Picker("How should Rift handle new connections?", selection: $choice) {
+                option(.silentAllow, String(localized: "New connections are allowed. You can block any of them later."))
+                option(.alert, String(localized: "Rift asks you about each new connection. Expect many questions at first."))
             }
-            .padding(.vertical, RiftDesign.Spacing.xs)
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+        } header: {
+            Text("How should Rift handle new connections?")
+        }
+        Section {
             Toggle("Open Rift at login", isOn: $opensAtLogin)
-            VStack(alignment: .leading, spacing: 2) {
-                Toggle("Keep \(Self.historyDays) days of connection history on this Mac", isOn: $keepsHistory)
-                Text("So you can review what connected. Older entries delete themselves, and nothing leaves this Mac. You can change this in Settings › History.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Toggle("Allow Apple system services", isOn: $allowsAppleServices)
-                Text("Adds the macOS Services group, which lets Apple’s own services reach Apple’s servers, so Rift asks about them less. You can turn it off in Rules.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Toggle("Keep \(Self.historyDays) days of connection history", isOn: $keepsHistory)
+            Toggle("Allow Apple system services", isOn: $allowsAppleServices)
+        } footer: {
             HStack {
                 if let failure {
-                    Text(failure).foregroundStyle(Color(nsColor: .systemOrange))
+                    Label {
+                        Text(failure)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                    }
                 }
                 Spacer()
-                Button("Done", action: save)
-                    .buttonStyle(.borderedProminent)
+                Button("Continue", action: save)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(saving)
             }
         }
@@ -67,30 +56,16 @@ struct SetupChoiceSection: View {
         }
     }
 
-    private func option(_ mode: OperationMode, badge: String? = nil, detail: String) -> some View {
-        Button { choice = mode } label: {
-            HStack(alignment: .firstTextBaseline, spacing: RiftDesign.Spacing.s) {
-                Image(systemName: choice == mode ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(choice == mode ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: RiftDesign.Spacing.s) {
-                        Text(mode.displayName)
-                        if let badge {
-                            Text(badge).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
+    private func option(_ mode: OperationMode, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: RiftDesign.Spacing.xxs) {
+            Text(mode.displayName)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(choice == mode ? [.isSelected] : [])
+        .padding(.vertical, RiftDesign.Spacing.xxs)
+        .tag(mode)
     }
 
     private func save() {
@@ -120,19 +95,21 @@ struct SetupChoiceSection: View {
                     )
                 }
             } catch {
-                failure = String(localized: "Rift couldn’t save your choice. Try again.")
+                failure = String(localized: "Your choice wasn’t saved. Try again.")
                 return
             }
             finish()
             do {
                 try LoginItem.set(opensAtLogin)
-                controller.actionResults.post(String(localized: "You’re all set. \(choice.summary)"))
             } catch {
-                controller.actionResults.post(
-                    String(localized: "macOS couldn’t change whether Rift opens at login. Check Login Items in System Settings."),
-                    tone: .pending
-                )
+                controller.actionResults.post(LoginItem.failureMessage, tone: .pending)
             }
         }
     }
+}
+
+extension LoginItem {
+    static let failureMessage = String(
+        localized: "macOS couldn’t change whether Rift opens at login. Check Login Items in System Settings."
+    )
 }
