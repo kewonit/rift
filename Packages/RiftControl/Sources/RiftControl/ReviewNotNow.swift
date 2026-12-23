@@ -25,8 +25,8 @@ public enum ReviewNotNow {
         return switch (kind, rows.count == 1) {
         case (.app, true): String(localized: "Hide this row until the app connects to a new server (N)", bundle: .module)
         case (.app, false): String(localized: "Hide these rows until their apps connect to a new server (N)", bundle: .module)
-        case (.server, true): String(localized: "Stop listing this server for this app (N)", bundle: .module)
-        case (.server, false): String(localized: "Stop listing these servers for their apps (N)", bundle: .module)
+        case (.server, true): String(localized: "Hide this server for this app (N)", bundle: .module)
+        case (.server, false): String(localized: "Hide these servers for their apps (N)", bundle: .module)
         case (.unanswered, true): String(localized: "Hide this row until another alert for the server goes unanswered (N)", bundle: .module)
         case (.unanswered, false): String(localized: "Hide these rows until another alert for their servers goes unanswered (N)", bundle: .module)
         }

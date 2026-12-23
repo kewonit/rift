@@ -83,6 +83,32 @@ private func sample() throws -> [MonitorEventRow] {
     #expect(MonitorBulkResult(outcomes: [.changed, .changed]).message(for: apps) == "2 apps are now allowed.")
 }
 
+@Test func anIncomingConnectionDoesntStopAnAppFromBeingDecided() throws {
+    let rows = ReviewRows.build(queue([
+        try listRow("Slack", nil, port: 7000, reason: .unmatchedModeFallback, direction: .incoming),
+        try listRow("Slack", "a.test", address: "198.51.100.8", age: 1, reason: .unmatchedModeFallback),
+    ]))
+    #expect(rows.count == 1)
+    #expect(rows[0].connections.first?.event.flow.direction == .incoming)
+    let target = try #require(ReviewRows.target(for: rows[0]))
+    #expect(target.breadth == .allDestinations)
+    #expect(target.connection.event.flow.direction == .outgoing)
+    #expect(ReviewRows.decision(.deny, for: rows)?.title == "Block \(rows[0].app)?")
+}
+
+@Test func anAppWithOnlyIncomingConnectionsIsDecidedByAddress() throws {
+    let rows = ReviewRows.build(queue([
+        try listRow("Slack", nil, port: 7000, reason: .unmatchedModeFallback, direction: .incoming),
+        try listRow("Slack", nil, address: "198.51.100.8", port: 7000, age: 1, reason: .unmatchedModeFallback, direction: .incoming),
+    ]))
+    #expect(rows.count == 1)
+    #expect(ReviewRows.target(for: rows[0]) == nil)
+    let decision = try #require(ReviewRows.decision(.deny, for: rows))
+    #expect(decision.items.map(\.breadth) == [.exactConnection, .exactConnection])
+    #expect(decision.title == "Block incoming connections from 2 addresses for \(rows[0].app)?")
+    #expect(decision.leftOut == 0)
+}
+
 @Test func notNowHidesOneServerAndLeavesTheRest() throws {
     let connections = try sample()
     let rows = ReviewRows.build(queue(connections))
@@ -145,8 +171,7 @@ private func domainSample() throws -> [ReviewRow] {
     #expect(try message(.allow, [rows[4], rows[0]]).hasPrefix("Selected apps are allowed to connect to every server. Each selected server is allowed"))
     // An address has no domain.
     #expect(try message(.deny, [rows[0], rows[1], rows[3]])
-        == "Rift blocks 2 of 3 servers with the whole domain, such as nikkei.com. Rift blocks 1 of 3 servers on every port. "
-        + "Each one is blocked only for the app that used it.")
+        == "Each selected server is blocked only for the app that used it, some with the whole domain and some on every port.")
 }
 
 @Test func serversOfOneDomainCountAsTheRowsSelected() throws {
@@ -168,7 +193,7 @@ private func domainSample() throws -> [ReviewRow] {
     #expect(ReviewNotNow.message(for: [app, rows[1]]) == "2 rows are hidden from Review.")
     #expect(ReviewNotNow.message(for: [app, alert, rows[3]]) == "3 rows are hidden from Review.")
     #expect(ReviewNotNow.help(for: [app]) == "Hide this row until the app connects to a new server (N)")
-    #expect(ReviewNotNow.help(for: [server]) == "Stop listing this server for this app (N)")
+    #expect(ReviewNotNow.help(for: [server]) == "Hide this server for this app (N)")
     #expect(ReviewNotNow.help(for: [alert]) == "Hide this row until another alert for the server goes unanswered (N)")
     #expect(ReviewNotNow.help(for: [app, alert]) == "Hide the selected rows (N)")
     #expect(ReviewNotNow.help(for: []) == "Hide the selected rows (N)")

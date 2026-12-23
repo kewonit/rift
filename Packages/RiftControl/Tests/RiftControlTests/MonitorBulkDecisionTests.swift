@@ -104,7 +104,54 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let value = try #require(decision(.deny, country + listNodes([rows[0]]), rows))
     #expect(value.items.count == 1)
     #expect(value.leftOut == 1)
-    #expect(value.message.hasSuffix("1 selected row is left out, because no rule can cover it."))
+    #expect(value.message.hasSuffix("1 selected row is left out, because Rift can’t add a rule for it now."))
+}
+
+@Test func rowsWithDifferentReachGetOneSentence() throws {
+    let suffixes = PublicSuffixList("com\n")
+    let domain = [try listRow("Slack", "wss.example.com")], host = [try listRow("Slack", "a.test", age: 1)]
+    let port = [try listRow("Mail", "b.test", age: 2)]
+    func items(_ kind: MonitorHierarchyKind, _ rows: [MonitorEventRow]) -> [MonitorBulkDecision.Item] {
+        MonitorBulkDecision.items(kind: kind, rows: rows, suffixes: suffixes)
+    }
+    let all = MonitorBulkDecision(
+        action: .deny, items: items(.domain, domain) + items(.hostname, host) + items(.flow, port),
+        leftOut: 2, waiting: 1, name: listAppName
+    )
+    #expect(all?.message == "Each selected server is blocked only for the app that used it, some with the whole domain, "
+        + "some on every port, and some only on the port that was used. "
+        + "3 selected rows are left out, because Rift can’t add a rule for them now.")
+    let two = MonitorBulkDecision(
+        action: .allow, items: items(.domain, domain) + items(.hostname, host), name: listAppName
+    )
+    #expect(two?.message
+        == "Each selected server is allowed only for Slack, some with the whole domain and some on every port.")
+}
+
+/// The app can still connect to an address whose incoming connections are
+/// blocked, so the words don't call it a server.
+@Test func incomingConnectionsAreNotCalledServers() throws {
+    let rows = [
+        try listRow("Slack", nil, port: 7000, direction: .incoming),
+        try listRow("Slack", nil, address: "198.51.100.8", port: 7000, age: 1, direction: .incoming),
+        try listRow("Slack", "a.test", age: 2),
+    ]
+    func value(_ action: FilterAction, _ rows: [MonitorEventRow]) throws -> MonitorBulkDecision {
+        try #require(MonitorBulkDecision(
+            action: action, items: rows.flatMap { MonitorBulkDecision.items(kind: .flow, rows: [$0]) }, name: listAppName
+        ))
+    }
+    let block = try value(.deny, Array(rows.prefix(2)))
+    #expect(block.title == "Block incoming connections from 2 addresses for Slack?")
+    #expect(block.message == "Each address is blocked only on the port that was used, and only for Slack.")
+    #expect(MonitorBulkResult(outcomes: [.changed, .changed]).message(for: block)
+        == "Incoming connections from 2 addresses for Slack are now blocked.")
+    #expect(MonitorBulkResult(outcomes: [.changed, .failed]).message(for: block)
+        == "Incoming connections from 1 of 2 addresses are now blocked. Rift couldn’t change incoming connections from 1 address.")
+    let mixed = try value(.allow, rows)
+    #expect(mixed.title == "Allow 1 server and incoming connections from 2 addresses for Slack?")
+    #expect(mixed.message == "Each selected server is allowed only on the port that was used, and only for Slack. "
+        + "Each address is allowed only on the port that was used, and only for Slack.")
 }
 
 @Test func aServerSeveralAppsUsedGetsARuleForEachApp() throws {
@@ -152,7 +199,7 @@ private func byCountry(_ rows: [MonitorEventRow]) -> [MonitorHierarchyNode] {
     let zoom = try #require(nodes[1].children?.first)
     let value = try #require(decision(.deny, [nodes[0], slack, zoom], rows))
     #expect(value.message == "Slack and Zoom won’t be able to connect to any server. "
-        + "1 selected row is left out, because no rule can cover it.")
+        + "1 selected row is left out, because Rift can’t add a rule for it now.")
     #expect(value.items.count == 2)
     #expect(value.leftOut == 1)
 }
@@ -167,7 +214,7 @@ private func byCountry(_ rows: [MonitorEventRow]) -> [MonitorHierarchyNode] {
     #expect(value.title == "Block Zoom?")
     #expect(value.waiting == 2)
     #expect(value.leftOut == 0)
-    #expect(value.message.hasSuffix("2 selected rows are left out, because their last rules aren’t applied yet."))
+    #expect(value.message.hasSuffix("2 selected rows are left out, because Rift can’t add a rule for them now."))
     #expect(decision(.deny, Array(nodes.prefix(2)), rows) == nil)
 }
 

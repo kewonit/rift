@@ -85,17 +85,19 @@ struct ReviewView: View {
 
     // MARK: Decisions
 
-    /// One row is decided at once. Several ask first, however it was started.
+    /// One row is decided at once. Several ask first, however it was started,
+    /// and so does an app that needs a rule for each address.
     private func decide(_ action: FilterAction) {
         let rows = selectedRows
         guard canDecide, let first = rows.first else { return }
-        if rows.count > 1 {
-            askedRows = selection
-            pendingDecision = ReviewRows.decision(action, for: rows)
-        } else {
-            let decided = selection
-            model.decide(action, first)
+        let decided = selection
+        if rows.count == 1, model.decide(action, first) {
             selectNext(after: decided, addsRules: true)
+        } else if let decision = ReviewRows.decision(action, for: rows) {
+            askedRows = decided
+            pendingDecision = decision
+        } else {
+            model.reportUndecided(first)
         }
     }
 

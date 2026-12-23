@@ -21,6 +21,9 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
         }
 
         var app: ProcessIdentity? { row.event.flow.sourceAppIdentity ?? row.event.flow.sourceProcessIdentity }
+        /// A rule for one covers a port on this Mac, never an app's own
+        /// connections to that address.
+        var isIncoming: Bool { row.event.flow.direction == .incoming }
     }
 
     public let id = UUID()
@@ -118,27 +121,42 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
 
     // MARK: Counts
 
-    /// What a rule decides: a whole app, or one server.
+    /// What a rule decides: a whole app, one server, or one address that
+    /// connects to this Mac.
     enum Unit: Hashable {
         case app(ProcessIdentity?)
         case server(String)
+        case address(String)
     }
 
-    static func unit(of item: Item) -> Unit { item.server.map(Unit.server) ?? .app(item.app) }
+    static func unit(of item: Item) -> Unit {
+        guard let server = item.server else { return .app(item.app) }
+        return item.isIncoming ? .address(server) : .server(server)
+    }
 
-    /// How many apps and servers, in the words the question and the result
-    /// share: "3 apps", "4 servers" or "3 apps and 4 servers".
+    /// How many of each, in the words the question and the result share:
+    /// "3 apps", "4 servers", "3 apps and 4 servers" or "incoming connections
+    /// from 2 addresses".
     struct Count: Equatable {
         var apps = 0
         var servers = 0
+        var addresses = 0
 
         init(_ units: some Sequence<Unit>) {
             for unit in units {
-                if case .app = unit { apps += 1 } else { servers += 1 }
+                switch unit {
+                case .app: apps += 1
+                case .server: servers += 1
+                case .address: addresses += 1
+                }
             }
         }
 
-        var total: Int { apps + servers }
+        var total: Int { apps + servers + addresses }
+        /// "Incoming connections from 1 address" takes "are" too.
+        var isPlural: Bool { total > 1 || addresses > 0 }
+        /// Every other count starts with a number or a name.
+        var needsCapital: Bool { addresses > 0 && total == addresses }
 
         /// Names only what there is any of.
         /// - Parameter whole: the count this one is part of, for "2 of 3 apps".
@@ -156,6 +174,12 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
                     ? String(localized: "\(servers) of \(limit.servers) servers", bundle: .module)
                     : servers == 1 ? String(localized: "1 server", bundle: .module)
                     : String(localized: "\(servers) servers", bundle: .module))
+            }
+            if addresses > 0 {
+                parts.append(addresses < limit.addresses
+                    ? String(localized: "incoming connections from \(addresses) of \(limit.addresses) addresses", bundle: .module)
+                    : addresses == 1 ? String(localized: "incoming connections from 1 address", bundle: .module)
+                    : String(localized: "incoming connections from \(addresses) addresses", bundle: .module))
             }
             return parts.formatted(.list(type: .and))
         }
@@ -183,39 +207,39 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
     var subject: String {
         let count = count
         if count.apps > 0 {
-            return count.servers == 0 && appCount == 1 ? appNames[0] : count.text()
+            return count.total == 1 ? appNames[0] : count.text()
         }
         let apps = appCount == 1 ? appNames[0] : String(localized: "\(appCount) apps", bundle: .module)
         return String(localized: "\(count.text()) for \(apps)", bundle: .module, comment: "Like “5 servers for Slack” or “5 servers for 3 apps”")
     }
 
-    /// What the rules cover, and which rows are left out.
+    /// What the rules cover, and how many rows are left out.
     public var message: String {
-        var parts = [coverage]
-        if leftOut > 0 {
-            parts.append(leftOut == 1
-                ? String(localized: "1 selected row is left out, because no rule can cover it.", bundle: .module)
-                : String(localized: "\(leftOut) selected rows are left out, because no rule can cover them.", bundle: .module))
-        }
-        if waiting > 0 {
-            parts.append(waiting == 1
-                ? String(localized: "1 selected row is left out, because its last rule isn’t applied yet.", bundle: .module)
-                : String(localized: "\(waiting) selected rows are left out, because their last rules aren’t applied yet.", bundle: .module))
+        var parts = coverage
+        let missing = leftOut + waiting
+        if missing > 0 {
+            parts.append(missing == 1
+                ? String(localized: "1 selected row is left out, because Rift can’t add a rule for it now.", bundle: .module)
+                : String(localized: "\(missing) selected rows are left out, because Rift can’t add a rule for them now.", bundle: .module))
         }
         return parts.joined(separator: " ")
     }
 
-    private var coverage: String {
+    private var coverage: [String] {
         let count = count
-        if count.servers == 0 {
+        if count.apps == count.total {
             let names = appCount <= 3 ? appNames.formatted(.list(type: .and)) : String(localized: "These apps", bundle: .module)
-            return blocks ? String(localized: "\(names) won’t be able to connect to any server.", bundle: .module)
-                : String(localized: "\(names) will be able to connect to any server.", bundle: .module)
+            return [blocks ? String(localized: "\(names) won’t be able to connect to any server.", bundle: .module)
+                : String(localized: "\(names) will be able to connect to any server.", bundle: .module)]
         }
-        guard count.apps > 0 else { return serverCoverage }
-        let apps = blocks ? String(localized: "Selected apps are blocked from every server.", bundle: .module)
-            : String(localized: "Selected apps are allowed to connect to every server.", bundle: .module)
-        return apps + " " + serverCoverage
+        var parts: [String] = []
+        if count.apps > 0 {
+            parts.append(blocks ? String(localized: "Selected apps are blocked from every server.", bundle: .module)
+                : String(localized: "Selected apps are allowed to connect to every server.", bundle: .module))
+        }
+        if count.servers > 0 { parts.append(serverCoverage) }
+        if count.addresses > 0 { parts.append(addressCoverage) }
+        return parts
     }
 
     /// How much of a server a rule covers.
@@ -229,16 +253,24 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
             case .thisHost, .allDestinations: .everyPort
             }
         }
+
+        /// Its part of the sentence for servers whose rules differ.
+        var some: String {
+            switch self {
+            case .wholeDomain: String(localized: "some with the whole domain", bundle: .module, comment: "Part of “Each selected server is blocked only for Slack, some with the whole domain and some on every port.”")
+            case .everyPort: String(localized: "some on every port", bundle: .module, comment: "Part of “Each selected server is blocked only for Slack, some with the whole domain and some on every port.”")
+            case .onePort: String(localized: "some only on the port that was used", bundle: .module, comment: "Part of “Each selected server is blocked only for Slack, some on every port and some only on the port that was used.”")
+            }
+        }
     }
 
-    /// What the rules for servers cover, with one sentence when they all cover
-    /// the same and one for each kind when they don't.
+    /// One sentence on what the rules for servers cover.
     private var serverCoverage: String {
-        let servers = items.filter { $0.server != nil }
-        let groups = Dictionary(grouping: servers) { Reach($0.breadth) }
-        let kinds = Reach.allCases.filter { groups[$0] != nil }
+        let servers = items.filter { $0.server != nil && !$0.isIncoming }
+        let found = Set(servers.map { Reach($0.breadth) })
+        let kinds = Reach.allCases.filter(found.contains)
         let domain = servers.lazy.compactMap(\.domain).first ?? ""
-        let user = user(of: servers)
+        let user = user(of: servers, one: String(localized: "the app that used it", bundle: .module), several: String(localized: "the apps that used it", bundle: .module))
         if kinds.count == 1 {
             return switch (kinds[0], blocks) {
             case (.wholeDomain, true): String(localized: "Each selected server is blocked with its whole domain, such as \(domain), and only for \(user).", bundle: .module, comment: "A domain, then an app or “the app that used it”")
@@ -249,30 +281,27 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
             case (.onePort, false): String(localized: "Each selected server is allowed only on the port that was used, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
             }
         }
-        let all = Count(Set(servers.map(Self.unit)))
-        var parts = kinds.map { kind in
-            let some = Count(Set((groups[kind] ?? []).map(Self.unit))).text(of: all)
-            return switch (kind, blocks) {
-            case (.wholeDomain, true): String(localized: "Rift blocks \(some) with the whole domain, such as \(domain).", bundle: .module, comment: "Like “2 of 5 servers”, then a domain")
-            case (.wholeDomain, false): String(localized: "Rift allows \(some) with the whole domain, such as \(domain).", bundle: .module, comment: "Like “2 of 5 servers”, then a domain")
-            case (.everyPort, true): String(localized: "Rift blocks \(some) on every port.", bundle: .module, comment: "Like “2 of 5 servers”")
-            case (.everyPort, false): String(localized: "Rift allows \(some) on every port.", bundle: .module, comment: "Like “2 of 5 servers”")
-            case (.onePort, true): String(localized: "Rift blocks \(some) only on the port that was used.", bundle: .module, comment: "Like “2 of 5 servers”")
-            case (.onePort, false): String(localized: "Rift allows \(some) only on the port that was used.", bundle: .module, comment: "Like “2 of 5 servers”")
-            }
-        }
-        parts.append(blocks ? String(localized: "Each one is blocked only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
-            : String(localized: "Each one is allowed only for \(user).", bundle: .module, comment: "An app or “the app that used it”"))
-        return parts.joined(separator: " ")
+        let some = kinds.map(\.some).formatted(.list(type: .and))
+        return blocks ? String(localized: "Each selected server is blocked only for \(user), \(some).", bundle: .module, comment: "An app or “the app that used it”, then a list like “some with the whole domain and some on every port”")
+            : String(localized: "Each selected server is allowed only for \(user), \(some).", bundle: .module, comment: "An app or “the app that used it”, then a list like “some with the whole domain and some on every port”")
     }
 
-    /// Who a server's rule is for, because a rule always names its app.
-    private func user(of servers: [Item]) -> String {
-        let apps = Set(servers.map(\.app))
+    /// A rule for incoming connections always covers one port.
+    private var addressCoverage: String {
+        let user = user(
+            of: items.filter { $0.server != nil && $0.isIncoming },
+            one: String(localized: "the app it connected to", bundle: .module),
+            several: String(localized: "the apps it connected to", bundle: .module)
+        )
+        return blocks ? String(localized: "Each address is blocked only on the port that was used, and only for \(user).", bundle: .module, comment: "An app or “the app it connected to”")
+            : String(localized: "Each address is allowed only on the port that was used, and only for \(user).", bundle: .module, comment: "An app or “the app it connected to”")
+    }
+
+    /// Who the rules are for, because a rule always names its app.
+    private func user(of items: [Item], one: String, several: String) -> String {
+        let apps = Set(items.map(\.app))
         if apps.count == 1, let app = apps.first, let name = nameByApp[app] { return name }
-        let isShared = Dictionary(grouping: servers, by: \.server).values.contains { Set($0.map(\.app)).count > 1 }
-        return isShared ? String(localized: "the apps that used it", bundle: .module)
-            : String(localized: "the app that used it", bundle: .module)
+        return Dictionary(grouping: items, by: \.server).values.contains { Set($0.map(\.app)).count > 1 } ? several : one
     }
 }
 
@@ -303,15 +332,16 @@ public struct MonitorBulkResult: Sendable, Equatable {
         let blocks = decision.action == .deny
         let whole = decision.count
         if isComplete {
-            return switch (hasChanges, blocks, whole.total > 1) {
-            case (true, true, true): String(localized: "\(decision.subject) are now blocked.", bundle: .module)
-            case (true, true, false): String(localized: "\(decision.subject) is now blocked.", bundle: .module)
-            case (true, false, true): String(localized: "\(decision.subject) are now allowed.", bundle: .module)
-            case (true, false, false): String(localized: "\(decision.subject) is now allowed.", bundle: .module)
-            case (false, true, true): String(localized: "\(decision.subject) are already blocked.", bundle: .module)
-            case (false, true, false): String(localized: "\(decision.subject) is already blocked.", bundle: .module)
-            case (false, false, true): String(localized: "\(decision.subject) are already allowed.", bundle: .module)
-            case (false, false, false): String(localized: "\(decision.subject) is already allowed.", bundle: .module)
+            let subject = whole.needsCapital ? decision.subject.startingSentence : decision.subject
+            return switch (hasChanges, blocks, whole.isPlural) {
+            case (true, true, true): String(localized: "\(subject) are now blocked.", bundle: .module)
+            case (true, true, false): String(localized: "\(subject) is now blocked.", bundle: .module)
+            case (true, false, true): String(localized: "\(subject) are now allowed.", bundle: .module)
+            case (true, false, false): String(localized: "\(subject) is now allowed.", bundle: .module)
+            case (false, true, true): String(localized: "\(subject) are already blocked.", bundle: .module)
+            case (false, true, false): String(localized: "\(subject) is already blocked.", bundle: .module)
+            case (false, false, true): String(localized: "\(subject) are already allowed.", bundle: .module)
+            case (false, false, false): String(localized: "\(subject) is already allowed.", bundle: .module)
             }
         }
         var worst: [MonitorBulkDecision.Unit: Outcome] = [:]
@@ -343,12 +373,16 @@ public struct MonitorBulkResult: Sendable, Equatable {
                 : blocks ? String(localized: "Only part of this is now blocked.", bundle: .module)
                 : String(localized: "Only part of this is now allowed.", bundle: .module)
         }
-        let text = done.text(of: whole)
-        return switch (blocks, done.total == 1) {
+        let text = done.needsCapital ? done.text(of: whole).startingSentence : done.text(of: whole)
+        return switch (blocks, !done.isPlural) {
         case (true, true): String(localized: "\(text) is now blocked.", bundle: .module)
         case (true, false): String(localized: "\(text) are now blocked.", bundle: .module)
         case (false, true): String(localized: "\(text) is now allowed.", bundle: .module)
         case (false, false): String(localized: "\(text) are now allowed.", bundle: .module)
         }
     }
+}
+
+private extension String {
+    var startingSentence: String { prefix(1).localizedUppercase + dropFirst() }
 }

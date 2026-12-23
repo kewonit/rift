@@ -111,11 +111,16 @@ final class ReviewQueueModel {
         Task { await refresh() }
     }
 
-    /// Allows or blocks an app everywhere, or a server for its app.
-    func decide(_ action: FilterAction, _ row: ReviewRow) {
-        guard let connection = row.connections.first,
-              let breadth = ReviewRows.breadth(for: row.kind, connection: connection) else { return }
-        apply(action, row: connection, breadth: breadth, name: row.app)
+    /// Allows or blocks an app everywhere, or a server for its app. False when
+    /// no single rule can do that, so nothing was decided.
+    func decide(_ action: FilterAction, _ row: ReviewRow) -> Bool {
+        guard !isApplying, let target = ReviewRows.target(for: row) else { return false }
+        apply(action, row: target.connection, breadth: target.breadth, name: row.app)
+        return true
+    }
+
+    func reportUndecided(_ row: ReviewRow) {
+        session?.controlPlane.actionResults.post(String(localized: "Rift can’t add a rule for \(row.app)."), tone: .failure)
     }
 
     /// Several rows, as one change.

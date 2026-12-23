@@ -141,20 +141,40 @@ public enum ReviewRows {
     ) -> MonitorBulkDecision? {
         var names: [ProcessIdentity: String] = [:]
         var leftOut = 0
-        let items = rows.compactMap { row -> MonitorBulkDecision.Item? in
+        // No rule covers all of an app's incoming connections, so an app with
+        // nothing else is decided one address at a time.
+        let decided = rows.flatMap { row in
+            target(for: row, suffixes: suffixes) == nil ? row.children ?? [row] : [row]
+        }
+        let items = decided.compactMap { row -> MonitorBulkDecision.Item? in
             names[row.identity] = row.app
-            guard let connection = row.connections.first,
-                  let breadth = breadth(for: row.kind, connection: connection, suffixes: suffixes) else {
+            guard let target = target(for: row, suffixes: suffixes) else {
                 leftOut += 1
                 return nil
             }
-            return MonitorBulkDecision.Item(row: connection, breadth: breadth, server: row.server, suffixes: suffixes)
+            return MonitorBulkDecision.Item(
+                row: target.connection, breadth: target.breadth, server: row.server, suffixes: suffixes
+            )
         }
         return MonitorBulkDecision(action: action, items: items, leftOut: leftOut) { row in
             let flow = row.event.flow
             return (flow.sourceAppIdentity ?? flow.sourceProcessIdentity).flatMap { names[$0] }
                 ?? MonitorQuery.applicationLabel(row)
         }
+    }
+
+    /// The newest connection a rule for the row can be made from, and what the
+    /// rule covers. Nil when no single rule can stand for the row.
+    public static func target(
+        for row: ReviewRow,
+        suffixes: PublicSuffixList = .shared
+    ) -> (connection: MonitorEventRow, breadth: MonitorRuleBreadth)? {
+        for connection in row.connections {
+            if let breadth = breadth(for: row.kind, connection: connection, suffixes: suffixes) {
+                return (connection, breadth)
+            }
+        }
+        return nil
     }
 
     public static func breadth(
