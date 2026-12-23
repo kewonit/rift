@@ -147,11 +147,12 @@ final class AppSession {
 
     /// Changes the mode from any page, and says so only when it doesn't work
     /// or needs attention. The mode button already shows a change that did.
-    func setMode(_ mode: OperationMode) {
-        guard !isUIFixture else { return }
+    @discardableResult
+    func setMode(_ mode: OperationMode) -> Task<Void, Never>? {
+        guard !isUIFixture else { return nil }
         let results = controlPlane.actionResults
         if mode == .filterOff { PausedModeMemory.remember(controlPlane.currentMode) }
-        Task { @MainActor in
+        return Task { @MainActor in
             do {
                 let result = try await controlPlane.setEffectiveMode(mode)
                 if result.requiresAttention { results.post(result.message, tone: .pending) }

@@ -35,7 +35,9 @@ enum FixturePreviewOptions {
     static var selectsConnection: Bool {
         ProcessInfo.processInfo.arguments.contains("--ui-fixture-select")
     }
-    static var opensSettings: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-settings") }
+    static var opensSettings: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-fixture-settings") || settingsSection != nil
+    }
     static var showsAlert: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert") }
     static var alertHasWarning: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert-warning") }
 
@@ -67,11 +69,40 @@ enum FixturePreviewOptions {
         return arguments.contains("--ui-fixture-alert-panel") ? 1 : nil
     }
 
-    static var showsSetupQuestion: Bool {
+    private static func value(after option: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "--ui-fixture-status"),
-              arguments.indices.contains(flag + 1) else { return false }
-        return arguments[flag + 1] == "setup-question"
+        guard let flag = arguments.firstIndex(of: option), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1].lowercased()
+    }
+
+    static var showsSetupQuestion: Bool { value(after: "--ui-fixture-status") == "setup-question" }
+    static var isLocked: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-locked") }
+
+    /// The menu to pop open from the menu bar menu, such as `menu`,
+    /// `profile` or `blocked/blocked`.
+    static var openStatusMenu: String? { value(after: "--ui-fixture-open-menu") }
+
+    /// A menu bar command to run once, for the alerts it shows.
+    static var statusMenuCommand: StatusMenu.Command? {
+        switch value(after: "--ui-fixture-menu-command") {
+        case "pause": .setMode(.filterOff)
+        case "block": .setMode(.silentDeny)
+        case "quit": .quit
+        case "allow": MonitorFixtureData.rows.first { $0.event.outcome == .blocked }.map { .allowForFiveMinutes($0.id) }
+        default: nil
+        }
+    }
+
+    static var settingsSection: SettingsSection? {
+        switch value(after: "--ui-fixture-settings-pane") {
+        case "general": .general
+        case "alerts": .alerts
+        case "history": .history
+        case "profiles": .policies
+        case "networks": .networks
+        case "advanced": .advanced
+        default: nil
+        }
     }
 
     /// Shows one status instead of Preview, for reviewing how each state reads.
@@ -94,6 +125,9 @@ enum FixturePreviewOptions {
         case "off": return ProtectionInputs(lifecycle: .disabled)
         case "problem":
             return ProtectionInputs(lifecycle: .failed(message: "macOS couldn’t turn on the filter."))
+        case "denied":
+            return ProtectionInputs(lifecycle: .denied(message: "macOS didn’t allow the filter."))
+        case "silent": healthy.filterSilent = true
         case "connecting": return ProtectionInputs(lifecycle: .enabled)
         case "unreachable": return ProtectionInputs(lifecycle: .enabled, controller: .unreachable)
         case "allowing":

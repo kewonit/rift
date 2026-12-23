@@ -108,6 +108,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     public enum Action: Sendable, Equatable {
         case setUp
         case openSystemSettings
+        case turnOnFilter
+        case tryAgain
         case showStatus
         case reviewWaiting
         case resumeRules
@@ -116,6 +118,8 @@ public struct ProtectionStatus: Sendable, Equatable {
             switch self {
             case .setUp: String(localized: "Set Up Rift", bundle: RiftLocale.bundle)
             case .openSystemSettings: String(localized: "Open System Settings", bundle: RiftLocale.bundle)
+            case .turnOnFilter: String(localized: "Turn On Filter", bundle: RiftLocale.bundle)
+            case .tryAgain: String(localized: "Try Again", bundle: RiftLocale.bundle)
             case .showStatus: String(localized: "Show Status", bundle: RiftLocale.bundle)
             case .reviewWaiting: String(localized: "Review", bundle: RiftLocale.bundle)
             case .resumeRules: String(localized: "Resume Rules", bundle: RiftLocale.bundle)
@@ -130,6 +134,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     public let traffic: Traffic
     public let action: Action?
     public let symbolName: String
+    /// What macOS says about the filter.
+    public private(set) var filter: FilterStatus = .unknown
 
     /// Whether every page should show this state, because something is wrong
     /// or the person's rules aren't being used.
@@ -153,33 +159,30 @@ public struct ProtectionStatus: Sendable, Equatable {
         }
     }
 
-    /// One line about the person's rules, separate from the filter's health.
+    /// The rules in a few words, for a row beside the filter's own state.
     public var rulesSummary: String {
         switch state {
-        case .active(.filterOff): String(localized: "Off.", bundle: RiftLocale.bundle)
-        case .active, .waiting: String(localized: "In effect.", bundle: RiftLocale.bundle)
-        case .rulesAtRisk: String(localized: "In effect, but temporary rules may not apply.", bundle: RiftLocale.bundle)
-        case .rulesNotCurrent: String(localized: "Your latest changes are saved, but they aren’t in effect yet.", bundle: RiftLocale.bundle)
-        case .allowingEverything: String(localized: "None are in effect.", bundle: RiftLocale.bundle)
-        case .configurationUnreadable: String(localized: "Rift can’t read them.", bundle: RiftLocale.bundle)
-        default: String(localized: "Rift can’t confirm they’re in effect.", bundle: RiftLocale.bundle)
+        case .active(.filterOff): String(localized: "Paused", bundle: RiftLocale.bundle)
+        case .active, .waiting, .rulesAtRisk: String(localized: "In effect", bundle: RiftLocale.bundle)
+        case .rulesNotCurrent: String(localized: "Previous rules in effect", bundle: RiftLocale.bundle)
+        case .cannotFilter, .setupNeeded, .needsApproval, .filterTurnedOff, .allowingEverything:
+            String(localized: "Not in effect", bundle: RiftLocale.bundle)
+        case .configurationUnreadable: String(localized: "Can’t be read", bundle: RiftLocale.bundle)
+        default: String(localized: "Not confirmed", bundle: RiftLocale.bundle)
         }
     }
 
-    /// The rules line with counts, shown only when rules are really in use.
+    /// How many rules there are, only while they're in effect. In any other
+    /// state a count would read as if the rules applied.
     public func rulesDetail(ruleCount: Int?, blocklistCount: Int?) -> String {
         guard rulesApply, let ruleCount, let blocklistCount else { return rulesSummary }
         if ruleCount == 0, blocklistCount == 0 {
-            return String(localized: "\(rulesSummary) You have no rules yet.", bundle: RiftLocale.bundle)
+            return String(localized: "No rules", bundle: RiftLocale.bundle)
         }
         let rules = String(localized: "\(ruleCount) rules", bundle: RiftLocale.bundle)
-        guard blocklistCount > 0 else {
-            return String(localized: "\(rulesSummary) \(rules).", bundle: RiftLocale.bundle,
-                          comment: "The rules summary, then a count of rules")
-        }
+        guard blocklistCount > 0 else { return rules }
         let lists = String(localized: "\(blocklistCount) blocklists", bundle: RiftLocale.bundle)
-        return String(localized: "\(rulesSummary) \(rules) and \(lists).", bundle: RiftLocale.bundle,
-                      comment: "The rules summary, then counts of rules and blocklists")
+        return "\(rules), \(lists)"
     }
 
     private var rulesApply: Bool {
@@ -191,6 +194,15 @@ public struct ProtectionStatus: Sendable, Equatable {
     }
 
     public static func resolve(_ input: ProtectionInputs) -> ProtectionStatus {
+        var status = resolveState(input)
+        status.filter = FilterStatus(input)
+        return status
+    }
+
+    /// What Rift does with a new connection in `mode`, whatever is waiting.
+    public static func title(for mode: OperationMode) -> String { active(mode).title }
+
+    private static func resolveState(_ input: ProtectionInputs) -> ProtectionStatus {
         if input.isPreview { return preview }
         if !input.buildCanFilter { return cannotFilter }
         guard let lifecycle = input.lifecycle else { return checking }
@@ -201,7 +213,8 @@ public struct ProtectionStatus: Sendable, Equatable {
             return settingUp(title: input.lifecycleTitle)
         case .awaitingApproval: return needsApproval
         case .disabled: return filterTurnedOff
-        case .denied(let message), .failed(let message): return lifecycleProblem(message)
+        case .denied(let message): return lifecycleProblem(message, action: .openSystemSettings)
+        case .failed(let message): return lifecycleProblem(message, action: .showStatus)
         case .enabled: return resolveEnabled(input)
         }
     }
@@ -232,8 +245,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var filterSilent: ProtectionStatus {
         ProtectionStatus(
             state: .filterSilent,
-            title: String(localized: "Rift isn’t seeing connections", bundle: RiftLocale.bundle),
-            detail: String(localized: "The filter says it’s on, but no connection has reached Rift for \(Int(FilterLiveness.silenceThreshold / 60)) minutes while the network is up. Your rules may not be applying.", bundle: RiftLocale.bundle),
+            title: String(localized: "No connections are reaching Rift", bundle: RiftLocale.bundle),
+            detail: String(localized: "The filter is on, but nothing has reached Rift for \(Int(FilterLiveness.silenceThreshold / 60)) minutes, so your rules may not be in effect. If this continues, restart your Mac.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .unknown, action: .showStatus, symbolName: "exclamationmark.shield"
         )
     }
@@ -242,7 +255,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .preview,
             title: String(localized: "Preview", bundle: RiftLocale.bundle),
-            detail: String(localized: "This preview shows sample data. Nothing on this Mac changes.", bundle: RiftLocale.bundle),
+            detail: String(localized: "This is sample data. Nothing on this Mac changes.", bundle: RiftLocale.bundle),
             tone: .preview, traffic: .unknown, action: nil, symbolName: "eye"
         )
     }
@@ -250,8 +263,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var cannotFilter: ProtectionStatus {
         ProtectionStatus(
             state: .cannotFilter,
-            title: String(localized: "This copy can’t filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "It isn’t signed with Apple’s network filter permission, so it can’t see or block connections.", bundle: RiftLocale.bundle),
+            title: String(localized: "This copy of Rift can’t filter", bundle: RiftLocale.bundle),
+            detail: String(localized: "All connections are allowed. To filter them, install a signed copy of Rift.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .allAllowed, action: .showStatus, symbolName: "shield.slash"
         )
     }
@@ -260,7 +273,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .checking,
             title: String(localized: "Checking the filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift is checking the filter’s status with macOS.", bundle: RiftLocale.bundle),
+            detail: String(localized: "Rift is waiting for macOS to report the filter’s status.", bundle: RiftLocale.bundle),
             tone: .neutral, traffic: .unknown, action: nil, symbolName: "shield.slash"
         )
     }
@@ -270,8 +283,8 @@ public struct ProtectionStatus: Sendable, Equatable {
             state: .configurationUnreadable,
             title: String(localized: "Rift can’t read your rules", bundle: RiftLocale.bundle),
             detail: hasActivePolicy
-                ? String(localized: "The filter is still using your last working rules.", bundle: RiftLocale.bundle)
-                : String(localized: "Rift can’t confirm any rules are in effect.", bundle: RiftLocale.bundle),
+                ? String(localized: "The filter is using your last working rules. To change them, restore a backup.", bundle: RiftLocale.bundle)
+                : String(localized: "Rift can’t confirm that any rules are in effect. Restore a backup.", bundle: RiftLocale.bundle),
             tone: .attention,
             traffic: hasActivePolicy ? .rulesApply : .unknown,
             action: .showStatus,
@@ -282,8 +295,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var setupNeeded: ProtectionStatus {
         ProtectionStatus(
             state: .setupNeeded,
-            title: String(localized: "Set up Rift", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift isn’t filtering yet. All connections are allowed until setup is done.", bundle: RiftLocale.bundle),
+            title: String(localized: "The filter isn’t installed", bundle: RiftLocale.bundle),
+            detail: String(localized: "All connections are allowed until you install it.", bundle: RiftLocale.bundle),
             tone: .neutral, traffic: .allAllowed, action: .setUp, symbolName: "shield.slash"
         )
     }
@@ -292,7 +305,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .settingUp,
             title: title ?? String(localized: "Updating the filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift can’t confirm your rules are in effect until this finishes.", bundle: RiftLocale.bundle),
+            detail: String(localized: "Rift can’t confirm that your rules are in effect until this finishes.", bundle: RiftLocale.bundle),
             tone: .neutral, traffic: .unknown, action: nil, symbolName: "shield.slash"
         )
     }
@@ -300,8 +313,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var needsApproval: ProtectionStatus {
         ProtectionStatus(
             state: .needsApproval,
-            title: String(localized: "Approve Rift in System Settings", bundle: RiftLocale.bundle),
-            detail: String(localized: "Open Login Items & Extensions, choose Network Extensions, and turn on Rift. All connections are allowed until you do.", bundle: RiftLocale.bundle),
+            title: String(localized: "The filter needs your approval", bundle: RiftLocale.bundle),
+            detail: String(localized: "All connections are allowed until you turn on Rift in System Settings › General › Login Items & Extensions › Network Extensions.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .allAllowed, action: .openSystemSettings,
             symbolName: "exclamationmark.shield"
         )
@@ -311,12 +324,12 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .filterTurnedOff,
             title: String(localized: "The filter is off", bundle: RiftLocale.bundle),
-            detail: String(localized: "It’s installed but turned off, so all connections are allowed.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .allAllowed, action: .showStatus, symbolName: "shield.slash"
+            detail: String(localized: "All connections are allowed until you turn it on.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .allAllowed, action: .turnOnFilter, symbolName: "shield.slash"
         )
     }
 
-    private static func lifecycleProblem(_ message: String) -> ProtectionStatus {
+    private static func lifecycleProblem(_ message: String, action: Action) -> ProtectionStatus {
         // The filter's own messages say when connections aren't filtered.
         let statesEffect = message.contains(String(
             localized: "aren’t being filtered", bundle: RiftLocale.bundle,
@@ -324,11 +337,11 @@ public struct ProtectionStatus: Sendable, Equatable {
         ))
         return ProtectionStatus(
             state: .lifecycleProblem,
-            title: String(localized: "Rift needs attention", bundle: RiftLocale.bundle),
+            title: String(localized: "The filter has a problem", bundle: RiftLocale.bundle),
             detail: statesEffect
                 ? message
-                : String(localized: "\(message) Rift can’t confirm connections are being filtered.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .unknown, action: .showStatus,
+                : String(localized: "\(message) Rift can’t confirm that connections are being filtered.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .unknown, action: action,
             symbolName: "exclamationmark.shield"
         )
     }
@@ -337,7 +350,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .connecting,
             title: String(localized: "Connecting to the filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift can’t confirm your rules are in effect yet.", bundle: RiftLocale.bundle),
+            detail: String(localized: "Rift can’t confirm yet that your rules are in effect.", bundle: RiftLocale.bundle),
             tone: .neutral, traffic: .unknown, action: nil, symbolName: "shield.slash"
         )
     }
@@ -345,9 +358,9 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var unreachable: ProtectionStatus {
         ProtectionStatus(
             state: .unreachable,
-            title: String(localized: "Can’t reach the filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift can’t confirm your rules or ask about new connections.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .unknown, action: .showStatus,
+            title: String(localized: "Rift can’t reach the filter", bundle: RiftLocale.bundle),
+            detail: String(localized: "Rift can’t confirm that your rules are in effect, and it can’t ask about new connections.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .unknown, action: .tryAgain,
             symbolName: "exclamationmark.shield"
         )
     }
@@ -355,8 +368,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var modeUnknown: ProtectionStatus {
         ProtectionStatus(
             state: .modeUnknown,
-            title: String(localized: "Rift needs attention", bundle: RiftLocale.bundle),
-            detail: String(localized: "Rift can’t confirm how connections are handled.", bundle: RiftLocale.bundle),
+            title: String(localized: "Rift can’t confirm the mode", bundle: RiftLocale.bundle),
+            detail: String(localized: "New connections may be allowed or blocked. Choose a mode again.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .unknown, action: .showStatus,
             symbolName: "exclamationmark.shield"
         )
@@ -365,9 +378,9 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var allowingEverything: ProtectionStatus {
         ProtectionStatus(
             state: .allowingEverything,
-            title: String(localized: "All connections are being allowed", bundle: RiftLocale.bundle),
-            detail: String(localized: "The filter is on but has no rules loaded.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .allAllowed, action: .showStatus,
+            title: String(localized: "The filter has no rules", bundle: RiftLocale.bundle),
+            detail: String(localized: "All connections are allowed because the filter hasn’t loaded your rules.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .allAllowed, action: .tryAgain,
             symbolName: "exclamationmark.shield"
         )
     }
@@ -375,8 +388,8 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static var rulesAtRisk: ProtectionStatus {
         ProtectionStatus(
             state: .rulesAtRisk,
-            title: String(localized: "Rules are on, with a problem", bundle: RiftLocale.bundle),
-            detail: String(localized: "Your rules are in effect, but the filter can’t save its state, and temporary rules may not apply.", bundle: RiftLocale.bundle),
+            title: String(localized: "The filter can’t save its state", bundle: RiftLocale.bundle),
+            detail: String(localized: "Your rules are in effect, but temporary rules may not apply.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .rulesApply, action: .showStatus,
             symbolName: "exclamationmark.shield"
         )
@@ -386,8 +399,8 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .rulesNotCurrent,
             title: String(localized: "Your latest rules aren’t in effect", bundle: RiftLocale.bundle),
-            detail: String(localized: "Your changes are saved, but the filter is still using your previous rules.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .rulesApply, action: .showStatus,
+            detail: String(localized: "The filter is using your previous rules. Your changes are saved.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .rulesApply, action: .tryAgain,
             symbolName: "exclamationmark.shield"
         )
     }
@@ -395,10 +408,12 @@ public struct ProtectionStatus: Sendable, Equatable {
     private static func waiting(_ count: Int, blocked: Bool) -> ProtectionStatus {
         ProtectionStatus(
             state: .waiting(count),
-            title: String(localized: "Connections are waiting", bundle: RiftLocale.bundle),
+            title: count == 1
+                ? String(localized: "1 connection is waiting", bundle: RiftLocale.bundle)
+                : String(localized: "\(count) connections are waiting", bundle: RiftLocale.bundle),
             detail: blocked
-                ? String(localized: "Any you don’t answer in time are blocked.", bundle: RiftLocale.bundle)
-                : String(localized: "Any you don’t answer in time are allowed.", bundle: RiftLocale.bundle),
+                ? String(localized: "Connections you don’t answer in time are blocked.", bundle: RiftLocale.bundle)
+                : String(localized: "Connections you don’t answer in time are allowed.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .rulesApply, action: .reviewWaiting,
             symbolName: "exclamationmark.shield"
         )
@@ -408,26 +423,26 @@ public struct ProtectionStatus: Sendable, Equatable {
         switch mode {
         case .alert:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Rift is asking", bundle: RiftLocale.bundle),
-                detail: String(localized: "Rift asks about new connections with no rule. If it can’t ask, they’re allowed.", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Asking about new connections", bundle: RiftLocale.bundle),
+                detail: String(localized: "Rift asks when no rule matches a connection. If it can’t ask, the connection is allowed.", bundle: RiftLocale.bundle),
                 tone: .good, traffic: .rulesApply, action: nil, symbolName: "questionmark.circle"
             )
         case .silentAllow:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Rift is watching", bundle: RiftLocale.bundle),
-                detail: String(localized: "New connections are allowed unless a rule blocks them.", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Allowing new connections", bundle: RiftLocale.bundle),
+                detail: String(localized: "Connections are allowed unless a rule blocks them.", bundle: RiftLocale.bundle),
                 tone: .neutral, traffic: .rulesApply, action: nil, symbolName: "eye"
             )
         case .silentDeny:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Rift is blocking", bundle: RiftLocale.bundle),
-                detail: String(localized: "New connections are blocked unless a rule allows them.", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Blocking new connections", bundle: RiftLocale.bundle),
+                detail: String(localized: "Connections are blocked unless a rule allows them.", bundle: RiftLocale.bundle),
                 tone: .good, traffic: .rulesApply, action: nil, symbolName: "xmark.shield"
             )
         case .filterOff:
             ProtectionStatus(
                 state: .active(mode), title: String(localized: "Rules are paused", bundle: RiftLocale.bundle),
-                detail: String(localized: "All connections are allowed and your rules are off.", bundle: RiftLocale.bundle),
+                detail: String(localized: "All connections are allowed.", bundle: RiftLocale.bundle),
                 tone: .neutral, traffic: .allAllowed, action: .resumeRules, symbolName: "pause.circle"
             )
         case .degradedFallback:

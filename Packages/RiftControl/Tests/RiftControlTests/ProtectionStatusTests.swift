@@ -96,7 +96,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
 
 @Test func theDefaultInstallDoesNotClaimToBlock() {
     let status = ProtectionStatus.resolve(healthy(mode: .silentAllow))
-    #expect(status.title == "Rift is watching")
+    #expect(status.title == "Allowing new connections")
     #expect(status.tone == .neutral)
 }
 
@@ -104,7 +104,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
     let status = ProtectionStatus.resolve(healthy(mode: .filterOff))
     #expect(status.tone == .neutral)
     #expect(status.traffic == .allAllowed)
-    #expect(status.rulesSummary == "Off.")
+    #expect(status.rulesSummary == "Paused")
 }
 
 @Test func persistenceFailureWithoutAPolicyAllowsEverything() {
@@ -154,5 +154,38 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
         if status.tone != .preview {
             #expect(NSImage(systemSymbolName: "\(status.symbolName).fill", accessibilityDescription: nil) != nil)
         }
+    }
+}
+
+/// Status shows only the title while nothing is wrong, and `riftctl status`
+/// prints both, so neither can depend on the other or on Rift's own pages.
+@Test func everyTitleIsShortAndEveryDetailIsWholeSentences() {
+    for (state, input) in everyState {
+        let status = ProtectionStatus.resolve(input)
+        #expect(status.title.count <= 45, "\(state)")
+        #expect(!status.title.hasSuffix("."))
+        #expect(status.detail.hasSuffix("."), "\(state)")
+        #expect(!status.detail.contains(status.title))
+    }
+}
+
+@Test func rulesAreCalledInEffectOnlyWhenThatIsConfirmed() {
+    for (state, input) in everyState {
+        let status = ProtectionStatus.resolve(input)
+        let confirmed = switch state {
+        case .active(.filterOff): false
+        case .active, .waiting, .rulesAtRisk: true
+        default: false
+        }
+        #expect((status.rulesSummary == "In effect") == confirmed, "\(state)")
+        #expect((status.rulesDetail(ruleCount: 42, blocklistCount: 2) == "42 rules, 2 blocklists") == confirmed, "\(state)")
+    }
+}
+
+@Test func aProblemThatSaysConnectionsAreAllowedSaysSoInItsDetail() {
+    for (state, input) in everyState where state != .preview {
+        let status = ProtectionStatus.resolve(input)
+        guard status.traffic == .allAllowed else { continue }
+        #expect(status.detail.contains("All connections are allowed"), "\(state)")
     }
 }

@@ -28,14 +28,22 @@ import Testing
     #expect(OperationMode.silentDeny.quitMessage.contains("stay blocked"))
 }
 
+@Test func quittingAsksFirstUnlessItChangesNothing() {
+    for mode: OperationMode in [.alert, .silentAllow, .silentDeny] {
+        #expect(mode.quitNeedsConfirmation(waitingConnections: 0))
+    }
+    #expect(!OperationMode.filterOff.quitNeedsConfirmation(waitingConnections: 0))
+    #expect(OperationMode.filterOff.quitNeedsConfirmation(waitingConnections: 1))
+}
+
 @Test func theStatusNamesARuleCountOnlyWhenRulesApply() {
     let active = ProtectionStatus.resolve(ProtectionInputs(
         lifecycle: .enabled, controller: .connected(.ready), filterServiceConfirmed: true,
         hasActivePolicy: true, desiredKnown: true, rulesMatchDesired: true, mode: .alert
     ))
-    #expect(active.rulesDetail(ruleCount: 3, blocklistCount: 1) == "In effect. 3 rules and 1 blocklist.")
-    #expect(active.rulesDetail(ruleCount: 0, blocklistCount: 0) == "In effect. You have no rules yet.")
-    #expect(active.rulesDetail(ruleCount: nil, blocklistCount: nil) == "In effect.")
+    #expect(active.rulesDetail(ruleCount: 3, blocklistCount: 1) == "3 rules, 1 blocklist")
+    #expect(active.rulesDetail(ruleCount: 0, blocklistCount: 0) == "No rules")
+    #expect(active.rulesDetail(ruleCount: nil, blocklistCount: nil) == "In effect")
     let setup = ProtectionStatus.resolve(ProtectionInputs(lifecycle: .notInstalled))
     #expect(setup.rulesDetail(ruleCount: 3, blocklistCount: 1) == setup.rulesSummary)
 }
