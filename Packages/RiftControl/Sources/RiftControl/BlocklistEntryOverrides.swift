@@ -30,21 +30,21 @@ public struct BlocklistEntryImpact: Sendable, Hashable {
         if isBlocking {
             let blocked = String(localized: "Blocked by \(Self.list(activeSourceNames)).", bundle: .module)
             guard !blocking.isEmpty else { return blocked }
-            return blocked + " " + String(localized: "Also blocked by \(Self.list(blocking)).", bundle: .module)
+            return blocked + " " + String(localized: "Also blocked by blocklist entries for \(Self.list(blocking)).", bundle: .module)
         }
         let reason = isDisabled
             ? String(localized: "This entry is off.", bundle: .module)
             : String(localized: "This entry is only in blocklists that are off: \(Self.list(sourceNames)).", bundle: .module)
         let effect = blocking.isEmpty
             ? String(localized: "Your blocklists don’t block this server.", bundle: .module)
-            : String(localized: "Still blocked by \(Self.list(blocking)).", bundle: .module)
+            : String(localized: "Still blocked by blocklist entries for \(Self.list(blocking)).", bundle: .module)
         return "\(effect) \(reason)"
     }
 
     /// The first three names, and how many more there are.
     private static func list(_ names: [String]) -> String {
         let shown = names.prefix(3).map { DisplaySanitizer.plainText($0) }.joined(separator: ", ")
-        return names.count > 3 ? "\(shown) +\(names.count - 3)" : shown
+        return names.count > 3 ? String(localized: "\(shown) and \(names.count - 3) more", bundle: .module) : shown
     }
 }
 

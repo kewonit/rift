@@ -179,8 +179,8 @@ private struct LegacyArchive: Codable {
     let disabled = try impact("ads.example.com", in: ["Ads"], on: ["Ads"], off: true)
     #expect(text(disabled) == "Your blocklists don’t block this server. This entry is off.")
     let wider = try impact("example.com", in: ["Ads"], on: ["Ads"])
-    #expect(text(disabled, [wider]) == "Still blocked by example.com. This entry is off.")
-    #expect(text(blocked, [wider]) == "Blocked by Ads. Also blocked by example.com.")
+    #expect(text(disabled, [wider]) == "Still blocked by blocklist entries for example.com. This entry is off.")
+    #expect(text(blocked, [wider]) == "Blocked by Ads. Also blocked by blocklist entries for example.com.")
     // Another entry that's off, or only in lists that are off, blocks nothing.
     #expect(text(blocked, [inactive, disabled]) == "Blocked by Ads.")
     #expect(text(inactive, [disabled]).hasPrefix("Your blocklists don’t block this server."))
@@ -191,5 +191,5 @@ private struct LegacyArchive: Codable {
     let impact = BlocklistEntryImpact(
         entry: .domain(try DomainName("ads.example.com")), sourceNames: names, activeSourceNames: names, isDisabled: false
     )
-    #expect(impact.summary(others: []).hasSuffix("+2."))
+    #expect(impact.summary(others: []).hasSuffix(" and 2 more."))
 }

@@ -125,7 +125,6 @@
 		1000000000000000000000C3 /* NetworkMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C3 /* NetworkMapView.swift */; };
 		1000000000000000000000C2 /* NetworkMapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C2 /* NetworkMapStore.swift */; };
 		1000000000000000000000C1 /* LiveMapCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C1 /* LiveMapCanvas.swift */; };
-		100000000000000000000074 /* StatusMenuDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000074 /* StatusMenuDashboard.swift */; };
 		10000000000000000000005E /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000060 /* ThirdPartyNotices.txt */; };
 		1000000000000000000000C7 /* ip-country.bin in Resources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C7 /* ip-country.bin */; };
 		1000000000000000000000C6 /* country-grid.bin in Resources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C6 /* country-grid.bin */; };
@@ -188,9 +187,6 @@
 		1000000000000000000000D3 /* ConnectionsTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D3 /* ConnectionsTable.swift */; };
 		1000000000000000000000FE /* ConnectionLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000FE /* ConnectionLogView.swift */; };
 		1000000000000000000000D4 /* MonitorSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D4 /* MonitorSupport.swift */; };
-		1000000000000000000000D5 /* StatusMenuSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D5 /* StatusMenuSnapshot.swift */; };
-		1000000000000000000000D6 /* StatusMenuRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D6 /* StatusMenuRows.swift */; };
-		1000000000000000000000FF /* StatusMenuLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000FF /* StatusMenuLists.swift */; };
 		1000000000000000000000D7 /* FixturePreviewHosts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D7 /* FixturePreviewHosts.swift */; };
 		1000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */; };
 /* End PBXBuildFile section */
@@ -357,7 +353,6 @@
 		2000000000000000000000C3 /* NetworkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMapView.swift; sourceTree = "<group>"; };
 		2000000000000000000000C2 /* NetworkMapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMapStore.swift; sourceTree = "<group>"; };
 		2000000000000000000000C1 /* LiveMapCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMapCanvas.swift; sourceTree = "<group>"; };
-		200000000000000000000074 /* StatusMenuDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuDashboard.swift; sourceTree = "<group>"; };
 		200000000000000000000060 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		2000000000000000000000C7 /* ip-country.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NetworkData/ip-country.bin"; sourceTree = "<group>"; };
 		2000000000000000000000C6 /* country-grid.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NetworkData/country-grid.bin"; sourceTree = "<group>"; };
@@ -420,9 +415,6 @@
 		2000000000000000000000D3 /* ConnectionsTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsTable.swift; sourceTree = "<group>"; };
 		2000000000000000000000FE /* ConnectionLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLogView.swift; sourceTree = "<group>"; };
 		2000000000000000000000D4 /* MonitorSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorSupport.swift; sourceTree = "<group>"; };
-		2000000000000000000000D5 /* StatusMenuSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuSnapshot.swift; sourceTree = "<group>"; };
-		2000000000000000000000D6 /* StatusMenuRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuRows.swift; sourceTree = "<group>"; };
-		2000000000000000000000FF /* StatusMenuLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuLists.swift; sourceTree = "<group>"; };
 		2000000000000000000000D7 /* FixturePreviewHosts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixturePreviewHosts.swift; sourceTree = "<group>"; };
 		2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneDatabaseOpening.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -493,7 +485,6 @@
 				2000000000000000000000C2 /* NetworkMapStore.swift */,
 				2000000000000000000000C1 /* LiveMapCanvas.swift */,
 				2000000000000000000000A1 /* VisualActivitySupport.swift */,
-				200000000000000000000074 /* StatusMenuDashboard.swift */,
 				200000000000000000000047 /* ApplicationArtworkStore.swift */,
 				200000000000000000000048 /* ApplicationIdentityIcon.swift */,
 				200000000000000000000003 /* FilterLifecycleController.swift */,
@@ -617,9 +608,6 @@
 				2000000000000000000000D3 /* ConnectionsTable.swift */,
 				2000000000000000000000FE /* ConnectionLogView.swift */,
 				2000000000000000000000D4 /* MonitorSupport.swift */,
-				2000000000000000000000D5 /* StatusMenuSnapshot.swift */,
-				2000000000000000000000D6 /* StatusMenuRows.swift */,
-				2000000000000000000000FF /* StatusMenuLists.swift */,
 				2000000000000000000000D7 /* FixturePreviewHosts.swift */,
 				2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */,
 			);
@@ -865,7 +853,6 @@
 				1000000000000000000000C2 /* NetworkMapStore.swift in Sources */,
 				1000000000000000000000C1 /* LiveMapCanvas.swift in Sources */,
 				1000000000000000000000A1 /* VisualActivitySupport.swift in Sources */,
-				100000000000000000000074 /* StatusMenuDashboard.swift in Sources */,
 				100000000000000000000045 /* ApplicationArtworkStore.swift in Sources */,
 				100000000000000000000046 /* ApplicationIdentityIcon.swift in Sources */,
 				100000000000000000000003 /* FilterLifecycleController.swift in Sources */,
@@ -988,9 +975,6 @@
 				1000000000000000000000D3 /* ConnectionsTable.swift in Sources */,
 				1000000000000000000000FE /* ConnectionLogView.swift in Sources */,
 				1000000000000000000000D4 /* MonitorSupport.swift in Sources */,
-				1000000000000000000000D5 /* StatusMenuSnapshot.swift in Sources */,
-				1000000000000000000000D6 /* StatusMenuRows.swift in Sources */,
-				1000000000000000000000FF /* StatusMenuLists.swift in Sources */,
 				1000000000000000000000D7 /* FixturePreviewHosts.swift in Sources */,
 				1000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift in Sources */,
 			);

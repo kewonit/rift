@@ -173,7 +173,7 @@ struct AlertSettingsPane: View {
             } header: {
                 Text("Alerts")
             } footer: {
-                Text("Alerts about unsigned or suspicious apps always start with Only This Time and This Server, and Return blocks.")
+                Text("Alerts with a warning, such as for an unsigned app, always start with Only This Time and This Server, and Return blocks.")
             }
             Section {
                 Picker("If you don’t answer", selection: $blocksUnanswered) {
