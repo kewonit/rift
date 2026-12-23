@@ -220,13 +220,13 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
 
     /// How much of a server a rule covers.
     private enum Reach: CaseIterable {
-        case wholeDomain, anyPort, onePort
+        case wholeDomain, everyPort, onePort
 
         init(_ breadth: MonitorRuleBreadth) {
             self = switch breadth {
             case .thisDomain: .wholeDomain
             case .exactConnection: .onePort
-            case .thisHost, .allDestinations: .anyPort
+            case .thisHost, .allDestinations: .everyPort
             }
         }
     }
@@ -243,8 +243,8 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
             return switch (kinds[0], blocks) {
             case (.wholeDomain, true): String(localized: "Each selected server is blocked with its whole domain, such as \(domain), and only for \(user).", bundle: .module, comment: "A domain, then an app or “the app that used it”")
             case (.wholeDomain, false): String(localized: "Each selected server is allowed with its whole domain, such as \(domain), and only for \(user).", bundle: .module, comment: "A domain, then an app or “the app that used it”")
-            case (.anyPort, true): String(localized: "Each selected server is blocked on any port, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
-            case (.anyPort, false): String(localized: "Each selected server is allowed on any port, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
+            case (.everyPort, true): String(localized: "Each selected server is blocked on every port, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
+            case (.everyPort, false): String(localized: "Each selected server is allowed on every port, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
             case (.onePort, true): String(localized: "Each selected server is blocked only on the port that was used, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
             case (.onePort, false): String(localized: "Each selected server is allowed only on the port that was used, and only for \(user).", bundle: .module, comment: "An app or “the app that used it”")
             }
@@ -255,8 +255,8 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
             return switch (kind, blocks) {
             case (.wholeDomain, true): String(localized: "Rift blocks \(some) with the whole domain, such as \(domain).", bundle: .module, comment: "Like “2 of 5 servers”, then a domain")
             case (.wholeDomain, false): String(localized: "Rift allows \(some) with the whole domain, such as \(domain).", bundle: .module, comment: "Like “2 of 5 servers”, then a domain")
-            case (.anyPort, true): String(localized: "Rift blocks \(some) on any port.", bundle: .module, comment: "Like “2 of 5 servers”")
-            case (.anyPort, false): String(localized: "Rift allows \(some) on any port.", bundle: .module, comment: "Like “2 of 5 servers”")
+            case (.everyPort, true): String(localized: "Rift blocks \(some) on every port.", bundle: .module, comment: "Like “2 of 5 servers”")
+            case (.everyPort, false): String(localized: "Rift allows \(some) on every port.", bundle: .module, comment: "Like “2 of 5 servers”")
             case (.onePort, true): String(localized: "Rift blocks \(some) only on the port that was used.", bundle: .module, comment: "Like “2 of 5 servers”")
             case (.onePort, false): String(localized: "Rift allows \(some) only on the port that was used.", bundle: .module, comment: "Like “2 of 5 servers”")
             }

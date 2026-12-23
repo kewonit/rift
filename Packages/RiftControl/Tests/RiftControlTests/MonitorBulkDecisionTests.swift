@@ -24,7 +24,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     #expect(value.items.count == 4)
     // Five connections, but four rows are selected and four servers blocked.
     #expect(value.title == "Block 4 servers for 3 apps?")
-    #expect(value.message == "Each selected server is blocked on any port, and only for the app that used it.")
+    #expect(value.message == "Each selected server is blocked on every port, and only for the app that used it.")
     #expect(value.items.allSatisfy { $0.breadth == .thisHost })
     let allow = try #require(decision(.allow, servers(listNodes(rows)), rows))
     #expect(allow.title == "Allow 4 servers for 3 apps?")
@@ -51,7 +51,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let rows = [try listRow("Slack", "a.test"), try listRow("Slack", "b.test")]
     let value = try #require(decision(.deny, servers(listNodes(rows)), rows))
     #expect(value.title == "Block 2 servers for Slack?")
-    #expect(value.message == "Each selected server is blocked on any port, and only for Slack.")
+    #expect(value.message == "Each selected server is blocked on every port, and only for Slack.")
 }
 
 @Test func appsAndServersTogetherSayWhatEachCovers() throws {
@@ -62,7 +62,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let value = try #require(decision(.deny, [slack, mail], rows))
     #expect(value.title == "Block 1 app and 1 server?")
     #expect(value.message == "Selected apps are blocked from every server. "
-        + "Each selected server is blocked on any port, and only for Mail.")
+        + "Each selected server is blocked on every port, and only for Mail.")
 }
 
 /// The Map's rows cover different amounts, so the question names each.
@@ -81,7 +81,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     // A server's own row covers that name, not its domain.
     let servers = try question(.hostname)
     #expect(servers.items.allSatisfy { $0.breadth == .thisHost })
-    #expect(servers.message == "Each selected server is blocked on any port, and only for the app that used it.")
+    #expect(servers.message == "Each selected server is blocked on every port, and only for the app that used it.")
     // One connection covers its port too.
     let connections = try question(.ungrouped, .allow)
     #expect(connections.items.allSatisfy { $0.breadth == .exactConnection })

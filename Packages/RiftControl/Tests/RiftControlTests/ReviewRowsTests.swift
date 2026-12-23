@@ -145,7 +145,7 @@ private func domainSample() throws -> [ReviewRow] {
     #expect(try message(.allow, [rows[4], rows[0]]).hasPrefix("Selected apps are allowed to connect to every server. Each selected server is allowed"))
     // An address has no domain.
     #expect(try message(.deny, [rows[0], rows[1], rows[3]])
-        == "Rift blocks 2 of 3 servers with the whole domain, such as nikkei.com. Rift blocks 1 of 3 servers on any port. "
+        == "Rift blocks 2 of 3 servers with the whole domain, such as nikkei.com. Rift blocks 1 of 3 servers on every port. "
         + "Each one is blocked only for the app that used it.")
 }
 
