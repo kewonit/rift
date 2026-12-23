@@ -27,25 +27,44 @@ extension MonitorFeed {
     }
 
     /// Selects a connection another surface asked for (the menu panel, a
-    /// notification, or a `rift://activity` link).
+    /// notification, or a `rift://activity` link). If it isn't listed, a fresh
+    /// load decides, because this list can be from before the window opened.
     func acceptRequestedSelection() {
         guard let target = session.requestedMonitorEventID else { return }
-        if displayed.contains(where: { $0.source.id == target }),
-           let node = MonitorHierarchyBuilder.node(forEventID: target, in: hierarchy) {
-            selection = [node.id]
-            session.requestedMonitorEventID = nil
-            return
+        if displayed.contains(where: { $0.source.id == target }) {
+            resolveRequestedSelection()
+        } else {
+            scheduleReload(immediate: true)
         }
-        if loadedRowsContain(target) {
-            query.clearExcludingFilters()
-            session.controlPlane.actionResults.post(String(localized: "Filters were cleared to show this connection."))
-        } else if rowsAreCompleteForRequest {
-            session.controlPlane.actionResults.post(
-                String(localized: "That connection is no longer available. It may have been removed from history or hidden by a rule."),
+    }
+
+    /// Selects the requested connection from the list just loaded, or looks in
+    /// all history once before it says the connection is missing.
+    func resolveRequestedSelection() {
+        guard let target = session.requestedMonitorEventID else { return }
+        let results = session.controlPlane.actionResults
+        switch MonitorShowRequest.next(eventID: target, query: query, displayed: displayed, hierarchy: hierarchy) {
+        case let .load(open):
+            queryBeforeRequest = query
+            query = open
+            return
+        case let .select(id):
+            selection = [id]
+            if queryBeforeRequest != nil {
+                results.post(String(localized: "Filters were cleared and the time range widened to show this connection."))
+            }
+        case .missing:
+            // Nothing was gained by widening, so the filters come back.
+            if let queryBeforeRequest { query = queryBeforeRequest }
+            results.post(
+                rowsAreCompleteForRequest
+                    ? String(localized: "That connection is no longer available. It may have been removed from history or hidden by a rule.")
+                    : String(localized: "Rift couldn’t find that connection in the history it loaded."),
                 tone: .failure
             )
-            session.requestedMonitorEventID = nil
         }
+        queryBeforeRequest = nil
+        session.requestedMonitorEventID = nil
     }
 
     // MARK: Rules

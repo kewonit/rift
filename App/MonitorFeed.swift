@@ -83,10 +83,6 @@ final class MonitorFeed {
     var isMinimal: Bool { session.controlPlane.isMinimalActivity }
 
     /// Whether the loaded rows include `id`, even if filters hide it.
-    func loadedRowsContain(_ id: String) -> Bool {
-        source?.snapshot.rows.contains { $0.id == id } == true
-    }
-
     /// Whether a missing requested connection is really gone, rather than
     /// outside what Rift has loaded.
     var rowsAreCompleteForRequest: Bool {
@@ -94,6 +90,9 @@ final class MonitorFeed {
     }
 
     @ObservationIgnored let session: AppSession
+    /// The search, filters and time range from before a requested connection
+    /// widened them.
+    @ObservationIgnored var queryBeforeRequest: MonitorQueryState?
     @ObservationIgnored private let refreshCoordinator = VisualRefreshCoordinator()
     @ObservationIgnored private var queryTask: Task<Void, Never>?
     @ObservationIgnored private var activeQueryRequestID = MonitorQueryRequestID()
@@ -317,7 +316,7 @@ final class MonitorFeed {
             historyCoverage = snapshot.coverage
             pinnedEventID = pinnedID.flatMap { id in evaluation.displayed.contains { $0.id == id } ? id : nil }
             restoreSelection()
-            acceptRequestedSelection()
+            resolveRequestedSelection()
             loadError = nil
             signalFixtureReadiness()
         } catch is CancellationError {
