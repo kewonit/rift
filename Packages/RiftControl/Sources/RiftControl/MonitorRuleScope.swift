@@ -43,8 +43,8 @@ public enum MonitorRuleDuration: String, Sendable, Hashable, CaseIterable, Ident
     public var phrase: String? {
         switch self {
         case .always: nil
-        case .oneHour: String(localized: "one hour", bundle: .module)
-        case .fiveMinutes: String(localized: "five minutes", bundle: .module)
+        case .oneHour: String(localized: "1 hour", bundle: .module)
+        case .fiveMinutes: String(localized: "5 minutes", bundle: .module)
         }
     }
 
@@ -123,10 +123,12 @@ public enum MonitorRuleScope {
     /// The choice in an Apply To menu, in the connection alert's words.
     public static func title(_ breadth: MonitorRuleBreadth, domain: String?) -> String {
         switch breadth {
-        case .exactConnection: String(localized: "This server", bundle: .module)
-        case .thisHost: String(localized: "This server, any port", bundle: .module)
-        case .thisDomain: String(localized: "\(domain ?? "") and subdomains", bundle: .module)
-        case .allDestinations: String(localized: "Any server", bundle: .module)
+        case .exactConnection: String(localized: "This Server", bundle: .module)
+        case .thisHost: String(localized: "This Server, Any Port", bundle: .module)
+        case .thisDomain:
+            String(localized: "\(domain ?? "") and Subdomains", bundle: .module,
+                   comment: "A domain and every name under it, in a menu, such as “slack.com and Subdomains”")
+        case .allDestinations: String(localized: "Any Server", bundle: .module)
         }
     }
 

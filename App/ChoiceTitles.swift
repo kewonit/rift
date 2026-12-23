@@ -14,18 +14,18 @@ extension RiftTimelineMode {
     }
 }
 
-extension RuleBulkEditSheet.ActionChoice {
+extension RuleBulkEditFields.Action {
     var title: String {
         switch self {
         case .unchanged: String(localized: "No Change")
         case .allow: String(localized: "Allow")
-        case .deny: String(localized: "Block")
+        case .block: String(localized: "Block")
         case .ask: String(localized: "Ask")
         }
     }
 }
 
-extension RuleBulkEditSheet.ProtocolChoice {
+extension RuleBulkEditFields.Transport {
     var title: String {
         switch self {
         case .unchanged: String(localized: "No Change")
@@ -36,17 +36,17 @@ extension RuleBulkEditSheet.ProtocolChoice {
     }
 }
 
-extension RuleBulkEditSheet.PortChoice {
+extension RuleBulkEditFields.Port {
     var title: String {
         switch self {
         case .unchanged: String(localized: "No Change")
-        case .any: String(localized: "Any port")
-        case .specific: String(localized: "These ports")
+        case .any: String(localized: "Any Port")
+        case .these: String(localized: "These Ports")
         }
     }
 }
 
-extension RuleBulkEditSheet.NoteChoice {
+extension RuleBulkEditFields.Note {
     var title: String {
         switch self {
         case .unchanged: String(localized: "No Change")
@@ -62,7 +62,7 @@ extension RuleEditorFields.Action {
         case .block: String(localized: "Block")
         case .ask: String(localized: "Ask")
         case .notify: String(localized: "Notify")
-        case .hide: String(localized: "Hide from history")
+        case .hide: String(localized: "Hide from History")
         }
     }
 }
@@ -70,10 +70,10 @@ extension RuleEditorFields.Action {
 extension RuleEditorFields.ServerKind {
     var title: String {
         switch self {
-        case .servers: String(localized: "These servers")
-        case .domains: String(localized: "These domains and subdomains")
-        case .any: String(localized: "Any server")
-        case .localNetwork: String(localized: "Local network")
+        case .servers: String(localized: "These Servers")
+        case .domains: String(localized: "These Domains and Subdomains")
+        case .any: String(localized: "Any Server")
+        case .localNetwork: String(localized: "Local Network")
         case .bonjour: "Bonjour"
         case .multicast: String(localized: "Multicast")
         case .broadcast: String(localized: "Broadcast")
@@ -86,7 +86,7 @@ extension RuleEditorFields.Priority {
         switch self {
         case .normal: String(localized: "Normal")
         case .high: String(localized: "High")
-        case .aboveBlocklists: String(localized: "Above blocklists")
+        case .aboveBlocklists: String(localized: "Above Blocklists")
         }
     }
 }

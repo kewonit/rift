@@ -83,11 +83,17 @@ public enum RuleRedundancy {
     /// `rule` matches, with the same result.
     private static func covers(_ cover: Rule, _ rule: Rule, now: Date) -> Bool {
         cover.action == rule.action && cover.priority == rule.priority && cover.owner == rule.owner
-            && (cover.profileID == nil || cover.profileID == rule.profileID)
             && (cover.localGroupID == nil || cover.localGroupID == rule.localGroupID)
+            && conditionsCover(cover, rule, destination: rule.destination)
+    }
+
+    /// Whether `cover` matches everything `rule` matches at `destination`, for
+    /// as long as `rule` lasts. It doesn't compare the accounts or the groups.
+    static func conditionsCover(_ cover: Rule, _ rule: Rule, destination: DestinationCondition) -> Bool {
+        (cover.profileID == nil || cover.profileID == rule.profileID)
             && lasts(cover, asLongAs: rule)
             && processCovers(cover.process, rule.process)
-            && destinationCovers(cover.destination, rule.destination)
+            && destinationCovers(cover.destination, destination)
             && (cover.transportProtocol == .anySupportedProtocol
                 || cover.transportProtocol == rule.transportProtocol)
             && portCovers(cover.port, rule.port)
@@ -121,7 +127,7 @@ public enum RuleRedundancy {
         }
     }
 
-    private static func destinationCovers(
+    static func destinationCovers(
         _ cover: DestinationCondition,
         _ rule: DestinationCondition
     ) -> Bool {

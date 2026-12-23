@@ -18,11 +18,11 @@ struct RuleEditorAdvancedSection: View {
             ForEach([ProtocolCondition.anySupportedProtocol, .tcp, .udp], id: \.self) { Text($0.title).tag($0) }
         }
         Picker("Profile:", selection: $fields.profileID) {
-            Text("All profiles").tag(UUID?.none)
+            Text("All Profiles").tag(UUID?.none)
             ForEach(profiles) { Text($0.name).tag(Optional($0.id)) }
         }
         Picker("Group:", selection: $fields.groupID) {
-            Text("No group").tag(UUID?.none)
+            Text("No Group").tag(UUID?.none)
             ForEach(groups) { Text($0.name).tag(Optional($0.id)) }
         }
         Picker("Priority:", selection: $fields.priority) {
@@ -31,12 +31,12 @@ struct RuleEditorAdvancedSection: View {
         .help("High wins over every normal rule. Blocklists win over both, except for a rule above blocklists.")
         message(.priority)
         Picker("Account:", selection: $fields.owner) {
-            Text("Your account").tag(OwnerCondition.authorizedUser)
+            Text("Your Account").tag(OwnerCondition.authorizedUser)
             if case .specificUser(let uid) = fields.owner {
                 Text("User ID \(String(uid))").tag(fields.owner)
             }
             if permitsSystem || fields.owner == .system {
-                Text("System processes").tag(OwnerCondition.system)
+                Text("System Processes").tag(OwnerCondition.system)
             }
         }
         .help("System rules apply no matter who is logged in")

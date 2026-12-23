@@ -26,22 +26,36 @@ extension RuleConflict {
         blocklists: (UUID) -> String?,
         sentence: (Rule) -> String
     ) -> String {
+        func blocklist(_ rule: Rule) -> String? {
+            guard case .blocklist(let id) = rule.source else { return nil }
+            return DisplaySanitizer.plainText(blocklists(id) ?? String(localized: "Removed blocklist"))
+        }
         switch self {
         case .duplicate(let rule):
             return sentence(rule) == summary
                 ? String(localized: "Another rule already does this.")
                 : String(localized: "Another rule already does this: \(sentence(rule))")
-        case .overridden(let rule, let server):
-            guard case .blocklist(let id) = rule.source else {
-                return server.map { String(localized: "Another rule decides for \($0): \(sentence(rule))") }
-                    ?? String(localized: "Another rule wins over this one: \(sentence(rule))")
+        case .overridden(let rule):
+            if let name = blocklist(rule) {
+                return exception(String(localized: "The blocklist “\(name)” blocks this."), for: draft)
             }
-            let name = DisplaySanitizer.plainText(blocklists(id) ?? String(localized: "Removed blocklist"))
-            let blocked = server.map { String(localized: "The blocklist “\(name)” blocks \($0).") }
-                ?? String(localized: "The blocklist “\(name)” blocks this.")
-            guard draft.canGoAboveBlocklists else { return blocked }
-            return String(localized: "\(blocked) To allow it, set Priority to Above blocklists.")
+            return String(localized: "Another rule wins over this one: \(sentence(rule))")
+        case .partlyOverridden(let rule, let server?):
+            if let name = blocklist(rule) {
+                return exception(String(localized: "The blocklist “\(name)” blocks \(server)."), for: draft)
+            }
+            return String(localized: "Another rule decides for \(server).")
+        case .partlyOverridden(let rule, nil):
+            if let name = blocklist(rule) {
+                return exception(String(localized: "The blocklist “\(name)” blocks part of this."), for: draft)
+            }
+            return String(localized: "Another rule decides for part of this: \(sentence(rule))")
         }
+    }
+
+    private func exception(_ blocked: String, for draft: ManualRuleDraft) -> String {
+        guard draft.canGoAboveBlocklists else { return blocked }
+        return String(localized: "\(blocked) To allow it, set Priority to Above Blocklists.")
     }
 }
 
@@ -75,6 +89,7 @@ extension RuleEditorProblem {
         case .highPriorityNeedsFilter: String(localized: "To use high priority, turn on or update the network filter.")
         case .exceptionNeedsApp: String(localized: "To go above blocklists, choose one app.")
         case .exceptionNeedsServers: String(localized: "To go above blocklists, enter exact names or addresses.")
+        case .exceptionOnlyAllows: String(localized: "A selected rule goes above blocklists, so it can only allow.")
         }
     }
 }

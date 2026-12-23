@@ -39,9 +39,9 @@ public enum RulePlainLanguage {
         // space, so a sentence reads the same with or without them.
         // A port is an identifier, so it's never written with a thousands separator.
         let onPort = port.map { String(localized: " on port \(String($0))", bundle: .module) } ?? ""
-        let phrase = lasting ?? (forOneHour ? String(localized: "one hour", bundle: .module) : nil)
+        let phrase = lasting ?? (forOneHour ? String(localized: "1 hour", bundle: .module) : nil)
         let duration = phrase.map {
-            String(localized: " for \($0)", bundle: .module, comment: "How long a rule lasts, like “ for one hour”")
+            String(localized: " for \($0)", bundle: .module, comment: "How long a rule lasts, like “ for 1 hour”")
         } ?? ""
         if incoming {
             return switch (action == .deny, isPreview) {

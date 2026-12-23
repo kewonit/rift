@@ -108,9 +108,9 @@ private func addresses(_ values: String...) throws -> DestinationCondition {
 
 @Test func aTemporaryRuleSaysWhenItEnds() throws {
     let slack = try hosts("slack.com")
-    #expect(sentence(to: slack, duration: .lasting("one hour")) == "Blocks Slack from slack.com for one hour.")
-    #expect(sentence(.privacy(.hide), to: slack, duration: .lasting("one hour"))
-        == "Hides connections from Slack to slack.com on the Map and in history for one hour.")
+    #expect(sentence(to: slack, duration: .lasting("1 hour")) == "Blocks Slack from slack.com for 1 hour.")
+    #expect(sentence(.privacy(.hide), to: slack, duration: .lasting("1 hour"))
+        == "Hides connections from Slack to slack.com on the Map and in history for 1 hour.")
     let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 9)))
     let today = now.addingTimeInterval(3_600)
     let later = now.addingTimeInterval(86_400 * 3)

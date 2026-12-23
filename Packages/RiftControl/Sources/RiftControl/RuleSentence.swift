@@ -5,7 +5,7 @@ extension RulePlainLanguage {
     /// How long a rule in a sentence lasts.
     public enum Duration: Sendable, Hashable {
         case always
-        /// A length of time, such as “one hour”.
+        /// A length of time, such as “1 hour”.
         case lasting(String)
         case until(Date)
     }
@@ -208,7 +208,7 @@ extension RulePlainLanguage {
         case .always:
             return ""
         case .lasting(let time):
-            return String(localized: " for \(time)", bundle: .module, comment: "How long a rule lasts, like “ for one hour”")
+            return String(localized: " for \(time)", bundle: .module, comment: "How long a rule lasts, like “ for 1 hour”")
         case .until(let date):
             let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
             let end = date.formatted(date: sameDay ? .omitted : .abbreviated, time: .shortened)

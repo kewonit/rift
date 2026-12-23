@@ -174,10 +174,20 @@ struct RuleFixtureHost: View {
         case "registry":
             fields.serverKind = .domains
             fields.servers = "co.uk"
-        case "conflict":
+        case "conflict", "conflict-part":
             fields.process = rule("Google Chrome")?.process ?? slack
             fields.action = .allow
             fields.servers = "www.google-analytics.com"
+            if state == "conflict" { (fields.transport, fields.ports) = (.tcp, "443") }
+        case "conflict-server":
+            fields.process = rule("Spotify")?.process ?? slack
+            fields.serverKind = .domains
+            fields.servers = "spclient.wg.spotify.com"
+            (fields.transport, fields.ports) = (.tcp, "443")
+        case "exception":
+            fields.action = .allow
+            fields.servers = "securepubads.g.doubleclick.net"
+            fields.priority = .aboveBlocklists
         case "duplicate":
             fields.process = rule("Spotify")?.process ?? slack
             fields.action = .allow
@@ -234,7 +244,7 @@ struct RuleFixtureHost: View {
                     profiles: snapshot.configuration.profiles,
                     blocklists: snapshot.configuration.blocklists,
                     artworkStore: session.applicationArtwork,
-                    actions: row.rule.flags.contains(.sourceManaged) ? nil : RuleInspectorActions(
+                    actions: !row.rule.flags.isDisjoint(with: [.sourceManaged, .protected]) ? nil : RuleInspectorActions(
                         edit: {}, setEnabled: { _ in }, makePermanent: {}, delete: {}
                     )
                 )
@@ -246,6 +256,8 @@ struct RuleFixtureHost: View {
         switch state {
         case "inspector-blocklist":
             return rows.first { $0.rule.flags.contains(.sourceManaged) }
+        case "inspector-servers", "inspector-protected":
+            return uneditable
         case "inspector-temporary":
             return changed("Spotify", expiresAt: Date().addingTimeInterval(2_520))
         case "inspector-helper":
@@ -257,6 +269,25 @@ struct RuleFixtureHost: View {
         default:
             return rows.first { $0.rule.id == rule("Google Chrome")?.id }
         }
+    }
+
+    /// A blocklist rule with 40 servers, or a protected rule where nothing is
+    /// ordinary.
+    private var uneditable: RuleRowViewValue? {
+        let isBlocklist = state == "inspector-servers"
+        let names = (1...40).compactMap { try? DomainName("ads\($0).example.com") }
+        guard let model = rows.first(where: { $0.rule.flags.contains(.sourceManaged) }),
+              let made = try? Rule(
+                  id: UUID(), lineageID: UUID(), revision: 1, action: .filter(isBlocklist ? .deny : .allow),
+                  priority: isBlocklist ? .blocklistDeny : .high, process: isBlocklist ? .anyProcess : slack,
+                  destination: isBlocklist ? .normalizedExactHostnameSet(names) : .anyEndpoint,
+                  transportProtocol: .anySupportedProtocol, port: nil, direction: .bidirectional,
+                  owner: isBlocklist ? .authorizedUser : .system,
+                  flags: isBlocklist ? .sourceManaged : .protected,
+                  reviewState: isBlocklist ? .reviewed : .unreviewed,
+                  source: isBlocklist ? model.rule.source : .imported, createdAt: Date(), modifiedAt: Date()
+              ) else { return nil }
+        return RuleRowViewValue(rule: made, state: model.enforcementState, generation: model.generation, usage: model.usage)
     }
 
     private func changed(_ app: String, process: ProcessCondition? = nil, expiresAt: Date? = nil) -> RuleRowViewValue? {

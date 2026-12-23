@@ -93,7 +93,8 @@ struct ManualRuleEditorView: View {
             titleVisibility: .visible,
             presenting: pendingException
         ) { draft in
-            Button("Allow") { performSave(draft) }
+            // Destructive, so a second or held Return doesn't press it.
+            Button("Allow", role: .destructive) { performSave(draft) }
             Button("Cancel", role: .cancel) {}
         } message: { draft in
             Text(sentence(draft))
@@ -175,7 +176,12 @@ struct ManualRuleEditorView: View {
                 for: draft,
                 summary: sentence(draft),
                 blocklists: { id in previewEnvironment?.configuration.blocklists.first { $0.id == id }?.name },
-                sentence: { RulePlainLanguage.sentence($0, application: application($0.process)) }
+                sentence: { rule in
+                    RulePlainLanguage.sentence(
+                        rule, application: application(rule.process),
+                        duration: rule.expiresAt.map { .until($0) } ?? .always
+                    )
+                }
             )
         }
         if draft.action == .notification(.notify), !UserDefaults.standard.bool(forKey: "notificationsEnabled") {

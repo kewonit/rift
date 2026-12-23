@@ -47,7 +47,7 @@ struct RuleDefinitionEditorSheet: View {
         ) {
             TextField("Name:", text: $name)
             if let nameProblem, !trimmedName.isEmpty { RuleProblemLabel(nameProblem) }
-            if isGroup {
+            if hasNote {
                 TextField("Note:", text: $note, axis: .vertical)
                     .lineLimit(3...6)
                 if let noteProblem { RuleProblemLabel(noteProblem) }
@@ -81,11 +81,9 @@ struct RuleDefinitionEditorSheet: View {
         }
     }
 
-    private var isGroup: Bool {
-        switch editor {
-        case .newGroup, .group: true
-        case .newProfile, .profile: false
-        }
+    /// A new group is saved with only a name. Its note can be added later.
+    private var hasNote: Bool {
+        if case .group = editor { true } else { false }
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -102,7 +100,7 @@ struct RuleDefinitionEditorSheet: View {
     }
 
     private var noteProblem: String? {
-        guard isGroup, (try? PolicyDefinitionValidator.note(note)) == nil else { return nil }
+        guard hasNote, (try? PolicyDefinitionValidator.note(note)) == nil else { return nil }
         return RuleEditorProblem.noteTooLong.message
     }
 

@@ -56,11 +56,13 @@ Other preview options:
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-rule <state>` shows one rule sheet or the rule inspector by
   itself. The rule editor's states are `new`, `filled`, `until`, `invalid`,
-  `registry`, `conflict`, `duplicate`, `blocklist`, `edit` and `edit-advanced`.
+  `registry`, `conflict`, `conflict-server`, `conflict-part`, `duplicate`,
+  `blocklist`, `exception`, `edit` and `edit-advanced`.
   The other sheets are `bulk`, `new-profile`, `profile`, `new-group`, `group`
   and `import-blocklist`. The inspector's states are `inspector`,
-  `inspector-temporary`, `inspector-blocklist`, `inspector-helper`,
-  `inspector-none` and `inspector-several`. Add `-ruleInspectorShowsDetails YES`
+  `inspector-temporary`, `inspector-blocklist`, `inspector-servers`,
+  `inspector-protected`, `inspector-helper`, `inspector-none` and
+  `inspector-several`. Add `-ruleInspectorShowsDetails YES`
   to open Details.
 - `--ui-fixture-status <state>` shows one status on Status, the menu-bar panel
   and the Map instead of Preview. The states are `cannot-filter`, `unreadable`,

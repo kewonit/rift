@@ -19,6 +19,7 @@ struct RuleInspectorView: View {
     /// Nil for rules that can't be changed here.
     var actions: RuleInspectorActions?
     @State private var names: [ProcessIdentity: String] = [:]
+    @State private var showingServers = false
     @AppStorage("ruleInspectorShowsDetails") private var showingDetails = false
 
     private var rule: Rule { row.rule }
@@ -55,10 +56,12 @@ struct RuleInspectorView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            Text(sentence)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            if let actions { Button("Edit…", action: actions.edit) }
+            if let actions {
+                Button("Edit…", action: actions.edit)
+            } else if rule.flags.contains(.protected) {
+                Text("This rule is protected and can’t be edited.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -66,11 +69,14 @@ struct RuleInspectorView: View {
 
     @ViewBuilder
     private var facts: some View {
+        LabeledContent("Status", value: row.effectiveState.label)
         LabeledContent("Action", value: row.actionLabel)
         LabeledContent("Server") { servers }
         LabeledContent("Port", value: rule.port?.text(rangeSeparator: "–") ?? String(localized: "Any port"))
         LabeledContent("Protocol", value: rule.transportProtocol.title)
         LabeledContent("Direction", value: rule.direction.title)
+        if let priority { LabeledContent("Priority", value: priority) }
+        if let account { LabeledContent("Account", value: account) }
         if let id = rule.profileID {
             LabeledContent("Profile", value: profiles.first { $0.id == id }?.name ?? String(localized: "Removed profile"))
         }
@@ -88,6 +94,8 @@ struct RuleInspectorView: View {
                 }
             }
         }
+        if let source { LabeledContent("Source", value: source) }
+        if rule.reviewState != .reviewed { LabeledContent("Review", value: String(localized: "Needs review")) }
         LabeledContent("Times Used", value: timesUsed)
         if let lastUsed { LabeledContent("Last Used", value: lastUsed) }
         if !rule.notes.isEmpty {
@@ -115,7 +123,9 @@ struct RuleInspectorView: View {
                     .help(name)
             }
             if names.count > Self.shownServers {
-                Text("\(names.count - Self.shownServers) more")
+                Button("Show All \(names.count)") { showingServers = true }
+                    .controlSize(.small)
+                    .popover(isPresented: $showingServers, arrowEdge: .leading) { RuleServerList(names: names) }
             }
         }
     }
@@ -149,11 +159,6 @@ struct RuleInspectorView: View {
         case .exact(let identity): identityRows(identity)
         case .appViaHelper(let app, _): identityRows(app)
         }
-        LabeledContent("Account", value: account)
-        LabeledContent("Priority", value: priority)
-        LabeledContent("Source", value: source)
-        LabeledContent("Review", value: rule.reviewState == .reviewed
-            ? String(localized: "Reviewed") : String(localized: "Needs review"))
         LabeledContent("Created", value: rule.createdAt.formatted(date: .abbreviated, time: .shortened))
         LabeledContent("Changed", value: rule.modifiedAt.formatted(date: .abbreviated, time: .shortened))
         LabeledContent("Revision", value: String(rule.revision))
@@ -171,7 +176,6 @@ struct RuleInspectorView: View {
     private func helperRows(_ helper: ProcessIdentity, of app: ProcessIdentity) -> some View {
         if let own = helper.signedCode, let parent = app.signedCode, helper.signerKind == app.signerKind,
            own.teamIdentifier == parent.teamIdentifier {
-            if let name = names[helper] { LabeledContent("Name", value: DisplaySanitizer.plainText(name)) }
             code("Signing ID", own.signingIdentifier)
         } else {
             identityRows(helper)
@@ -220,28 +224,30 @@ struct RuleInspectorView: View {
         if let team = value.teamIdentifier { LabeledContent("Team ID", value: team) }
     }
 
-    private var account: String {
+    // These three are nil in the ordinary case, so the usual rule stays short.
+
+    private var account: String? {
         // Blocklists apply to every account; see RuleApplicability.
         if rule.priority == .blocklistDeny { return String(localized: "Every account") }
         return switch rule.owner {
-        case .authorizedUser: String(localized: "Your account")
+        case .authorizedUser: nil
         case .specificUser(let uid): String(localized: "User ID \(String(uid))")
         case .system: String(localized: "System processes")
         }
     }
 
-    private var priority: String {
+    private var priority: String? {
         switch rule.priority {
         case .elevatedUser: RuleEditorFields.Priority.aboveBlocklists.title
         case .blocklistDeny: String(localized: "Blocklist")
         case .high: RuleEditorFields.Priority.high.title
-        case .normal: RuleEditorFields.Priority.normal.title
+        case .normal: nil
         }
     }
 
-    private var source: String {
+    private var source: String? {
         switch rule.source {
-        case .manual: String(localized: "Added by you")
+        case .manual: nil
         case .imported: String(localized: "Imported")
         case .feature(let identifier): String(localized: "Rift (\(identifier))")
         case .blocklist: blocklistName ?? String(localized: "Removed blocklist")
@@ -256,13 +262,8 @@ struct RuleInspectorView: View {
     }
 
     private var title: String {
-        applicationIdentity(rule.process).map(name) ?? String(localized: "Any App")
-    }
-
-    private var sentence: String {
-        RulePlainLanguage.sentence(
-            rule, application: RulePlainLanguage.application(rule.process, name: name), blocklistName: blocklistName
-        )
+        rule.process == .anyProcess
+            ? String(localized: "Any App") : RulePlainLanguage.application(rule.process, name: name)
     }
 
     private func name(of identity: ProcessIdentity) -> String {
@@ -278,6 +279,22 @@ struct RuleInspectorView: View {
             guard !Task.isCancelled else { return }
             names[identity] = name
         }
+    }
+}
+
+/// Every server of a rule that names more than the inspector shows.
+private struct RuleServerList: View {
+    let names: [String]
+
+    var body: some View {
+        List(names, id: \.self) { name in
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .textSelection(.enabled)
+                .help(name)
+        }
+        .frame(width: 320, height: 360)
     }
 }
 

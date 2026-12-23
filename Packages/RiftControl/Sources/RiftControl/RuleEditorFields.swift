@@ -217,15 +217,8 @@ public struct RuleEditorFields: Sendable, Equatable {
     }
 
     private func portRange() throws(RuleEditorProblem) -> PortRange? {
-        let text = ports.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        do {
-            return try PortRange.parse(text)
-        } catch PortRangeError.tooManyRanges {
-            throw .tooManyPorts
-        } catch {
-            throw .invalidPort
-        }
+        guard ports.contains(where: { !$0.isWhitespace }) else { return nil }
+        return try RuleEditorProblem.portRange(ports)
     }
 
     private static func servers(_ destination: DestinationCondition) -> (kind: ServerKind, text: String) {
@@ -265,14 +258,15 @@ public enum RuleEditorProblem: Error, Sendable, Equatable {
     case highPriorityNeedsFilter
     case exceptionNeedsApp
     case exceptionNeedsServers
+    case exceptionOnlyAllows
 
     /// The field the problem is shown beside.
     public enum Field: Sendable {
-        case app, server, direction, duration, port, priority, account, note
+        case app, action, server, direction, duration, port, priority, account, note
 
         public var isAdvanced: Bool {
             switch self {
-            case .app, .server, .direction, .duration: false
+            case .app, .action, .server, .direction, .duration: false
             case .port, .priority, .account, .note: true
             }
         }
@@ -289,6 +283,18 @@ public enum RuleEditorProblem: Error, Sendable, Equatable {
         case .unavailableApp: .app
         case .systemAccount: .account
         case .highPriorityNeedsFilter, .exceptionNeedsApp, .exceptionNeedsServers: .priority
+        case .exceptionOnlyAllows: .action
+        }
+    }
+
+    /// Reads a port, a range or a list.
+    static func portRange(_ text: String) throws(RuleEditorProblem) -> PortRange {
+        do {
+            return try PortRange.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch PortRangeError.tooManyRanges {
+            throw .tooManyPorts
+        } catch {
+            throw .invalidPort
         }
     }
 }

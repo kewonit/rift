@@ -5,9 +5,11 @@ import Foundation
 public enum RuleConflict: Sendable, Hashable {
     /// This rule already does everything the new one does.
     case duplicate(of: Rule)
-    /// This rule decides instead. `server` is set when it only decides for one
-    /// of several servers.
-    case overridden(by: Rule, server: String?)
+    /// This rule decides for everything the new one matches.
+    case overridden(by: Rule)
+    /// This rule decides for a part. `server` names the part when it's
+    /// everything the new rule matches at that server.
+    case partlyOverridden(by: Rule, server: String?)
 }
 
 public struct RulePreviewEnvironment: Sendable {
@@ -45,6 +47,7 @@ public enum RuleImpactPreviewEvaluator {
             draft: draft, editingRuleID: editingRuleID, configuration: configuration, now: now
         )
         let others = configuration.rules.filter { $0.id != editingRuleID }
+        let othersByID = Dictionary(others.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let matcher = CompiledRuleMatcher(rules: others + [candidate])
         // Judged as if the rule's own profile and group were on, because
         // that's when it applies.
@@ -55,50 +58,100 @@ public enum RuleImpactPreviewEvaluator {
             authorizedUID: configuration.authorizedUID,
             policyTime: PolicyTime(now: now, expiryMetadata: .available(alreadyExpired: []))
         )
-        func outcome(_ flow: FlowDescriptor) -> Outcome {
-            outcomeOf(
-                candidate, matcher.decision(for: flow, context: context, mode: configuration.operationMode),
-                others: others
-            )
+        /// The rules that come before this one for a connection, first one
+        /// first, or nil if this one doesn't match it.
+        func rulesAhead(_ flow: FlowDescriptor) -> [Rule]? {
+            let decision = matcher.decision(for: flow, context: context, mode: configuration.operationMode)
+            let matching = affectingRuleIDs(decision, for: candidate.action)
+            guard let place = matching.firstIndex(of: candidate.id) else { return nil }
+            return matching[..<place].compactMap { othersByID[$0] }
         }
+        func isDecidedOtherwise(_ ahead: [Rule]) -> Bool { ahead.first.map { $0.action != candidate.action } ?? false }
 
         let examples = exampleConnections(for: candidate, configuration: configuration, now: now)
-        let results = examples.map { (server: $0.server, outcome: outcome($0.flow)) }
-        if let lost = results.first(where: { $0.outcome.winner != nil }), let winner = lost.outcome.winner {
-            let losesAll = results.allSatisfy { $0.outcome.winner != nil }
-            return .overridden(by: winner, server: losesAll ? nil : lost.server)
+            .map { Connection(flow: $0, ahead: rulesAhead($0) ?? []) }
+        func part(_ lost: Connection, _ winner: Rule) -> RuleConflict {
+            .partlyOverridden(by: winner, server: server(for: lost, winner: winner, candidate: candidate, examples: examples))
+        }
+        // Rules ahead of this one already apply to the same account, and their
+        // groups are on, so only the other conditions are left to compare.
+        if let first = examples.first, examples.allSatisfy({ isDecidedOtherwise($0.ahead) }),
+           let winner = first.ahead.first(where: { rule in
+               rule.action != candidate.action
+                   && RuleRedundancy.conditionsCover(rule, candidate, destination: candidate.destination)
+                   && examples.allSatisfy { $0.isBehind(rule) }
+           }) {
+            return .overridden(by: winner)
+        }
+        if let lost = examples.first(where: { isDecidedOtherwise($0.ahead) }), let winner = lost.ahead.first {
+            return part(lost, winner)
         }
         if let duplicate = RuleRedundancy.rule(replacing: candidate, in: others, now: now) {
             return .duplicate(of: duplicate)
         }
-        let recent = environment.samples.map { outcome($0.event.flow) }.filter(\.matches)
-        if let winner = recent.first?.winner, recent.allSatisfy({ $0.winner != nil }) {
-            return .overridden(by: winner, server: nil)
+        let recent = environment.samples.compactMap { sample in
+            rulesAhead(sample.event.flow).map { Connection(flow: sample.event.flow, ahead: $0) }
+        }
+        if let lost = recent.first, let winner = lost.ahead.first,
+           recent.allSatisfy({ isDecidedOtherwise($0.ahead) }) {
+            return part(lost, winner)
         }
         return nil
     }
 
-    private struct Outcome {
-        let matches: Bool
-        /// The rule with a different action that decides instead.
-        let winner: Rule?
+    private struct Connection {
+        let flow: FlowDescriptor
+        /// The rules that come before the one in the editor, first one first.
+        let ahead: [Rule]
+
+        func isBehind(_ rule: Rule) -> Bool { ahead.contains { $0.id == rule.id } }
     }
 
-    private static func outcomeOf(_ candidate: Rule, _ decision: Decision, others: [Rule]) -> Outcome {
-        let affecting: [UUID]
-        let winnerID: UUID?
-        switch candidate.action {
-        case .filter: (affecting, winnerID) = (decision.filter.affectingRuleIDs, decision.filter.winningRuleID)
-        case .notification:
-            (affecting, winnerID) = (decision.notification.affectingRuleIDs, decision.notification.winningRuleID)
-        case .privacy: (affecting, winnerID) = (decision.privacy.affectingRuleIDs, decision.privacy.winningRuleID)
+    private static func affectingRuleIDs(_ decision: Decision, for action: RuleAction) -> [UUID] {
+        switch action {
+        case .filter: decision.filter.affectingRuleIDs
+        case .notification: decision.notification.affectingRuleIDs
+        case .privacy: decision.privacy.affectingRuleIDs
         }
-        guard affecting.contains(candidate.id) else { return Outcome(matches: false, winner: nil) }
-        guard let winnerID, winnerID != candidate.id,
-              let winner = others.first(where: { $0.id == winnerID }), winner.action != candidate.action else {
-            return Outcome(matches: true, winner: nil)
+    }
+
+    /// The server where `winner` decides for every connection the rule
+    /// matches: the one the rule names, or else the one the winner names. Nil
+    /// when it decides for only some of them, such as those on one port.
+    private static func server(
+        for connection: Connection, winner: Rule, candidate: Rule, examples: [Connection]
+    ) -> String? {
+        let named = member(of: candidate.destination, matching: connection.flow)
+        let narrower = member(of: winner.destination, matching: connection.flow).flatMap {
+            RuleRedundancy.destinationCovers(candidate.destination, $0) ? $0 : nil
         }
-        return Outcome(matches: true, winner: winner)
+        return [named, narrower].compactMap { $0 }.first { server in
+            RuleRedundancy.conditionsCover(winner, candidate, destination: server)
+                // The rule may also name something inside this one.
+                && examples.allSatisfy { member(of: server, matching: $0.flow) == nil || $0.isBehind(winner) }
+        }.map(RulePlainLanguage.server)
+    }
+
+    /// The one server of a list that a connection is to.
+    private static func member(
+        of destination: DestinationCondition, matching flow: FlowDescriptor
+    ) -> DestinationCondition? {
+        switch destination {
+        case .ipSet(let values):
+            guard let address = flow.destinationEndpoint?.address else { return nil }
+            let ranges = values.filter { $0.contains(address) }
+            // Ranges can overlap. The filter uses the smallest.
+            return ranges.first { range in ranges.allSatisfy { $0.contains(range.lowerBound) && $0.contains(range.upperBound) } }
+                .map { .ipSet([$0]) }
+        case .exactHostnameSet(let values):
+            return values.first { $0 == flow.observedHostname }.map { .exactHostnameSet([$0]) }
+        case .domainSet(let values):
+            guard let host = flow.observedHostname else { return nil }
+            return values.filter { host.isEqualToOrSubdomain(of: $0) }
+                .max { $0.labelCount < $1.labelCount }.map { .domainSet([$0]) }
+        case .endpointClass, .anyEndpoint:
+            return nil
+        }
     }
 
     /// One made-up connection to each server the rule names, on a port and
@@ -107,16 +160,15 @@ public enum RuleImpactPreviewEvaluator {
         for rule: Rule,
         configuration: PolicyConfigurationDraft,
         now: Date
-    ) -> [(server: String, flow: FlowDescriptor)] {
-        // Addresses reserved for documentation, so no rule is about them.
+    ) -> [FlowDescriptor] {
+        // An address reserved for documentation, so no rule is about it.
         guard let placeholder = try? IPAddress("192.0.2.1") else { return [] }
-        let targets: [(server: String, address: IPAddress, host: DomainName?, classes: Set<EndpointClass>)] =
+        let targets: [(address: IPAddress, host: DomainName?, classes: Set<EndpointClass>)] =
             switch rule.destination {
-            case .ipSet(let values): values.map { ($0.description, $0.lowerBound, nil, []) }
-            case .exactHostnameSet(let values), .domainSet(let values):
-                values.map { ($0.ascii, placeholder, $0, []) }
-            case .endpointClass(let value): [("", placeholder, nil, [value])]
-            case .anyEndpoint: [("", placeholder, nil, [])]
+            case .ipSet(let values): values.map { ($0.lowerBound, nil, []) }
+            case .exactHostnameSet(let values), .domainSet(let values): values.map { (placeholder, $0, []) }
+            case .endpointClass(let value): [(placeholder, nil, [value])]
+            case .anyEndpoint: [(placeholder, nil, [])]
             }
         let app: ProcessIdentity?
         let process: ProcessIdentity?
@@ -130,20 +182,25 @@ public enum RuleImpactPreviewEvaluator {
         case .specificUser(let uid): .user(uid: uid)
         case .system: .system
         }
+        let incoming = rule.direction == .incoming
         return targets.map { target in
-            let endpoint = Endpoint(
-                address: target.address, port: rule.port?.lowerBound ?? 443, hostname: target.host,
-                hostnameCoverage: target.host == nil ? .absent : .observed, classes: target.classes,
-                interfaceSnapshotGeneration: 0
-            )
-            return (target.server, FlowDescriptor(
+            func endpoint(_ address: IPAddress) -> Endpoint {
+                Endpoint(
+                    address: address, port: rule.port?.lowerBound ?? 443, hostname: target.host,
+                    hostnameCoverage: target.host == nil ? .absent : .observed, classes: target.classes,
+                    interfaceSnapshotGeneration: 0
+                )
+            }
+            return FlowDescriptor(
                 flowID: previewRuleID, observedAt: now, sourceAppIdentity: app, sourceProcessIdentity: process,
-                owner: owner, direction: rule.direction == .incoming ? .incoming : .outgoing,
+                owner: owner, direction: incoming ? .incoming : .outgoing,
                 transportProtocol: rule.transportProtocol == .udp ? .udp : .tcp,
-                localEndpoint: rule.direction == .incoming ? endpoint : nil, remoteEndpoint: endpoint,
+                // The address in a rule for incoming connections is this Mac's.
+                localEndpoint: incoming ? endpoint(target.address) : nil,
+                remoteEndpoint: endpoint(incoming ? placeholder : target.address),
                 observedHostname: target.host,
                 metadataConfidence: [.appIdentity, .processIdentity, .endpoint, .observedHostname, .owner]
-            ))
+            )
         }
     }
 

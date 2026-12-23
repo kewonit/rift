@@ -175,10 +175,10 @@ private func node(_ id: String, children: [MonitorHierarchyNode]? = nil) throws 
 }
 
 @Test func theChooserUsesTheAlertsWords() {
-    #expect(MonitorRuleScope.title(.exactConnection, domain: nil) == "This server")
-    #expect(MonitorRuleScope.title(.thisHost, domain: nil) == "This server, any port")
-    #expect(MonitorRuleScope.title(.thisDomain, domain: "slack.com") == "slack.com and subdomains")
-    #expect(MonitorRuleScope.title(.allDestinations, domain: nil) == "Any server")
+    #expect(MonitorRuleScope.title(.exactConnection, domain: nil) == "This Server")
+    #expect(MonitorRuleScope.title(.thisHost, domain: nil) == "This Server, Any Port")
+    #expect(MonitorRuleScope.title(.thisDomain, domain: "slack.com") == "slack.com and Subdomains")
+    #expect(MonitorRuleScope.title(.allDestinations, domain: nil) == "Any Server")
     #expect(MonitorRuleDuration.allCases.map(\.title)
         == [AlertLifetime.fiveMinutes, .oneHour, .permanent].map(\.menuTitle))
 }
