@@ -119,7 +119,7 @@ private func connection(
 
 @Test func theCopyNeverPromisesAllProtocols() {
     for breadth in MonitorRuleBreadth.allCases {
-        let text = MonitorRuleScope.title(breadth, host: "example.test", port: 443)
+        let text = MonitorRuleScope.title(breadth, domain: "example.test")
             + MonitorRuleScope.phrase(breadth, host: "example.test")
         #expect(!text.lowercased().contains("protocol"))
     }
@@ -172,4 +172,13 @@ private func node(_ id: String, children: [MonitorHierarchyNode]? = nil) throws 
     // A name rule needs a name; an address falls back to the exact connection.
     #expect(MonitorRuleScope.quickBreadth(for: .address, options: [.exactConnection]) == .exactConnection)
     #expect(MonitorRuleScope.quickBreadth(for: .application, options: [.thisHost]) == nil)
+}
+
+@Test func theChooserUsesTheAlertsWords() {
+    #expect(MonitorRuleScope.title(.exactConnection, domain: nil) == "This server")
+    #expect(MonitorRuleScope.title(.thisHost, domain: nil) == "This server, any port")
+    #expect(MonitorRuleScope.title(.thisDomain, domain: "slack.com") == "slack.com and subdomains")
+    #expect(MonitorRuleScope.title(.allDestinations, domain: nil) == "Any server")
+    #expect(MonitorRuleDuration.allCases.map(\.title)
+        == [AlertLifetime.fiveMinutes, .oneHour, .permanent].map(\.menuTitle))
 }

@@ -118,8 +118,7 @@ private func connection(host: String?, direction: TrafficDirection = .outgoing) 
     let target = try #require(try MonitorRuleScope.target(.thisDomain, for: row, suffixes: bundledSuffixes))
     #expect(target.destination == (try .normalizedDomainSet([name("example.co.uk")])))
     #expect(target.port == nil)
-    #expect(MonitorRuleScope.title(.thisDomain, host: "cdn.images.example.co.uk", domain: "example.co.uk", port: 443)
-        == "example.co.uk and its subdomains")
+    #expect(MonitorRuleScope.title(.thisDomain, domain: "example.co.uk") == "example.co.uk and subdomains")
 
     // Two hosts under one domain can share a domain rule.
     let pair = [try connection(host: "a.example.com"), try connection(host: "b.example.com")]

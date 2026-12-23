@@ -1,7 +1,8 @@
 import Foundation
 import RiftCore
 
-/// Describes rule changes in the words someone would use themselves.
+/// Describes rules, and changes to them, in the words someone would use
+/// themselves. `RuleSentence.swift` has the sentence for a whole rule.
 public enum RulePlainLanguage {
     /// What a rule covers, for a table cell or a sentence: “slack.com and
     /// subdomains”, “198.51.100.7” or “Any server”.

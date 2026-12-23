@@ -1,4 +1,6 @@
 import Foundation
+import RiftControl
+import RiftCore
 
 // The words shown for the choices in pickers. The raw values only tell the
 // choices apart, so they stay in English.
@@ -38,43 +40,73 @@ extension RuleBulkEditSheet.PortChoice {
     var title: String {
         switch self {
         case .unchanged: String(localized: "No Change")
-        case .any: String(localized: "Any Port")
-        case .specific: String(localized: "Port or Range")
+        case .any: String(localized: "Any port")
+        case .specific: String(localized: "These ports")
         }
     }
 }
 
-extension ManualRuleEditorView.DestinationKind {
+extension RuleBulkEditSheet.NoteChoice {
     var title: String {
         switch self {
-        case .hostOrAddress: String(localized: "Specific sites or addresses")
-        case .broadcast: String(localized: "Broadcast")
-        case .multicast: String(localized: "Multicast")
-        case .bonjour: "Bonjour"
-        case .localNetwork: String(localized: "Local network")
-        case .any: String(localized: "Any destination")
+        case .unchanged: String(localized: "No Change")
+        case .replace: String(localized: "Replace")
         }
     }
 }
 
-extension ManualRuleEditorView.ProtocolChoice {
+extension RuleEditorFields.Action {
+    var title: String {
+        switch self {
+        case .allow: String(localized: "Allow")
+        case .block: String(localized: "Block")
+        case .ask: String(localized: "Ask")
+        case .notify: String(localized: "Notify")
+        case .hide: String(localized: "Hide from history")
+        }
+    }
+}
+
+extension RuleEditorFields.ServerKind {
+    var title: String {
+        switch self {
+        case .servers: String(localized: "These servers")
+        case .domains: String(localized: "These domains and subdomains")
+        case .any: String(localized: "Any server")
+        case .localNetwork: String(localized: "Local network")
+        case .bonjour: "Bonjour"
+        case .multicast: String(localized: "Multicast")
+        case .broadcast: String(localized: "Broadcast")
+        }
+    }
+}
+
+extension RuleEditorFields.Priority {
+    var title: String {
+        switch self {
+        case .normal: String(localized: "Normal")
+        case .high: String(localized: "High")
+        case .aboveBlocklists: String(localized: "Above blocklists")
+        }
+    }
+}
+
+extension ProtocolCondition {
     var title: String {
         switch self {
         case .tcp: "TCP"
         case .udp: "UDP"
-        case .any: String(localized: "TCP or UDP")
+        case .anySupportedProtocol: String(localized: "TCP or UDP")
         }
     }
 }
 
-extension ManualRuleEditorView.EditorAction {
+extension DirectionCondition {
     var title: String {
         switch self {
-        case .allow: String(localized: "Allow")
-        case .deny: String(localized: "Block")
-        case .ask: String(localized: "Ask")
-        case .notify: String(localized: "Notify")
-        case .hide: String(localized: "Hide from history")
+        case .outgoing: String(localized: "Outgoing")
+        case .incoming: String(localized: "Incoming")
+        case .bidirectional: String(localized: "Both")
         }
     }
 }

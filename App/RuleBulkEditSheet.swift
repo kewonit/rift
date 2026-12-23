@@ -13,109 +13,122 @@ struct RuleBulkEditSheet: View {
     @State private var transport: ProtocolChoice = .unchanged
     @State private var port: PortChoice = .unchanged
     @State private var portText = ""
-    @State private var replacesNote = false
+    @State private var noteChoice: NoteChoice = .unchanged
     @State private var note = ""
-    @State private var problem: String?
+    @State private var saveProblem: String?
     @State private var saving = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.m) {
-            Text(rules.count == 1 ? "Edit 1 Rule" : "Edit \(rules.count) Rules").font(.headline)
-            Form {
-                Picker("Action", selection: $action) {
-                    ForEach(ActionChoice.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Protocol", selection: $transport) {
-                    ForEach(ProtocolChoice.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Port", selection: $port) {
-                    ForEach(PortChoice.allCases) { Text($0.title).tag($0) }
-                }
-                if port == .specific {
-                    TextField("Ports", text: $portText, prompt: Text("443, 8000-8080 or 20-30, 80"))
-                }
-                Toggle("Replace notes", isOn: $replacesNote)
-                if replacesNote {
-                    TextField("Notes", text: $note, prompt: Text("Leave empty to clear notes"), axis: .vertical)
-                        .lineLimit(2...4)
+        RuleSheet(
+            title: rules.count == 1 ? String(localized: "Edit 1 Rule") : String(localized: "Edit \(rules.count) Rules"),
+            confirmTitle: String(localized: "Save"),
+            disabledReason: disabledReason,
+            isWorking: saving,
+            width: 400,
+            confirm: { Task { await submit() } },
+            cancel: { dismiss() }
+        ) {
+            Picker("Action:", selection: $action) {
+                ForEach(ActionChoice.allCases) { Text($0.title).tag($0) }
+            }
+            if let actionProblem { RuleProblemLabel(actionProblem) }
+            Picker("Port:", selection: $port) {
+                ForEach(PortChoice.allCases) { Text($0.title).tag($0) }
+            }
+            if port == .specific {
+                TextField("Ports", text: $portText, prompt: Text(verbatim: "80, 443, 8000-8080"))
+                    .labelsHidden()
+                if let portProblem, !portText.isEmpty { RuleProblemLabel(portProblem.message) }
+            }
+            Picker("Protocol:", selection: $transport) {
+                ForEach(ProtocolChoice.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Note:", selection: $noteChoice) {
+                ForEach(NoteChoice.allCases) { Text($0.title).tag($0) }
+            }
+            if noteChoice == .replace {
+                TextField("New note", text: $note, prompt: Text("No note"), axis: .vertical)
+                    .labelsHidden()
+                    .lineLimit(1...4)
+                if note.unicodeScalars.count > PolicyLimits.maximumNotesScalars {
+                    RuleProblemLabel(RuleEditorProblem.noteTooLong.message)
                 }
             }
-            .formStyle(.grouped)
-            Text("Blocklist and protected rules aren’t changed. To undo, choose Edit › Undo Edit Rules (⌥⌘Z).")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { Task { await submit() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(saving || (try? edit())?.isEmpty != false)
-            }
+        } footer: {
+            if let saveProblem { RuleProblemLabel(saveProblem) }
         }
-        .padding(RiftDesign.Spacing.l)
-        .frame(width: 420)
-        .onChange(of: [action.rawValue, transport.rawValue, port.rawValue, portText, note]) { problem = nil }
+        .onChange(of: edit) { saveProblem = nil }
     }
 
-    private func edit() throws -> RuleBulkEdit {
+    /// The change, once the port can be read.
+    private var edit: RuleBulkEdit? {
         let portChange: RuleBulkEdit.PortChange?
         switch port {
         case .unchanged: portChange = nil
         case .any: portChange = .any
-        case .specific: portChange = .range(try parsePort(portText))
+        case .specific:
+            guard let ports = try? ports() else { return nil }
+            portChange = .range(ports)
         }
         return RuleBulkEdit(
             action: action.value,
             transport: transport.value,
             port: portChange,
-            note: replacesNote ? note.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            note: noteChoice == .replace ? note.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         )
     }
 
-    private func submit() async {
-        let edit: RuleBulkEdit
-        do {
-            edit = try self.edit()
-        } catch PortError.listNeedsNewerFilter {
-            problem = String(localized: "A list of ports needs the current network filter. Turn on or update the filter, then try again.")
-            return
+    private var disabledReason: String? {
+        if let portProblem { return portProblem.message }
+        if let actionProblem { return actionProblem }
+        if note.unicodeScalars.count > PolicyLimits.maximumNotesScalars { return RuleEditorProblem.noteTooLong.message }
+        return edit?.isEmpty == false ? nil : String(localized: "Choose something to change.")
+    }
+
+    private var actionProblem: String? {
+        guard let value = action.value, value != .filter(.allow),
+              rules.contains(where: { $0.priority == .elevatedUser }) else { return nil }
+        return String(localized: "A selected rule goes above blocklists, so it can only allow.")
+    }
+
+    private var portProblem: RuleEditorProblem? {
+        guard port == .specific else { return nil }
+        do throws(RuleEditorProblem) {
+            _ = try ports()
+            return nil
         } catch {
-            problem = String(localized: "Enter a port, like 443, a range, like 8000-8080, or a list, like 20-30, 80, 443, of up to 16.")
-            return
+            return error
         }
-        // Check every rule first, so nothing is saved if one can't change.
+    }
+
+    private func ports() throws(RuleEditorProblem) -> PortRange {
+        let ports: PortRange
         do {
-            _ = try edit.applied(to: rules, ids: Set(rules.map(\.id)), now: Date())
-        } catch RuleValidationError.elevatedPriorityRequiresAllow {
-            problem = String(localized: "A selected rule is a blocklist exception, which can only allow. Leave the action as it is, or deselect that rule.")
-            return
-        } catch RuleValidationError.notesTooLong {
-            problem = String(localized: "The notes are too long.")
-            return
+            ports = try PortRange.parse(portText.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch PortRangeError.tooManyRanges {
+            throw .tooManyPorts
         } catch {
-            problem = String(localized: "Not every selected rule can take these changes. Nothing was changed.")
+            throw .invalidPort
+        }
+        guard !ports.isList || filterSupportsExtendedRules else { throw .portListNeedsFilter }
+        return ports
+    }
+
+    private func submit() async {
+        guard let edit else { return }
+        // Check every rule first, so nothing is saved if one can't change.
+        guard (try? edit.applied(to: rules, ids: Set(rules.map(\.id)), now: Date())) != nil else {
+            saveProblem = String(localized: "Not every selected rule can change this way. Nothing was changed.")
             return
         }
         saving = true
         defer { saving = false }
-        if await save(edit) { dismiss() }
-    }
-
-    private func parsePort(_ input: String) throws -> PortRange {
-        guard let ports = try? PortRange.parse(input.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw PortError.invalid
+        if await save(edit) {
+            dismiss()
+        } else {
+            saveProblem = String(localized: "The rules weren’t saved. They may have changed. Try again.")
         }
-        guard !ports.isList || filterSupportsExtendedRules else { throw PortError.listNeedsNewerFilter }
-        return ports
     }
-
-    private enum PortError: Error { case invalid, listNeedsNewerFilter }
 
     enum ActionChoice: String, CaseIterable, Identifiable {
         case unchanged = "No Change"
@@ -153,6 +166,12 @@ struct RuleBulkEditSheet: View {
         case unchanged = "No Change"
         case any = "Any Port"
         case specific = "Port or Range"
+        var id: String { rawValue }
+    }
+
+    enum NoteChoice: String, CaseIterable, Identifiable {
+        case unchanged = "No Change"
+        case replace = "Replace"
         var id: String { rawValue }
     }
 }

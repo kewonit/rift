@@ -1,22 +1,13 @@
 import RiftCore
 import Foundation
 
-public struct RuleImpactPreviewSample: Sendable, Hashable, Identifiable {
-    public let id: String
-    public let application: String
-    public let endpoint: String
-    public let currentResult: String
-    public let proposedResult: String
-    public let candidateAffects: Bool
-    public let candidateWins: Bool
-    public let precedence: String?
-}
-
-public struct RuleImpactPreview: Sendable, Hashable {
-    public let evaluatedCount: Int
-    public let affectedCount: Int
-    public let changedCount: Int
-    public let samples: [RuleImpactPreviewSample]
+/// Why a rule in the editor wouldn't do what it says.
+public enum RuleConflict: Sendable, Hashable {
+    /// This rule already does everything the new one does.
+    case duplicate(of: Rule)
+    /// This rule decides instead. `server` is set when it only decides for one
+    /// of several servers.
+    case overridden(by: Rule, server: String?)
 }
 
 public struct RulePreviewEnvironment: Sendable {
@@ -29,57 +20,131 @@ public struct RulePreviewEnvironment: Sendable {
     }
 }
 
+/// Works out what a rule would do before it's saved, with the filter's own
+/// matching.
 public enum RuleImpactPreviewEvaluator {
     public static let maximumSamples = 50
     private static let previewRuleID = UUID(uuid: (
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF5, 1
     ))
 
-    public static func evaluate(
+    /// The rule that keeps this one from doing what it says, or nil.
+    ///
+    /// It tries one connection to each server the rule names, and then the
+    /// recent connections the rule matches. A broad rule with a few narrower
+    /// exceptions isn't a conflict, so recent connections only count when the
+    /// rule decides none of them.
+    public static func conflict(
         draft: ManualRuleDraft,
         editingRuleID: UUID?,
         environment: RulePreviewEnvironment,
         now: Date = Date()
-    ) throws -> RuleImpactPreview {
+    ) throws -> RuleConflict? {
+        let configuration = environment.configuration
         let candidate = try candidateRule(
-            draft: draft,
-            editingRuleID: editingRuleID,
-            configuration: environment.configuration,
-            now: now
+            draft: draft, editingRuleID: editingRuleID, configuration: configuration, now: now
         )
-        let currentRules = environment.configuration.rules
-        let proposedRules = currentRules.filter { $0.id != editingRuleID } + [candidate]
-        let currentMatcher = CompiledRuleMatcher(rules: currentRules)
-        let proposedMatcher = CompiledRuleMatcher(rules: proposedRules)
+        let others = configuration.rules.filter { $0.id != editingRuleID }
+        let matcher = CompiledRuleMatcher(rules: others + [candidate])
+        // Judged as if the rule's own profile and group were on, because
+        // that's when it applies.
         let context = MatchContext(
-            activeProfileID: environment.configuration.activeProfileID,
-            enabledLocalGroupIDs: environment.configuration.enabledLocalGroupIDs,
-            authorizedUID: environment.configuration.authorizedUID,
+            activeProfileID: candidate.profileID ?? configuration.activeProfileID,
+            enabledLocalGroupIDs: configuration.enabledLocalGroupIDs
+                .union(candidate.localGroupID.map { [$0] } ?? []),
+            authorizedUID: configuration.authorizedUID,
             policyTime: PolicyTime(now: now, expiryMetadata: .available(alreadyExpired: []))
         )
-        let values = environment.samples.prefix(maximumSamples).map { row in
-            sample(
-                row,
-                action: draft.action,
-                candidateID: candidate.id,
-                current: currentMatcher.decision(
-                    for: row.event.flow,
-                    context: context,
-                    mode: environment.configuration.operationMode
-                ),
-                proposed: proposedMatcher.decision(
-                    for: row.event.flow,
-                    context: context,
-                    mode: environment.configuration.operationMode
-                )
+        func outcome(_ flow: FlowDescriptor) -> Outcome {
+            outcomeOf(
+                candidate, matcher.decision(for: flow, context: context, mode: configuration.operationMode),
+                others: others
             )
         }
-        return RuleImpactPreview(
-            evaluatedCount: values.count,
-            affectedCount: values.filter(\.candidateAffects).count,
-            changedCount: values.filter { $0.currentResult != $0.proposedResult }.count,
-            samples: values.filter(\.candidateAffects)
-        )
+
+        let examples = exampleConnections(for: candidate, configuration: configuration, now: now)
+        let results = examples.map { (server: $0.server, outcome: outcome($0.flow)) }
+        if let lost = results.first(where: { $0.outcome.winner != nil }), let winner = lost.outcome.winner {
+            let losesAll = results.allSatisfy { $0.outcome.winner != nil }
+            return .overridden(by: winner, server: losesAll ? nil : lost.server)
+        }
+        if let duplicate = RuleRedundancy.rule(replacing: candidate, in: others, now: now) {
+            return .duplicate(of: duplicate)
+        }
+        let recent = environment.samples.map { outcome($0.event.flow) }.filter(\.matches)
+        if let winner = recent.first?.winner, recent.allSatisfy({ $0.winner != nil }) {
+            return .overridden(by: winner, server: nil)
+        }
+        return nil
+    }
+
+    private struct Outcome {
+        let matches: Bool
+        /// The rule with a different action that decides instead.
+        let winner: Rule?
+    }
+
+    private static func outcomeOf(_ candidate: Rule, _ decision: Decision, others: [Rule]) -> Outcome {
+        let affecting: [UUID]
+        let winnerID: UUID?
+        switch candidate.action {
+        case .filter: (affecting, winnerID) = (decision.filter.affectingRuleIDs, decision.filter.winningRuleID)
+        case .notification:
+            (affecting, winnerID) = (decision.notification.affectingRuleIDs, decision.notification.winningRuleID)
+        case .privacy: (affecting, winnerID) = (decision.privacy.affectingRuleIDs, decision.privacy.winningRuleID)
+        }
+        guard affecting.contains(candidate.id) else { return Outcome(matches: false, winner: nil) }
+        guard let winnerID, winnerID != candidate.id,
+              let winner = others.first(where: { $0.id == winnerID }), winner.action != candidate.action else {
+            return Outcome(matches: true, winner: nil)
+        }
+        return Outcome(matches: true, winner: winner)
+    }
+
+    /// One made-up connection to each server the rule names, on a port and
+    /// protocol it covers.
+    private static func exampleConnections(
+        for rule: Rule,
+        configuration: PolicyConfigurationDraft,
+        now: Date
+    ) -> [(server: String, flow: FlowDescriptor)] {
+        // Addresses reserved for documentation, so no rule is about them.
+        guard let placeholder = try? IPAddress("192.0.2.1") else { return [] }
+        let targets: [(server: String, address: IPAddress, host: DomainName?, classes: Set<EndpointClass>)] =
+            switch rule.destination {
+            case .ipSet(let values): values.map { ($0.description, $0.lowerBound, nil, []) }
+            case .exactHostnameSet(let values), .domainSet(let values):
+                values.map { ($0.ascii, placeholder, $0, []) }
+            case .endpointClass(let value): [("", placeholder, nil, [value])]
+            case .anyEndpoint: [("", placeholder, nil, [])]
+            }
+        let app: ProcessIdentity?
+        let process: ProcessIdentity?
+        switch rule.process {
+        case .anyProcess: (app, process) = (nil, nil)
+        case .exact(let identity): (app, process) = (identity, identity)
+        case .appViaHelper(let parent, let helper): (app, process) = (parent, helper)
+        }
+        let owner: FlowOwner = switch rule.owner {
+        case .authorizedUser: .user(uid: configuration.authorizedUID)
+        case .specificUser(let uid): .user(uid: uid)
+        case .system: .system
+        }
+        return targets.map { target in
+            let endpoint = Endpoint(
+                address: target.address, port: rule.port?.lowerBound ?? 443, hostname: target.host,
+                hostnameCoverage: target.host == nil ? .absent : .observed, classes: target.classes,
+                interfaceSnapshotGeneration: 0
+            )
+            return (target.server, FlowDescriptor(
+                flowID: previewRuleID, observedAt: now, sourceAppIdentity: app, sourceProcessIdentity: process,
+                owner: owner, direction: rule.direction == .incoming ? .incoming : .outgoing,
+                transportProtocol: rule.transportProtocol == .udp ? .udp : .tcp,
+                localEndpoint: rule.direction == .incoming ? endpoint : nil, remoteEndpoint: endpoint,
+                observedHostname: target.host,
+                metadataConfidence: [.appIdentity, .processIdentity, .endpoint, .observedHostname, .owner]
+            ))
+        }
     }
 
     private static func candidateRule(
@@ -130,64 +195,5 @@ public enum RuleImpactPreviewEvaluator {
             createdAt: now,
             modifiedAt: now
         )
-    }
-
-    private static func sample(
-        _ row: MonitorEventRow,
-        action: RuleAction,
-        candidateID: UUID,
-        current: Decision,
-        proposed: Decision
-    ) -> RuleImpactPreviewSample {
-        let before: (String, UUID?, [UUID])
-        let after: (String, UUID?, [UUID], PrecedenceExplanation?)
-        switch action {
-        case .filter:
-            before = (current.filter.action.rawValue, current.filter.winningRuleID,
-                      current.filter.affectingRuleIDs)
-            after = (proposed.filter.action.rawValue, proposed.filter.winningRuleID,
-                     proposed.filter.affectingRuleIDs, proposed.filter.explanation)
-        case .notification:
-            before = (current.notification.action.rawValue, current.notification.winningRuleID,
-                      current.notification.affectingRuleIDs)
-            after = (proposed.notification.action.rawValue, proposed.notification.winningRuleID,
-                     proposed.notification.affectingRuleIDs, proposed.notification.explanation)
-        case .privacy:
-            before = (current.privacy.action.rawValue, current.privacy.winningRuleID,
-                      current.privacy.affectingRuleIDs)
-            after = (proposed.privacy.action.rawValue, proposed.privacy.winningRuleID,
-                     proposed.privacy.affectingRuleIDs, proposed.privacy.explanation)
-        }
-        let beforeValue = before.0 + ruleSuffix(before.1)
-        let afterValue = after.0 + ruleSuffix(after.1)
-        return RuleImpactPreviewSample(
-            id: row.id,
-            application: MonitorQuery.applicationLabel(row),
-            endpoint: MonitorQuery.endpointLabel(row),
-            currentResult: beforeValue,
-            proposedResult: afterValue,
-            candidateAffects: after.2.contains(candidateID),
-            candidateWins: after.1 == candidateID,
-            precedence: after.1 == candidateID ? explanation(after.3) : nil
-        )
-    }
-
-    private static func ruleSuffix(_ id: UUID?) -> String {
-        id == nil
-            ? String(localized: " • by default", bundle: .module)
-            : String(localized: " • by a rule", bundle: .module)
-    }
-
-    private static func explanation(_ value: PrecedenceExplanation?) -> String? {
-        guard let value else { return nil }
-        return [
-            value.priority.rawValue,
-            value.destination,
-            value.port,
-            value.transportProtocol,
-            value.process,
-            value.owner,
-            value.direction,
-        ].joined(separator: " • ")
     }
 }

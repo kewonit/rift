@@ -50,6 +50,8 @@ struct RiftRootView: View {
             StatusMenuFixtureHost(session: session)
         } else if FixturePreviewOptions.showsAlert {
             AlertFixtureHost(session: session)
+        } else if let state = FixturePreviewOptions.ruleState {
+            RuleFixtureHost(session: session, state: state)
         } else {
             RiftWorkspaceView(session: session)
         }

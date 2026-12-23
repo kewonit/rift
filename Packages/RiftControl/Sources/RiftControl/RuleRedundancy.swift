@@ -43,6 +43,16 @@ public enum RuleRedundancy {
         return result
     }
 
+    /// The rule that already does everything `rule` does, if there is one, for
+    /// a rule that isn't saved yet.
+    static func rule(replacing rule: Rule, in rules: [Rule], now: Date) -> Rule? {
+        guard isLive(rule, now: now) else { return nil }
+        let others = rules.filter { $0.id != rule.id && isLive($0, now: now) && bucket($0) == bucket(rule) }
+        guard let cover = others.first(where: { covers($0, rule, now: now) }),
+              !others.contains(where: { $0.action != rule.action && mayOverlap($0, rule) }) else { return nil }
+        return cover
+    }
+
     private static func isLive(_ rule: Rule, now: Date) -> Bool {
         rule.isEnabled && (rule.expiresAt.map { $0 > now } ?? true)
     }
