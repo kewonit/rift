@@ -158,7 +158,7 @@ struct ConnectionsEmptyState: View {
 
     private var isFiltered: Bool {
         !feed.query.search.isEmpty
-            || MonitorFilterSummary.text(for: feed.query, now: feed.now, countryName: { $0 }) != nil
+            || MonitorFilterSummary.text(for: feed.query, now: feed.now, timelineShown: true, countryName: { $0 }) != nil
     }
 
     var body: some View {
@@ -245,15 +245,5 @@ extension MonitorEventRow {
             "(\(protocolLabel), \(result), \(event.occurredAt.formatted(date: .abbreviated, time: .standard)))",
         ]
         return DisplaySanitizer.plainText(parts.joined(separator: " "))
-    }
-
-    /// The decision as the menu bar shows it.
-    var decision: RiftDecision {
-        if event.outcome == .blocked { return .denied }
-        return switch event.cause {
-        case .rule, .yourAnswer: .allowed
-        case .alertTimedOut, .alertUnavailable: .timedOut
-        case .mode, .noActiveRules: .byDefault
-        }
     }
 }

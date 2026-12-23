@@ -228,19 +228,3 @@ final class ReviewQueueModel {
         Task { try? await UNUserNotificationCenter.current().add(request) }
     }
 }
-
-/// What the Map banner and the menu panel say about the Review list.
-enum ReviewBannerCopy {
-    static func message(_ queue: ReviewQueue) -> String {
-        let apps = queue.apps.count
-        let unanswered = queue.unanswered.count
-        let appsPart = String(localized: "\(apps) apps connected with no rule")
-        let unansweredPart = String(localized: "\(unanswered) alerts went unanswered")
-        switch (apps > 0, unanswered > 0) {
-        case (true, true): return String(localized: "\(appsPart), and \(unansweredPart)")
-        case (true, false): return appsPart
-        case (false, true): return unansweredPart
-        case (false, false): return ""
-        }
-    }
-}

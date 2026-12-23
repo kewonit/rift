@@ -28,14 +28,6 @@ public struct MonitorTimeWindow: Sendable, Hashable {
         return MonitorTimeWindow(start: lower, end: upper)
     }
 
-    public func resolvedBounds(defaultStart: Date, defaultEnd: Date) -> (start: Date, end: Date)? {
-        guard Self.isFinite(defaultStart), Self.isFinite(defaultEnd) else { return nil }
-        let lower = start ?? defaultStart
-        let upper = end ?? defaultEnd
-        guard lower < upper else { return nil }
-        return (lower, upper)
-    }
-
     static func exclusiveEnd(after date: Date) -> Date {
         Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.nextUp)
     }

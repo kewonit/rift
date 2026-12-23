@@ -175,16 +175,3 @@ struct TimelineChartDescriptor: AXChartDescriptorRepresentable {
         )
     }
 }
-
-/// Received bytes above a hairline and sent bytes below it, for the menu bar
-/// panel.
-struct TrafficBars: View {
-    let snapshot: LiveTrafficSnapshot
-
-    var body: some View {
-        if let grid = snapshot.grid {
-            TimelineBars(data: TimelineChartData(traffic: snapshot, grid: grid), selection: nil)
-                .accessibilityHidden(true)
-        }
-    }
-}

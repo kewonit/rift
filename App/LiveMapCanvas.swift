@@ -172,9 +172,6 @@ struct LiveMapCanvas: View {
             let result = await store.destinations(for: grouped, origin: origin)
             guard current == generation else { return }
             if destinations != result { destinations = result }
-            if let selectedCountry, !result.contains(where: { $0.countryCode == selectedCountry }) {
-                selectCountry(nil)
-            }
         }
     }
 }
