@@ -5,7 +5,6 @@ import SwiftUI
 /// The Map page: the map above a docked timeline and table of connections,
 /// with details in the inspector. It replaces the old Map and Activity pages.
 struct LiveMapView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var session: AppSession
     @AppStorage("liveMapTrafficChartVisible") private var showingTimeline = true
     @AppStorage("liveMapStyle") private var mapStyle = NetworkMapStyle.standard
@@ -19,7 +18,6 @@ struct LiveMapView: View {
     @State private var mapFitRequest = 0
     @FocusState private var searchFocused: Bool
 
-
     init(session: AppSession) {
         self.session = session
         _feed = State(initialValue: MonitorFeed(session: session))
@@ -27,10 +25,16 @@ struct LiveMapView: View {
     }
 
     var body: some View {
-        RiftVerticalSplit(topHidden: mapHidden, minTop: 180, minBottom: 260) {
-            map
-        } bottom: {
-            connections
+        VStack(spacing: 0) {
+            if let error = feed.loadError {
+                RiftMessageBar(message: error, kind: .problem) { EmptyView() }
+                Divider()
+            }
+            RiftVerticalSplit(topHidden: mapHidden, minTop: 180, minBottom: 260) {
+                map
+            } bottom: {
+                connections
+            }
         }
         .riftPage()
         .inspector(isPresented: inspectorShown) {
@@ -55,8 +59,13 @@ struct LiveMapView: View {
             if ProcessInfo.processInfo.arguments.contains("--ui-fixture-past") {
                 feed.query.navigateTime(.previous, now: feed.now)
             }
+            if ProcessInfo.processInfo.arguments.contains("--ui-fixture-range"),
+               let grid = feed.query.timelineGrid(now: feed.now) {
+                let start = TimelineSelection(slot: grid.count / 3)
+                feed.query.select(start.extended(to: grid.count * 2 / 3), in: grid, now: feed.now)
+            }
             if FixturePreviewOptions.selectsConnection {
-                try? await Task.sleep(for: .seconds(1))
+                for _ in 0..<50 where feed.hierarchy.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
                 feed.selectionID = feed.hierarchy.dropFirst().first?.id
             }
             guard let step = FixturePreviewOptions.sampleRuleAction else { return }
@@ -78,7 +87,6 @@ struct LiveMapView: View {
             session.controlPlane.actionResults.post(String(localized: "Undone."), offersUndo: true)
         }
 #endif
-        .animation(reduceMotion ? nil : RiftDesign.Motion.enter(), value: showingTimeline)
         .searchable(text: $feed.query.search, placement: .toolbar, prompt: "Search")
         .searchFocused($searchFocused)
         .toolbar { toolbar }
@@ -119,14 +127,12 @@ struct LiveMapView: View {
         LiveMapCanvas(
             displayed: feed.mapRows,
             selectedCountry: feed.query.country,
-            isViewingPast: feed.query.isViewingPast,
             selectCountry: { feed.query.country = $0 },
             originController: originController,
             selectedEventIDs: Set(feed.selectedNode?.eventIDs ?? []),
             windowIsVisible: feed.windowIsVisible,
             isPreview: session.isUIFixture,
             promptsForLocation: session.protectionStatus.canShowActivity,
-            loadError: feed.loadError,
             style: mapStyle,
             fitRequest: mapFitRequest,
             onReady: signalFixtureReadiness
@@ -142,9 +148,13 @@ struct LiveMapView: View {
                     traffic: feed.traffic,
                     decisions: feed.decisions,
                     now: feed.now,
-                    isMinimal: feed.isMinimal,
-                    refreshFailed: feed.loadError != nil
+                    isMinimal: feed.isMinimal
                 )
+                Divider()
+            } else if let status = feed.query.pausedText(now: feed.now) {
+                RiftMessageBar(message: status) {
+                    Button("Show Live") { feed.query.showNow() }
+                }
                 Divider()
             }
             ConnectionsPanel(
@@ -225,28 +235,7 @@ struct LiveMapView: View {
             })
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                Picker("Map Style", selection: $mapStyle) {
-                    ForEach(NetworkMapStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Button("Show All Routes") {
-                    feed.query.country = nil
-                    feed.selectionID = nil
-                    mapFitRequest &+= 1
-                }
-                Button("About the Map…") { showingMapInformation = true }
-            } label: {
-                Label("Map Options", systemImage: "square.2.layers.3d")
-            }
-            .help("Map style and options")
-            .popover(isPresented: $showingMapInformation) { LiveMapInformation() }
-            LiveMapOriginControl(
-                hasOrigin: originController.origin != nil,
-                beginPlacement: originController.beginManualPlacement,
-                clearOrigin: originController.clearOrigin
-            )
+            mapMenu
             Button { showingTimeline.toggle() } label: {
                 Label(showingTimeline ? "Hide Timeline" : "Show Timeline", systemImage: "chart.bar")
             }
@@ -258,6 +247,34 @@ struct LiveMapView: View {
                 ? "Hide the inspector"
                 : "Show the inspector, with a summary when no connection is selected")
         }
+    }
+
+    private var mapMenu: some View {
+        Menu {
+            Picker("Map Style", selection: $mapStyle) {
+                ForEach(NetworkMapStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Button("Show All Routes") {
+                feed.query.country = nil
+                feed.selectionID = nil
+                mapFitRequest &+= 1
+            }
+            .disabled(originController.origin == nil)
+            Divider()
+            Button("Set This Mac’s Location…") {
+                mapHidden = false
+                originController.beginManualPlacement()
+            }
+            Button("Remove Location", action: originController.clearOrigin)
+                .disabled(originController.origin == nil)
+            Divider()
+            Button("About the Map…") { showingMapInformation = true }
+        } label: {
+            Label("Map", systemImage: "map")
+        }
+        .help("Map style, routes and location")
+        .popover(isPresented: $showingMapInformation) { LiveMapInformation() }
     }
 
     // MARK: Lifecycle
@@ -282,6 +299,8 @@ struct LiveMapView: View {
             originController.cancelPlacement()
         } else if feed.selectionID != nil {
             feed.selectionID = nil
+        } else if feed.query.selectedTimeRange != nil {
+            feed.query.selectTimeRange(nil, now: feed.now)
         } else if mapHidden {
             mapHidden = false
         }

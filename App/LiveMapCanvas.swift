@@ -3,14 +3,12 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
-/// The map on the Map page: Apple Maps, the faint cable network, and bold
-/// estimated routes for the connections in the table.
+/// The map on the Map page: Apple Maps, the faint cable network, and the
+/// estimated routes of the connections in the table.
 struct LiveMapCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let displayed: [MonitorDisplayRow]
     let selectedCountry: String?
-    /// Flow dots mean traffic is moving now, so they stop for past activity.
-    let isViewingPast: Bool
     let selectCountry: (String?) -> Void
     let originController: MapOriginController
     let selectedEventIDs: Set<String>
@@ -18,17 +16,12 @@ struct LiveMapCanvas: View {
     let isPreview: Bool
     /// The location prompt waits until the filter is on, so setup comes first.
     let promptsForLocation: Bool
-    let loadError: String?
     let style: NetworkMapStyle
     let fitRequest: Int
     let onReady: () -> Void
     private let store = NetworkMapStore.shared
     @State private var activity: [CountryActivity] = []
     @State private var destinations: [MapDestination] = []
-    @State private var localConnections = 0
-    /// Connections with no line on the map: local, without a known country,
-    /// or beyond the busiest countries. Saying how many keeps the map honest.
-    @State private var undrawnConnections = 0
     @State private var generation = 0
     /// MapKit holds a few hundred MB of tiles and textures. Keep the map while
     /// the window is only briefly hidden, then release it.
@@ -44,7 +37,8 @@ struct LiveMapCanvas: View {
 
     var body: some View {
         mapLayer
-            .overlay { overlays }
+            .overlay(alignment: .top) { messageBar }
+            .overlay(alignment: .bottomTrailing) { attribution }
             .onAppear {
                 store.load()
                 onReady()
@@ -90,7 +84,6 @@ struct LiveMapCanvas: View {
             isPlacingOrigin: originController.isPlacingManually,
             highlightedCountries: highlighted,
             style: style,
-            animatesFlow: windowIsVisible && !reduceMotion && !isViewingPast,
             reduceMotion: reduceMotion,
             fitRequest: fitRequest,
             placeOrigin: placeOrigin,
@@ -102,79 +95,29 @@ struct LiveMapCanvas: View {
     }
 
     @ViewBuilder
-    private var overlays: some View {
-        ZStack {
-            if originController.isPlacingManually {
-                placementBanner
-                    .frame(maxHeight: .infinity, alignment: .top)
-            } else if originController.origin == nil, promptsForLocation {
-                setLocationCard
+    private var messageBar: some View {
+        if originController.isPlacingManually {
+            RiftMessageBar(message: String(localized: "Click the map where this Mac is.")) {
+                Button("Cancel") { originController.cancelPlacement() }
             }
-            if let message = statusMessage {
-                Label(message.text, systemImage: message.symbol)
-                    .font(.callout)
-                    .foregroundStyle(message.isError ? Color(nsColor: .systemOrange) : Color.secondary)
-                    .padding(.horizontal, RiftDesign.Spacing.m)
-                    .padding(.vertical, RiftDesign.Spacing.xs + 2)
-                    .riftPanel(cornerRadius: RiftDesign.Radius.card)
-                    // At the bottom, so banners about Rift's state at the top never hide it.
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .allowsHitTesting(false)
+        } else if store.loadFailed {
+            RiftMessageBar(message: String(localized: "The cable map couldn’t load."), kind: .problem) { EmptyView() }
+        } else if originController.origin == nil, promptsForLocation {
+            RiftMessageBar(message: String(localized: "To see routes, set this Mac’s location.")) {
+                Button("Set Location…") { originController.beginManualPlacement() }
             }
-            Text("© OpenStreetMap")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .allowsHitTesting(false)
         }
-        .padding(RiftDesign.Spacing.m)
     }
 
-    private var setLocationCard: some View {
-        ContentUnavailableView {
-            Label("Set Your Location", systemImage: "location.circle")
-        } description: {
-            Text("Place this Mac on the map to see which undersea cables your connections likely use. Your location stays on this Mac.")
-        } actions: {
-            Button("Set My Location") { originController.beginManualPlacement() }
-                .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: 360)
-        .padding(RiftDesign.Spacing.xl)
-        .riftPanel()
-    }
-
-    private var placementBanner: some View {
-        HStack(spacing: RiftDesign.Spacing.s) {
-            Image(systemName: "hand.point.up.left.fill").accessibilityHidden(true)
-            Text("Click the map to place this Mac")
-            Button("Cancel") { originController.cancelPlacement() }
-                .controlSize(.small)
-        }
-        .font(.callout.weight(.medium))
-        .padding(.horizontal, RiftDesign.Spacing.l)
-        .padding(.vertical, RiftDesign.Spacing.s)
-        .riftPanel(cornerRadius: RiftDesign.Radius.card)
-    }
-
-    private var statusMessage: (text: String, symbol: String, isError: Bool)? {
-        if let loadError { return (loadError, "exclamationmark.triangle.fill", true) }
-        if store.loadFailed { return (String(localized: "The cable map couldn’t load."), "exclamationmark.triangle.fill", true) }
-        if originController.origin != nil, store.resources != nil, destinations.isEmpty, !displayed.isEmpty {
-            return (String(localized: "No connections to other countries right now"), "globe", false)
-        }
-        let undrawn = String(localized: "\(undrawnConnections) connections aren’t drawn")
-        if activity.count >= 12 {
-            let busiest = String(localized: "Showing the 12 busiest countries")
-            return (undrawnConnections > 0 ? "\(busiest) · \(undrawn)" : busiest, "globe", false)
-        }
-        if undrawnConnections > 0 {
-            let reason = localConnections == undrawnConnections
-                ? String(localized: "local", comment: "Why connections aren’t drawn on the map: they stay on the local network")
-                : String(localized: "local or without a known country")
-            return (String(localized: "\(undrawn): \(reason)"), "house", false)
-        }
-        return nil
+    /// The cable data's license asks for this.
+    private var attribution: some View {
+        Text("© OpenStreetMap")
+            .font(.caption)
+            // Satellite imagery is dark whatever the window's appearance.
+            .foregroundStyle(style == .satellite ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, RiftDesign.Spacing.s)
+            .padding(.vertical, RiftDesign.Spacing.xs)
+            .allowsHitTesting(false)
     }
 
     private func placeOrigin(_ coordinate: CoarseMapCoordinate) {
@@ -211,12 +154,6 @@ struct LiveMapCanvas: View {
             if let selectedCountry, !result.contains(where: { $0.countryCode == selectedCountry }) {
                 selectCountry(nil)
             }
-            localConnections = rows.filter {
-                !($0.source.event.flow.remoteEndpoint?.classes.isEmpty ?? true)
-            }.count
-            let drawn = Set(result.map(\.countryCode))
-            let drawnConnections = grouped.filter { drawn.contains($0.countryCode) }.reduce(0) { $0 + $1.connections }
-            undrawnConnections = max(0, rows.count - drawnConnections)
         }
     }
 }

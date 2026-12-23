@@ -1,7 +1,7 @@
 import Foundation
 
 public enum MonitorDecisionBuckets {
-    /// The rows the chart should count. They follow the same search and filters
+    /// The rows the timeline should count. They follow the same search and filters
     /// as everything else, but not a dragged selection, which would shrink the
     /// chart to the part someone just picked.
     public static func rows(
@@ -20,18 +20,17 @@ public enum MonitorDecisionBuckets {
     public static func build(
         rows: [MonitorEventRow],
         query: MonitorQueryState,
+        grid: TimelineGrid?,
         now: Date,
         coverage: HistoryCoverageSnapshot,
         isComplete: Bool
     ) -> DecisionBucketSnapshot {
-        guard let window = query.baseTimeWindow(now: now) else {
+        guard let window = query.baseTimeWindow(now: now), let grid else {
             return DecisionBucketSnapshot(buckets: [], coverage: .gap)
         }
         var values: [Date: (allow: Int, deny: Int, unresolved: Int)] = [:]
         for row in rows where window.contains(row.event.occurredAt) {
-            guard let key = DecisionBucketGrid.bucketStart(
-                for: row.event.occurredAt, anchor: window.start, width: query.time.decisionBucketWidth
-            ) else { continue }
+            guard let key = grid.slot(containing: row.event.occurredAt).map({ grid.edges[$0] }) else { continue }
             var value = values[key] ?? (0, 0, 0)
             switch row.event.tally {
             case .allowed: value.allow += 1

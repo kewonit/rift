@@ -53,6 +53,7 @@ Other preview options:
 - `--ui-fixture-country <code>` starts the Map narrowed to one country, such as
   `JP`, as if its marker was clicked.
 - `--ui-fixture-past` starts the Map on the previous time range.
+- `--ui-fixture-range` selects part of the timeline, as if it was dragged.
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-status <state>` shows one status on Status, the menu-bar panel
   and the Map instead of Preview. The states are `cannot-filter`, `unreadable`,
