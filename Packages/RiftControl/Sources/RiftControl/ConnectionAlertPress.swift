@@ -24,10 +24,13 @@ public enum ConnectionAlertPress: Sendable, Equatable {
     /// How long a new alert ignores clicks, which may be meant for what was
     /// there before.
     public static let clickDelay: TimeInterval = 0.5
-    /// How long a new alert ignores a run of clicks that began before it. A
-    /// double-click is over by then, and someone who keeps clicking Block has
-    /// to be able to block before time runs out.
-    public static let earlierRunDelay: TimeInterval = 5
+    /// How long a new alert ignores a run of clicks that began before it. The
+    /// second click of a double-click arrives within the interval set in System
+    /// Settings, and someone who keeps clicking Block has to be able to block
+    /// before time runs out.
+    static func earlierRunDelay(doubleClickInterval: TimeInterval) -> TimeInterval {
+        min(max(doubleClickInterval, 1), 5)
+    }
     /// A click longer ago than this isn't what pressed the button.
     static let maximumClickAge: TimeInterval = 1
 
@@ -43,11 +46,11 @@ public enum ConnectionAlertPress: Sendable, Equatable {
     }
 
     /// Whether the press answers an alert that appeared at `presentedAt`.
-    public func isAccepted(at now: Date, presentedAt: Date) -> Bool {
+    public func isAccepted(at now: Date, presentedAt: Date, doubleClickInterval: TimeInterval) -> Bool {
         switch self {
         case .click(let date, let runBegan):
             let beganHere = runBegan.map { $0 >= presentedAt } ?? false
-            return date.timeIntervalSince(presentedAt) >= (beganHere ? Self.clickDelay : Self.earlierRunDelay)
+            return date.timeIntervalSince(presentedAt) >= (beganHere ? Self.clickDelay : Self.earlierRunDelay(doubleClickInterval: doubleClickInterval))
         case .other:
             return ConnectionAlertKey.isAccepted(at: now, presentedAt: presentedAt)
         }

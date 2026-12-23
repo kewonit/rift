@@ -61,9 +61,9 @@ Other preview options:
 - `--ui-fixture-alert-screen-height <points>` fits the alert in a screen with
   that much usable height.
 - `--ui-fixture-alert-minimize` presses the panel's minimize button.
-- `--ui-fixture-alert-answer allow` or `block` presses that button. Rules can't be
-  saved in a preview, so the alert shows an error. For an Only This Time answer,
-  add `--ui-fixture-state alert-delivery-failure`.
+- `--ui-fixture-alert-answer allow` or `block` presses that button. No rule is
+  saved. To see the error for an answer that fails, add
+  `--ui-fixture-state alert-delivery-failure`.
 - `--ui-fixture-alert-active` draws the panel as if it had the keyboard, which
   shows its default button. It doesn't take the keyboard.
 - `--ui-fixture-apply-rule block` blocks the first connection through the real

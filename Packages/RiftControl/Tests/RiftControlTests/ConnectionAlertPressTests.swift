@@ -17,7 +17,7 @@ private func accepted(clicksAt times: [TimeInterval], doubleClickInterval: TimeI
         let date = shown.addingTimeInterval(time)
         run.mouseDown(count: count, at: date)
         return ConnectionAlertPress(clickedAt: date, runBegan: run.began, now: date)
-            .isAccepted(at: date, presentedAt: shown)
+            .isAccepted(at: date, presentedAt: shown, doubleClickInterval: doubleClickInterval)
     }
 }
 
@@ -27,7 +27,7 @@ private func accepted(clicksAt times: [TimeInterval], doubleClickInterval: TimeI
     // The slowest double-click System Settings allows.
     #expect(accepted(clicksAt: [-0.1, 4.8], doubleClickInterval: 5) == [false])
     // More clicks in the same run.
-    #expect(accepted(clicksAt: [-0.1, 0.2, 0.5, 0.8, 1.1]) == [false, false, false, false])
+    #expect(accepted(clicksAt: [-0.1, 0.2, 0.5, 0.8]) == [false, false, false])
 }
 
 @Test func fourSlowClicksOnOneAlertCountWithASlowDoubleClick() {
@@ -53,9 +53,13 @@ private func accepted(clicksAt times: [TimeInterval], doubleClickInterval: TimeI
     #expect(accepted(clicksAt: times, doubleClickInterval: 5) == [false, false, true, true, true, true, true])
 }
 
+@Test func answeringSeveralAlertsAtASteadyPaceWorksWithASlowDoubleClick() {
+    #expect(accepted(clicksAt: [-0.2, 1, 2.2], doubleClickInterval: 1.7) == [false, true])
+}
+
 @Test func keysAndVoiceOverPressButtonsAfterASecond() {
     func accepts(after seconds: TimeInterval) -> Bool {
-        ConnectionAlertPress.other.isAccepted(at: shown.addingTimeInterval(seconds), presentedAt: shown)
+        ConnectionAlertPress.other.isAccepted(at: shown.addingTimeInterval(seconds), presentedAt: shown, doubleClickInterval: 0.5)
     }
     #expect(!accepts(after: 0.9))
     #expect(accepts(after: 1))

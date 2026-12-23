@@ -16,6 +16,13 @@ extension ControlPlaneController {
         // A locked configuration takes no new rules; the alert can still be
         // answered once.
         try requireUnlocked()
+#if DEBUG
+        // A preview has no rules to save to, so it only takes the answer.
+        if isUIFixture {
+            try await answerOnce(prompt, action: action)
+            return .enforced(backupFailed: false)
+        }
+#endif
         guard action != .ask, let repository else {
             throw RuleCommandError.missingConfiguration
         }

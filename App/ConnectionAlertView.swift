@@ -87,7 +87,15 @@ struct ConnectionAlertView: View {
                 // The scroller goes in the margin.
                 .padding(.trailing, -Self.margin)
             }
-            footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+            // Outside the part that can scroll, so a failed answer always says so.
+            VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
+                if let result = answer.message {
+                    message(result.text, isProblem: result.isProblem)
+                        .padding(.leading, Self.iconSize + Self.iconGap)
+                }
+                footer
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .padding(Self.margin)
         .frame(width: Self.width)
@@ -132,7 +140,6 @@ struct ConnectionAlertView: View {
                     }
                     .layoutValue(key: ConnectionAlertColumn.Part.self, value: .developerText)
                 }
-                if let result = answer.message { message(result.text, isProblem: result.isProblem) }
             }
         }
     }
