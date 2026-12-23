@@ -117,9 +117,11 @@ final class AppSession {
             mode: unreadable ? nil : controlPlane.currentMode,
             configurationUnreadable: unreadable,
             waitingPrompts: controlPlane.pendingPrompts.count,
+            isOffInSystemSettings: lifecycle?.isOffInSystemSettings == true,
             unansweredBlocked: controlPlane.pendingPrompts.contains {
                 ConnectionAlertCountdown.outcome(for: $0).blocks
             },
+            blocksUnanswered: ControlPlaneController.unansweredAlertSettings.blocks,
             filterSilent: liveness.isSilent
         )
     }

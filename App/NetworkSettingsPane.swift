@@ -97,8 +97,8 @@ struct NetworkSettingsPane: View {
 
     @ViewBuilder
     private var choices: some View {
-        Text("Leave the profile as it is").tag(NetworkProfileChoice.leaveAsIs)
-        Text("No profile").tag(NetworkProfileChoice.noProfile)
+        Text("Leave the Profile as It Is").tag(NetworkProfileChoice.leaveAsIs)
+        Text("No Profile").tag(NetworkProfileChoice.noProfile)
         if !profiles.isEmpty { Divider() }
         ForEach(profiles) { profile in
             Text(profile.name).tag(NetworkProfileChoice.profile(profile.id))

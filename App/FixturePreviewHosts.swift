@@ -128,6 +128,7 @@ enum FixturePreviewOptions {
             return ProtectionInputs(lifecycle: .activating, lifecycleTitle: "Installing the network filter…")
         case "approval": return ProtectionInputs(lifecycle: .awaitingApproval)
         case "off": return ProtectionInputs(lifecycle: .disabled)
+        case "off-in-settings": return ProtectionInputs(lifecycle: .disabled, isOffInSystemSettings: true)
         case "problem":
             return ProtectionInputs(lifecycle: .failed(message: "macOS couldn’t turn on the filter."))
         case "denied":

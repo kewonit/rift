@@ -162,3 +162,34 @@ private struct LegacyArchive: Codable {
     let payload: LegacyArchivePayload
     let checksum: Data
 }
+
+@Test func aLookupNamesOnlyBlocklistsThatAreOn() throws {
+    func impact(_ name: String, in lists: [String], on: [String], off: Bool = false) throws -> BlocklistEntryImpact {
+        BlocklistEntryImpact(
+            entry: .domain(try DomainName(name)), sourceNames: lists, activeSourceNames: on, isDisabled: off
+        )
+    }
+    func text(_ impact: BlocklistEntryImpact, _ others: [BlocklistEntryImpact] = []) -> String {
+        String(impact.summary(others: others).unicodeScalars.filter { !["\u{2068}", "\u{2069}"].contains($0) })
+    }
+    let blocked = try impact("ads.example.com", in: ["Ads", "Old"], on: ["Ads"])
+    #expect(text(blocked) == "Blocked by Ads.")
+    let inactive = try impact("ads.example.com", in: ["Old"], on: [])
+    #expect(text(inactive) == "Your blocklists don’t block this server. This entry is only in blocklists that are off: Old.")
+    let disabled = try impact("ads.example.com", in: ["Ads"], on: ["Ads"], off: true)
+    #expect(text(disabled) == "Your blocklists don’t block this server. This entry is off.")
+    let wider = try impact("example.com", in: ["Ads"], on: ["Ads"])
+    #expect(text(disabled, [wider]) == "Still blocked by example.com. This entry is off.")
+    #expect(text(blocked, [wider]) == "Blocked by Ads. Also blocked by example.com.")
+    // Another entry that's off, or only in lists that are off, blocks nothing.
+    #expect(text(blocked, [inactive, disabled]) == "Blocked by Ads.")
+    #expect(text(inactive, [disabled]).hasPrefix("Your blocklists don’t block this server."))
+}
+
+@Test func aLookupSaysHowManyMoreBlocklistsThereAre() throws {
+    let names = ["A", "B", "C", "D", "E"]
+    let impact = BlocklistEntryImpact(
+        entry: .domain(try DomainName("ads.example.com")), sourceNames: names, activeSourceNames: names, isDisabled: false
+    )
+    #expect(impact.summary(others: []).hasSuffix("+2."))
+}

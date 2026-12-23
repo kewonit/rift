@@ -152,29 +152,33 @@ struct AlertSettingsPane: View {
             } footer: {
                 Text("Server names can appear on the Lock Screen.")
             }
-            Section("Alerts") {
+            Section {
                 Picker("Remember decisions", selection: $lifetime) {
-                    Text("As last time").tag(AlertDefaults.lastUsed)
+                    Text("As Last Time").tag(AlertDefaults.lastUsed)
                     Divider()
-                    ForEach(AlertLifetime.allCases) { Text($0.displayName).tag($0.rawValue) }
+                    ForEach(AlertLifetime.allCases) { Text($0.menuTitle).tag($0.rawValue) }
                 }
                 Picker("New rules cover", selection: $destination) {
-                    Text("As last time").tag(AlertDefaults.lastUsed)
+                    Text("As Last Time").tag(AlertDefaults.lastUsed)
                     Divider()
-                    Text("This server and port").tag(AlertDestinationChoice.exact.rawValue)
-                    Text("This server, any port").tag(AlertDestinationChoice.anyPort.rawValue)
-                    Text("Its domain and subdomains").tag(AlertDestinationChoice.domain.rawValue)
+                    Text("This Server").tag(AlertDestinationChoice.exact.rawValue)
+                    Text("This Server, Any Port").tag(AlertDestinationChoice.anyPort.rawValue)
+                    Text("This Domain and Subdomains").tag(AlertDestinationChoice.domain.rawValue)
                 }
                 Picker("Add new rules to", selection: $scope) {
-                    Text("Current profile").tag("Current profile")
-                    Text("All profiles").tag("All profiles")
+                    Text("Current Profile").tag("Current profile")
+                    Text("All Profiles").tag("All profiles")
                 }
                 Toggle("Show alerts minimized", isOn: $keepAlertsMinimized)
+            } header: {
+                Text("Alerts")
+            } footer: {
+                Text("Alerts about unsigned or suspicious apps always start with Only This Time and This Server, and Return blocks.")
             }
             Section {
                 Picker("If you don’t answer", selection: $blocksUnanswered) {
-                    Text("Allow the connection").tag(false)
-                    Text("Block the connection").tag(true)
+                    Text("Allow the Connection").tag(false)
+                    Text("Block the Connection").tag(true)
                 }
                 .onChange(of: blocksUnanswered) { controlPlane.syncUnansweredAlerts() }
                 Picker("Wait for an answer", selection: $waitSeconds) {

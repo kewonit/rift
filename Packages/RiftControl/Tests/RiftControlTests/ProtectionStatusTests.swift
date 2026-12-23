@@ -33,6 +33,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
         (.settingUp, ProtectionInputs(lifecycle: .uninstalling)),
         (.needsApproval, ProtectionInputs(lifecycle: .awaitingApproval)),
         (.filterTurnedOff, ProtectionInputs(lifecycle: .disabled)),
+        (.filterTurnedOff, ProtectionInputs(lifecycle: .disabled, isOffInSystemSettings: true)),
         (.lifecycleProblem, ProtectionInputs(lifecycle: .failed(message: "It failed."))),
         (.lifecycleProblem, ProtectionInputs(lifecycle: .denied(message: "It was denied."))),
         (.connecting, ProtectionInputs(lifecycle: .enabled, controller: .starting)),
@@ -96,7 +97,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
 
 @Test func theDefaultInstallDoesNotClaimToBlock() {
     let status = ProtectionStatus.resolve(healthy(mode: .silentAllow))
-    #expect(status.title == "Allowing new connections")
+    #expect(status.title == "Allowing connections without a rule")
     #expect(status.tone == .neutral)
 }
 
@@ -188,4 +189,41 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
         guard status.traffic == .allAllowed else { continue }
         #expect(status.detail.contains("All connections are allowed"), "\(state)")
     }
+}
+
+/// Another copy of Rift may be filtering, and this one can't tell.
+@Test func aCopyThatCannotFilterClaimsNothingAboutConnections() {
+    let status = ProtectionStatus.resolve(ProtectionInputs(buildCanFilter: false))
+    #expect(status.traffic == .unknown)
+    #expect(!status.detail.contains("allowed"))
+    #expect(status.rulesSummary == "Not confirmed")
+}
+
+@Test func askingSaysWhatHappensToAnUnansweredConnection() {
+    var input = healthy(mode: .alert)
+    #expect(ProtectionStatus.resolve(input).detail.contains("is allowed"))
+    input.blocksUnanswered = true
+    #expect(ProtectionStatus.resolve(input).detail.contains("is blocked"))
+}
+
+/// `riftctl status` can show the title alone, so it has to leave room for
+/// the rules.
+@Test func everyModeTitleIsAboutConnectionsWithoutARule() {
+    for mode: OperationMode in [.alert, .silentAllow, .silentDeny] {
+        let title = ProtectionStatus.resolve(healthy(mode: mode)).title
+        #expect(title.contains("connections without a rule"))
+        #expect(title == ProtectionStatus.title(for: mode))
+    }
+}
+
+/// Rift can't switch the filter back on where macOS switched it off.
+@Test func whatOnlySystemSettingsCanFixOpensSystemSettings() {
+    for input in [
+        ProtectionInputs(lifecycle: .awaitingApproval),
+        ProtectionInputs(lifecycle: .denied(message: "No.")),
+        ProtectionInputs(lifecycle: .disabled, isOffInSystemSettings: true),
+    ] {
+        #expect(ProtectionStatus.resolve(input).action == .openSystemSettings)
+    }
+    #expect(ProtectionStatus.resolve(ProtectionInputs(lifecycle: .disabled)).action == .turnOnFilter)
 }

@@ -66,10 +66,10 @@ Other preview options:
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-status <state>` shows one status on Status, in the menu bar and
   on the Map instead of Preview. The states are `cannot-filter`, `unreadable`,
-  `setup`, `installing`, `approval`, `denied`, `off`, `problem`, `connecting`,
-  `unreachable`, `allowing`, `at-risk`, `not-current`, `silent`, `waiting`,
-  `watch`, `ask`, `block`, `paused` and `setup-question`, which also shows the
-  last step of setup.
+  `setup`, `installing`, `approval`, `denied`, `off`, `off-in-settings`,
+  `problem`, `connecting`, `unreachable`, `allowing`, `at-risk`, `not-current`,
+  `silent`, `waiting`, `watch`, `ask`, `block`, `paused` and `setup-question`,
+  which also shows the last step of setup.
 
 macOS reads launch arguments as `-key value` pairs, and treats a leftover word
 as a document to open, which stops the window from appearing. Put options that

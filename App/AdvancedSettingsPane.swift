@@ -24,7 +24,7 @@ struct AdvancedSettingsPane: View {
             if lifecycle != nil || isPreview {
                 Section {
                     LabeledContent("Filter") {
-                        UninstallFilterButton(controlPlane: controlPlane, lifecycle: lifecycle, title: "Uninstall…") {
+                        UninstallFilterButton(controlPlane: controlPlane, lifecycle: lifecycle) {
                             message = SettingsMessage($0)
                         }
                     }
@@ -38,7 +38,9 @@ struct AdvancedSettingsPane: View {
             Button("Import", role: .destructive) { restoreConfiguration(item.data) }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text(controlPlane.configurationRecoveryRequired
+            // For a damaged configuration, the summary says that Rift keeps a
+            // private copy of it. There's nothing readable to back up then.
+            Text(item.replacesDamaged
                 ? item.summary : item.summary + " " + String(localized: "Rift backs up your current configuration first."))
         }
         .alert("Reset the damaged configuration?", isPresented: $showingResetConfirmation) {
@@ -124,7 +126,12 @@ struct AdvancedSettingsPane: View {
             do {
                 guard let data = try await ArchiveFileAccess.open() else { return }
                 let summary = try await controlPlane.previewConfigurationArchive(data)
-                pendingImport = PendingImport(data: data, summary: summary)
+                let hasConfiguration = controlPlane.desiredPolicyTuple != nil
+                pendingImport = PendingImport(
+                    data: data, summary: summary,
+                    replacesDamaged: controlPlane.configurationRecoveryRequired
+                        || (controlPlane.configurationRecovery != nil && !hasConfiguration)
+                )
             } catch ConfigurationArchiveError.ruleSubset {
                 message = SettingsMessage(String(localized: "This file has some rules, not a whole configuration. To add them, use Import Rules on the Rules page."))
             } catch {
@@ -236,4 +243,40 @@ struct AdvancedSettingsPane: View {
 private struct PendingImport {
     let data: Data
     let summary: String
+    let replacesDamaged: Bool
+}
+
+/// Removes the filter. Rift first makes sure no connection stays blocked
+/// without it.
+private struct UninstallFilterButton: View {
+    let controlPlane: ControlPlaneController
+    let lifecycle: FilterLifecycleController?
+    let report: (String) -> Void
+    @State private var isConfirming = false
+    @State private var isPreparing = false
+
+    var body: some View {
+        Button("Uninstall…") { isConfirming = true }
+            .disabled(isPreparing || lifecycle?.operationInProgress == true)
+            .alert("Uninstall the filter?", isPresented: $isConfirming) {
+                Button("Uninstall", role: .destructive, action: uninstall)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("All connections will be allowed. Your rules stay on this Mac.")
+            }
+    }
+
+    private func uninstall() {
+        guard let lifecycle else { return }
+        isPreparing = true
+        Task { @MainActor in
+            let prepared = await controlPlane.prepareForUninstall()
+            isPreparing = false
+            guard prepared else {
+                report(String(localized: "The filter wasn’t removed, because Rift couldn’t confirm that all connections would be allowed. Try again."))
+                return
+            }
+            lifecycle.uninstall()
+        }
+    }
 }

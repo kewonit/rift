@@ -26,8 +26,13 @@ public struct ProtectionInputs: Sendable, Equatable {
     public var mode: OperationMode?
     public var configurationUnreadable: Bool
     public var waitingPrompts: Int
+    /// macOS turned the filter off in System Settings, where Rift can't turn
+    /// it back on. Only means something while `lifecycle` is `.disabled`.
+    public var isOffInSystemSettings: Bool
     /// Waiting connections nobody answers are blocked, not allowed.
     public var unansweredBlocked: Bool
+    /// Settings › Alerts says to block connections nobody answers.
+    public var blocksUnanswered: Bool
     /// The filter says it's on, but no connection has reached Rift for a
     /// while although the network is up. See `FilterLiveness`.
     public var filterSilent: Bool
@@ -45,7 +50,9 @@ public struct ProtectionInputs: Sendable, Equatable {
         mode: OperationMode? = nil,
         configurationUnreadable: Bool = false,
         waitingPrompts: Int = 0,
+        isOffInSystemSettings: Bool = false,
         unansweredBlocked: Bool = false,
+        blocksUnanswered: Bool = false,
         filterSilent: Bool = false
     ) {
         self.isPreview = isPreview
@@ -60,7 +67,9 @@ public struct ProtectionInputs: Sendable, Equatable {
         self.mode = mode
         self.configurationUnreadable = configurationUnreadable
         self.waitingPrompts = waitingPrompts
+        self.isOffInSystemSettings = isOffInSystemSettings
         self.unansweredBlocked = unansweredBlocked
+        self.blocksUnanswered = blocksUnanswered
         self.filterSilent = filterSilent
     }
 }
@@ -165,7 +174,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         case .active(.filterOff): String(localized: "Paused", bundle: RiftLocale.bundle)
         case .active, .waiting, .rulesAtRisk: String(localized: "In effect", bundle: RiftLocale.bundle)
         case .rulesNotCurrent: String(localized: "Previous rules in effect", bundle: RiftLocale.bundle)
-        case .cannotFilter, .setupNeeded, .needsApproval, .filterTurnedOff, .allowingEverything:
+        case .setupNeeded, .needsApproval, .filterTurnedOff, .allowingEverything:
             String(localized: "Not in effect", bundle: RiftLocale.bundle)
         case .configurationUnreadable: String(localized: "Can’t be read", bundle: RiftLocale.bundle)
         default: String(localized: "Not confirmed", bundle: RiftLocale.bundle)
@@ -199,8 +208,9 @@ public struct ProtectionStatus: Sendable, Equatable {
         return status
     }
 
-    /// What Rift does with a new connection in `mode`, whatever is waiting.
-    public static func title(for mode: OperationMode) -> String { active(mode).title }
+    /// What Rift does with a connection no rule decides in `mode`, whatever
+    /// is waiting.
+    public static func title(for mode: OperationMode) -> String { active(mode, blocksUnanswered: false).title }
 
     private static func resolveState(_ input: ProtectionInputs) -> ProtectionStatus {
         if input.isPreview { return preview }
@@ -212,7 +222,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         case .activating, .active, .savingFilterConfiguration, .stale, .replacing, .uninstalling:
             return settingUp(title: input.lifecycleTitle)
         case .awaitingApproval: return needsApproval
-        case .disabled: return filterTurnedOff
+        case .disabled: return input.isOffInSystemSettings ? filterOffInSystemSettings : filterTurnedOff
         case .denied(let message): return lifecycleProblem(message, action: .openSystemSettings)
         case .failed(let message): return lifecycleProblem(message, action: .showStatus)
         case .enabled: return resolveEnabled(input)
@@ -239,7 +249,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         if input.waitingPrompts > 0 {
             return waiting(input.waitingPrompts, blocked: input.unansweredBlocked)
         }
-        return active(mode)
+        return active(mode, blocksUnanswered: input.blocksUnanswered)
     }
 
     private static var filterSilent: ProtectionStatus {
@@ -264,8 +274,8 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .cannotFilter,
             title: String(localized: "This copy of Rift can’t filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "All connections are allowed. To filter them, install a signed copy of Rift.", bundle: RiftLocale.bundle),
-            tone: .attention, traffic: .allAllowed, action: .showStatus, symbolName: "shield.slash"
+            detail: String(localized: "This copy can’t see or block connections. To filter them, install a signed copy of Rift.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .unknown, action: .showStatus, symbolName: "shield.slash"
         )
     }
 
@@ -326,6 +336,15 @@ public struct ProtectionStatus: Sendable, Equatable {
             title: String(localized: "The filter is off", bundle: RiftLocale.bundle),
             detail: String(localized: "All connections are allowed until you turn it on.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .allAllowed, action: .turnOnFilter, symbolName: "shield.slash"
+        )
+    }
+
+    private static var filterOffInSystemSettings: ProtectionStatus {
+        ProtectionStatus(
+            state: .filterTurnedOff,
+            title: String(localized: "The filter is off in System Settings", bundle: RiftLocale.bundle),
+            detail: String(localized: "All connections are allowed until you turn on Rift in System Settings › General › Login Items & Extensions › Network Extensions.", bundle: RiftLocale.bundle),
+            tone: .attention, traffic: .allAllowed, action: .openSystemSettings, symbolName: "shield.slash"
         )
     }
 
@@ -419,23 +438,25 @@ public struct ProtectionStatus: Sendable, Equatable {
         )
     }
 
-    private static func active(_ mode: OperationMode) -> ProtectionStatus {
+    private static func active(_ mode: OperationMode, blocksUnanswered: Bool) -> ProtectionStatus {
         switch mode {
         case .alert:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Asking about new connections", bundle: RiftLocale.bundle),
-                detail: String(localized: "Rift asks when no rule matches a connection. If it can’t ask, the connection is allowed.", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Asking about connections without a rule", bundle: RiftLocale.bundle),
+                detail: blocksUnanswered
+                    ? String(localized: "If you don’t answer in time, the connection is blocked.", bundle: RiftLocale.bundle)
+                    : String(localized: "If you don’t answer in time, the connection is allowed.", bundle: RiftLocale.bundle),
                 tone: .good, traffic: .rulesApply, action: nil, symbolName: "questionmark.circle"
             )
         case .silentAllow:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Allowing new connections", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Allowing connections without a rule", bundle: RiftLocale.bundle),
                 detail: String(localized: "Connections are allowed unless a rule blocks them.", bundle: RiftLocale.bundle),
                 tone: .neutral, traffic: .rulesApply, action: nil, symbolName: "eye"
             )
         case .silentDeny:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Blocking new connections", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Blocking connections without a rule", bundle: RiftLocale.bundle),
                 detail: String(localized: "Connections are blocked unless a rule allows them.", bundle: RiftLocale.bundle),
                 tone: .good, traffic: .rulesApply, action: nil, symbolName: "xmark.shield"
             )

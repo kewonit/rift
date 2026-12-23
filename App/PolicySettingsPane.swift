@@ -20,8 +20,8 @@ struct PolicySettingsPane: View {
     @State private var isSubscribing = false
     @State private var blocklistEntry = ""
     @State private var entryImpact: BlocklistEntryImpact?
-    /// Other entries that also block what was checked.
-    @State private var otherCoveringEntries: [BlocklistEntry] = []
+    /// Other entries that cover what was looked up.
+    @State private var otherImpacts: [BlocklistEntryImpact] = []
     @State private var pendingDisableImpact: BlocklistEntryImpact?
 
     private var subscriptions: BlocklistSubscriptions { .shared }
@@ -52,7 +52,7 @@ struct PolicySettingsPane: View {
             Button("Turn Off", role: .destructive) { setEntryOverride(impact, disabled: true) }
             Button("Cancel", role: .cancel) {}
         } message: { impact in
-            Text(entryImpactSummary(impact))
+            Text(impact.summary(others: otherImpacts))
         }
         .alert(form?.title ?? "", isPresented: isPresented($form), presenting: form) { form in
             TextField("Name", text: $name)
@@ -89,7 +89,7 @@ struct PolicySettingsPane: View {
             }
             ForEach(definitions.profiles) { profile in
                 LabeledContent {
-                    Text(profile.operationModeOverride?.displayName ?? String(localized: "Default mode"))
+                    Text(profile.operationModeOverride?.displayName ?? String(localized: "Default Mode"))
                     actions(for: profile.name) {
                         Picker("Mode", selection: Binding(
                             get: { profile.operationModeOverride }, set: { chooseMode($0, for: profile) }
@@ -201,7 +201,7 @@ struct PolicySettingsPane: View {
                 TextField("Look up a blocked server", text: $blocklistEntry, prompt: Text("Name, IP address, or range"))
                     .onChange(of: blocklistEntry) { _, _ in
                         entryImpact = nil
-                        otherCoveringEntries = []
+                        otherImpacts = []
                     }
                     .onSubmit(inspectBlocklistEntry)
                 Button("Look Up", action: inspectBlocklistEntry)
@@ -216,7 +216,7 @@ struct PolicySettingsPane: View {
                     }
                 } label: {
                     Text(entryImpact.entry.description)
-                    Text(entryImpactSummary(entryImpact))
+                    Text(entryImpact.summary(others: otherImpacts))
                 }
             }
         }
@@ -368,7 +368,7 @@ struct PolicySettingsPane: View {
                 if entryImpact == nil { message = SettingsMessage(String(localized: "None of your blocklists block that server."), isProblem: false) }
             } catch {
                 entryImpact = nil
-                otherCoveringEntries = []
+                otherImpacts = []
                 message = SettingsMessage(String(localized: "Enter one name, IP address, or IP range."))
             }
         }
@@ -393,20 +393,7 @@ struct PolicySettingsPane: View {
     private func loadEntryImpacts() async throws {
         let impacts = try await controlPlane.blocklistEntryImpacts(blocklistEntry)
         entryImpact = impacts.first
-        otherCoveringEntries = impacts.dropFirst().map(\.entry)
-    }
-
-    /// Which lists have the entry, and what else blocks the same server.
-    private func entryImpactSummary(_ impact: BlocklistEntryImpact) -> String {
-        let names = impact.sourceNames.prefix(3).map { DisplaySanitizer.plainText($0) }
-        let extra = impact.sourceNames.count - names.count
-        let lists = names.joined(separator: ", ") + (extra > 0 ? " +\(extra)" : "")
-        let state = impact.isDisabled
-            ? String(localized: "Off in \(lists).") : String(localized: "Blocked by \(lists).")
-        guard !otherCoveringEntries.isEmpty else { return state }
-        let others = otherCoveringEntries.prefix(2).map(\.description).joined(separator: ", ")
-            + (otherCoveringEntries.count > 2 ? " +\(otherCoveringEntries.count - 2)" : "")
-        return "\(state) " + String(localized: "Also blocked by the entries \(others).")
+        otherImpacts = Array(impacts.dropFirst())
     }
 
     private func perform(
