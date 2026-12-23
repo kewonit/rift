@@ -112,7 +112,7 @@ struct ActivityPresentation: Sendable {
             var hierarchy = MonitorHierarchyBuilder.build(
                 visible, lens: query.lens, coverages: coverages, context: context
             )
-            if let sort { hierarchy.sort(by: sort.comparator) }
+            if let sort { hierarchy = sort.sorted(hierarchy) }
             try Task.checkCancellation()
             let displayedRows = evaluation.displayed.map(\.source)
             let bounds = query.effectiveTimeWindow(now: now)?.resolvedBounds(

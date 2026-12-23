@@ -7,11 +7,15 @@ import SwiftUI
 struct RiftDecisionButtons: View {
     /// Nil when nothing that can be decided is selected.
     let decide: ((FilterAction) -> Void)?
+    /// Whether the B and A keys work here, which the tooltips then say.
+    var hasKeys = false
 
     var body: some View {
         ControlGroup {
-            Button("Block") { decide?(.deny) }.help("Block the selected rows")
-            Button("Allow") { decide?(.allow) }.help("Allow the selected rows")
+            Button("Block") { decide?(.deny) }
+                .help(hasKeys ? "Block the selected rows (B)" : "Block the selected rows")
+            Button("Allow") { decide?(.allow) }
+                .help(hasKeys ? "Allow the selected rows (A)" : "Allow the selected rows")
         }
         .disabled(decide == nil)
     }

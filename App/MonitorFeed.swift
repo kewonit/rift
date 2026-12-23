@@ -11,10 +11,18 @@ import SwiftUI
 final class MonitorFeed {
     // MARK: Query
     var query: MonitorQueryState {
-        didSet { if query != oldValue { scheduleQueryUpdate() } }
+        didSet {
+            guard query != oldValue else { return }
+            if query.lens != oldValue.lens {
+                ConnectionsGrouping.save(query.lens, for: session)
+                // App and Count each belong to one of the two tables.
+                if sort.column == .app || sort.column == .count { sort = .mostRecent }
+            }
+            scheduleQueryUpdate()
+        }
     }
-    var sort: MonitorHierarchySort = .activity {
-        didSet { if sort != oldValue { scheduleQueryUpdate() } }
+    var sort: MonitorHierarchySort {
+        didSet { if sort != oldValue { requestPresentationRefresh() } }
     }
     /// Decision buckets cost a pass over every row; build them only while the
     /// timeline shows decisions.
@@ -24,6 +32,11 @@ final class MonitorFeed {
     /// The summary also costs a pass over every row; build it only while it shows.
     var wantsSummary = false {
         didSet { if wantsSummary, !oldValue { scheduleQueryUpdate() } }
+    }
+
+    /// First Seen reads saved history, so it loads only while the column shows.
+    var wantsFirstSeen = false {
+        didSet { if wantsFirstSeen, !oldValue { requestPresentationRefresh() } }
     }
 
     // MARK: Presentation
@@ -44,38 +57,32 @@ final class MonitorFeed {
     var loadError: String?
 
     // MARK: Selection and actions
-    var selectionID: String? {
-        didSet { if selectionID != oldValue { selectionDidChange() } }
+    var selection: Set<String> {
+        didSet { if selection != oldValue { selectionDidChange() } }
     }
-    var selectedNode: MonitorHierarchyNode?
+    /// The selected rows, from the top of the list down.
+    var selectedNodes: [MonitorHierarchyNode] = []
+    /// Whether Allow and Block can do anything with the selection.
+    var canDecideSelection = false
     var applyingEventID: String?
-    var pendingManagedListOverride: MonitorHierarchyNode?
-    var pendingRuleRequest: MonitorRuleRequest?
+    var pendingManagedListOverride: MonitorHierarchyNode? { didSet { dialogsChanged() } }
+    var pendingRuleRequest: MonitorRuleRequest? { didSet { dialogsChanged() } }
+    var pendingBulkDecision: MonitorBulkDecision? { didSet { dialogsChanged() } }
     var pendingOverrideChoice: (request: MonitorRuleRequest, breadth: MonitorRuleBreadth, duration: MonitorRuleDuration)?
-    /// While the pointer is over the list, rows keep their places so a click
-    /// can't land on the wrong one.
-    var pointerIsOverList = false {
-        didSet { if oldValue, !pointerIsOverList { requestPresentationRefresh() } }
-    }
-    private(set) var orderIsPaused = false
 
-    var selectedRow: MonitorEventRow? {
-        selectedNode.flatMap(representativeRow(for:))
+    /// One row at a time, for callers that don't deal with several. With
+    /// several selected this is any one of them.
+    var selectionID: String? {
+        get { selection.first }
+        set { selection = newValue.map { [$0] } ?? [] }
     }
 
-    /// The connection a row stands for: its own, or the one a rule would be made from.
-    func representativeRow(for node: MonitorHierarchyNode) -> MonitorEventRow? {
-        guard let id = node.eventID ?? node.ruleSeedEventID else { return nil }
-        return rowLookup[id]
-    }
+    /// The selected row when there's exactly one.
+    var selectedNode: MonitorHierarchyNode? { selectedNodes.count == 1 ? selectedNodes[0] : nil }
 
     var isMinimal: Bool { session.controlPlane.isMinimalActivity }
 
     /// Whether the loaded rows include `id`, even if filters hide it.
-    func loadedRowsContain(_ id: String) -> Bool {
-        source?.snapshot.rows.contains { $0.id == id } == true
-    }
-
     /// Whether a missing requested connection is really gone, rather than
     /// outside what Rift has loaded.
     var rowsAreCompleteForRequest: Bool {
@@ -83,6 +90,9 @@ final class MonitorFeed {
     }
 
     @ObservationIgnored let session: AppSession
+    /// The search, filters and time range from before a requested connection
+    /// widened them.
+    @ObservationIgnored var queryBeforeRequest: MonitorQueryState?
     @ObservationIgnored private let refreshCoordinator = VisualRefreshCoordinator()
     @ObservationIgnored private var queryTask: Task<Void, Never>?
     @ObservationIgnored private var activeQueryRequestID = MonitorQueryRequestID()
@@ -96,6 +106,18 @@ final class MonitorFeed {
     /// App names already on screen. Built from the list rather than every row,
     /// because rows can number 50,000 and this runs about once a second.
     @ObservationIgnored private var knownNames: [ProcessIdentity: String] = [:]
+    @ObservationIgnored private var firstSeen = MonitorFirstSeen()
+    /// The day `firstSeen` was loaded. A new day loads it again.
+    @ObservationIgnored private var firstSeenDay: Date?
+    /// Keeps rows in place while someone uses the list, so a click can't land
+    /// on the wrong one.
+    @ObservationIgnored private var hold = MonitorListHold()
+    @ObservationIgnored private var orderIsBehind = false
+    @ObservationIgnored private var release: Task<Void, Never>?
+    @ObservationIgnored private var pointer: CGPoint?
+    /// What the list on screen was built from. A new sort or filter applies
+    /// at once, even while the list holds still.
+    @ObservationIgnored private var publishedOrder: (query: MonitorQueryState, sort: MonitorHierarchySort)?
 
     private struct SourceCache {
         let snapshot: MonitorRowsSnapshot
@@ -106,9 +128,10 @@ final class MonitorFeed {
 
     init(session: AppSession) {
         self.session = session
-        query = session.savedMapState?.query ?? MonitorQueryState(time: .tenMinutes)
-        sort = session.savedMapState?.sort ?? .activity
-        selectionID = session.savedMapState?.selectionID
+        query = session.savedMapState?.query
+            ?? MonitorQueryState(lens: ConnectionsGrouping.saved, time: .tenMinutes)
+        sort = session.savedMapState?.sort ?? .mostRecent
+        selection = session.savedMapState?.selection ?? []
         selectedEventID = session.savedMapState?.selectedEventID
 #if DEBUG
         now = session.isUIFixture ? MonitorFixtureData.referenceNow : Date()
@@ -128,11 +151,13 @@ final class MonitorFeed {
 
     func stop() {
         session.savedMapState = SavedMapState(
-            query: query, sort: sort, selectionID: selectionID,
+            query: query, sort: sort, selection: selection,
             selectedEventID: selectedEventID
         )
         refreshCoordinator.stop()
         queryTask?.cancel()
+        release?.cancel()
+        release = nil
         if windowIsVisible { session.monitorDidDisappear() }
         if isMinimal { releaseActivity() }
         windowIsVisible = false
@@ -142,6 +167,7 @@ final class MonitorFeed {
     func visibilityChanged(_ visible: Bool) {
         guard visible != windowIsVisible else { return }
         windowIsVisible = visible
+        if !visible { leftWindow() }
         if visible { session.controlPlane.monitorDidAppear() } else { session.monitorDidDisappear() }
         if !visible, isMinimal { releaseActivity() }
         refreshCoordinator.setVisible(visible)
@@ -190,7 +216,66 @@ final class MonitorFeed {
         traffic = .empty
         decisions = DecisionBucketSnapshot(buckets: [], coverage: .gap)
         source = nil; pinnedEventID = nil
-        selectionID = nil; selectedEventID = nil; selectedNode = nil
+        publishedOrder = nil
+        selection = []; selectedEventID = nil
+    }
+
+    // MARK: Holding the list still
+
+    func hold(_ reason: WritableKeyPath<MonitorListHold, Bool>, _ value: Bool) {
+        guard hold[keyPath: reason] != value else { return }
+        hold[keyPath: reason] = value
+        catchUpIfReleased()
+    }
+
+    /// Where the pointer is over the list, or nil once it leaves. Only
+    /// movement counts, so a pointer left there doesn't freeze the list.
+    func pointerMoved(to point: CGPoint?) {
+        guard point != pointer else { return }
+        pointer = point
+        if point == nil {
+            hold.pointerLeft()
+            catchUpIfReleased()
+        } else {
+            hold.movedPointer(at: Date())
+            releaseWhenIdle()
+        }
+    }
+
+    /// The window lost focus or was hidden, so nobody is about to click.
+    func leftWindow() {
+        hold.leftWindow()
+        catchUpIfReleased()
+    }
+
+    /// Selects rows the way a click or an arrow key does.
+    func select(_ ids: Set<String>) {
+        selection = ids
+        hold.usedKeyboard(at: Date())
+        releaseWhenIdle()
+    }
+
+    private func dialogsChanged() {
+        hold(\.dialogIsOpen, pendingRuleRequest != nil || pendingBulkDecision != nil || pendingManagedListOverride != nil)
+    }
+
+    /// Waits until the pointer and keyboard have been still for long enough.
+    /// One task does it, however often the pointer moves.
+    private func releaseWhenIdle() {
+        guard release == nil else { return }
+        release = Task { [weak self] in
+            while let date = self?.hold.release(after: Date()) {
+                do { try await Task.sleep(for: .seconds(date.timeIntervalSinceNow)) } catch { return }
+            }
+            self?.release = nil
+            self?.catchUpIfReleased()
+        }
+    }
+
+    private func catchUpIfReleased() {
+        guard orderIsBehind, !hold.isActive(at: Date()) else { return }
+        orderIsBehind = false
+        requestPresentationRefresh()
     }
 
     // MARK: Refresh
@@ -225,6 +310,7 @@ final class MonitorFeed {
                     window: window, previous: sameRange ? source?.snapshot : nil
                 )
             }
+            if wantsFirstSeen || state.newToday { await loadFirstSeen(now: refreshedNow) }
             let context = searchContext()
             let evaluation = try await MonitorQueryEvaluator.evaluate(
                 rows: snapshot.rows, state: state, now: refreshedNow,
@@ -256,7 +342,7 @@ final class MonitorFeed {
             source = SourceCache(
                 snapshot: snapshot, revision: revision, time: state.time, anchor: state.timeAnchor
             )
-            publish(presentation, evaluation: evaluation, now: refreshedNow)
+            publish(presentation, evaluation: evaluation, order: (state, sort), now: refreshedNow)
             let visibleMapRows = state.country == nil
                 ? presentation.visibleRows : Array(unfiltered.displayed.prefix(limit))
             if mapRows != visibleMapRows { mapRows = visibleMapRows }
@@ -264,7 +350,7 @@ final class MonitorFeed {
             historyCoverage = snapshot.coverage
             pinnedEventID = pinnedID.flatMap { id in evaluation.displayed.contains { $0.id == id } ? id : nil }
             restoreSelection()
-            acceptRequestedSelection()
+            resolveRequestedSelection()
             loadError = nil
             signalFixtureReadiness()
         } catch is CancellationError {
@@ -272,6 +358,13 @@ final class MonitorFeed {
             guard windowIsVisible, !Task.isCancelled, requestID == activeQueryRequestID else { return }
             loadError = String(localized: "Rift couldn’t refresh activity. Showing what it loaded last.")
         }
+    }
+
+    private func loadFirstSeen(now: Date) async {
+        let day = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        guard firstSeenDay != day else { return }
+        firstSeen = await session.controlPlane.monitorFirstSeen()
+        firstSeenDay = day
     }
 
     private func searchContext() -> MonitorSearchContext {
@@ -298,7 +391,8 @@ final class MonitorFeed {
         return MonitorSearchContext(
             displayNames: knownNames,
             countryCode: lookup,
-            countryName: { Locale.autoupdatingCurrent.localizedString(forRegionCode: $0) }
+            countryName: { Locale.autoupdatingCurrent.localizedString(forRegionCode: $0) },
+            firstSeen: firstSeen
         )
     }
 
@@ -307,6 +401,7 @@ final class MonitorFeed {
     private func publish(
         _ presentation: ActivityPresentation,
         evaluation: MonitorQueryEvaluation,
+        order: (query: MonitorQueryState, sort: MonitorHierarchySort),
         now refreshedNow: Date
     ) {
         if now != refreshedNow { now = refreshedNow }
@@ -314,13 +409,24 @@ final class MonitorFeed {
         let more = evaluation.displayed.count > visibleLimit
         if hasMore != more { hasMore = more }
         if displayed != presentation.visibleRows { displayed = presentation.visibleRows }
-        let nextHierarchy = pointerIsOverList
-            ? MonitorHierarchyOrder.keepingPositions(of: hierarchy, in: presentation.hierarchy)
-            : presentation.hierarchy
-        let paused = nextHierarchy.map(\.id) != presentation.hierarchy.map(\.id)
-        if orderIsPaused != paused { orderIsPaused = paused }
-        if hierarchy != nextHierarchy { hierarchy = nextHierarchy }
-        if rowLookup != presentation.rowLookup { rowLookup = presentation.rowLookup }
+        let holds = hold.isActive(at: Date()) && publishedOrder.map { $0 == order } == true
+        publishedOrder = order
+        var nextHierarchy = presentation.hierarchy
+        var nextLookup = presentation.rowLookup
+        if holds {
+            nextHierarchy = MonitorHierarchyOrder.keepingPositions(of: hierarchy, in: nextHierarchy, retainsMissing: true)
+            orderIsBehind = nextHierarchy.map(\.id) != presentation.hierarchy.map(\.id)
+            for id in MonitorHierarchyOrder.retainedEventIDs(in: nextHierarchy, missingFrom: Set(nextLookup.keys)) {
+                nextLookup[id] = rowLookup[id]
+            }
+        }
+        if rowLookup != nextLookup { rowLookup = nextLookup }
+        if hierarchy != nextHierarchy {
+            // Rows move without animation.
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { hierarchy = nextHierarchy }
+        }
         if traffic != presentation.traffic { traffic = presentation.traffic }
         if presentation.includesDecisions, decisions != presentation.decisions {
             decisions = presentation.decisions

@@ -3,163 +3,248 @@ import RiftCore
 import RiftIPC
 import SwiftUI
 
-/// Details and decisions for the selected connection.
+/// What the selected connections are and why they were allowed or blocked.
 struct ConnectionInspectorView: View {
-    let node: MonitorHierarchyNode
-    let row: MonitorEventRow?
-    let applyingEventID: String?
+    let nodes: [MonitorHierarchyNode]
+    /// The connections behind the rows, newest first.
+    let rows: [MonitorEventRow]
     let artworkStore: ApplicationArtworkStore
-    let apply: (FilterAction) -> Void
-    let showRules: () -> Void
-    var ruleSummaries: ([UUID]) async -> [(id: UUID, text: String)] = { _ in [] }
-    var canDecide = false
-    @State private var appliedRules: [(id: UUID, text: String)] = []
-    @State private var developerPolicy: InternetAccessPolicy?
-
-    private var appIdentity: ProcessIdentity? {
-        row.flatMap { $0.event.flow.sourceAppIdentity ?? $0.event.flow.sourceProcessIdentity }
-    }
+    /// The clock relative times count from.
+    let now: Date
+    let showRules: (MonitorHierarchyNode) -> Void
 
     var body: some View {
         ScrollView {
-            content
-                .padding(RiftDesign.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var content: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.m) {
-            header
-            if canDecide {
-                HStack(spacing: 8) {
-                    Button { apply(.allow) } label: {
-                        Label("Allow…", systemImage: "checkmark").frame(maxWidth: .infinity)
-                    }
-                    Button { apply(.deny) } label: {
-                        Label("Block…", systemImage: "xmark").frame(maxWidth: .infinity)
-                    }
-                }
-                .controlSize(.large)
-                .disabled(
-                    applyingEventID.map(node.eventIDs.contains) ?? false
-                        || monitorCoveragePending(node.ruleCoverage.state)
-                )
-                .help(monitorCoveragePending(node.ruleCoverage.state)
-                    ? "Waiting for the filter to apply your last rule change" : "")
-            }
-            VStack(alignment: .leading, spacing: 7) {
-                RiftPropertyRow(title: "Connections") { Text("\(node.aggregate.flowCount)").monospacedDigit() }
-                RiftPropertyRow(title: "Rule") {
-                    Text(node.ruleCoverage.winningRuleSummary ?? monitorCoverageLabel(node.ruleCoverage.state))
-                        .multilineTextAlignment(.trailing)
-                }
-                if let row {
-                    if node.kind != .application, node.kind != .helper {
-                        RiftPropertyRow(title: "App") {
-                            ApplicationNameText(
-                                identity: row.event.flow.sourceAppIdentity ?? row.event.flow.sourceProcessIdentity,
-                                fallback: MonitorQuery.applicationLabel(row),
-                                artworkStore: artworkStore
-                            )
-                            .lineLimit(1)
-                        }
-                    }
-                    RiftPropertyRow(title: "Result") { Text(row.event.outcome == .blocked ? "Blocked" : "Allowed") }
-                    RiftPropertyRow(title: "Because") { Text(row.event.causeSentence).multilineTextAlignment(.trailing) }
-                    if let current = node.ruleCoverage.currentAction {
-                        RiftPropertyRow(title: "From now on") { Text(current == .deny ? "Blocked" : "Allowed") }
-                    }
-                    RiftPropertyRow(title: "Destination") {
-                        Text(MonitorQuery.endpointLabel(row)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    }
-                    RiftPropertyRow(title: "Protocol") { Text(MonitorQuery.protocolLabel(row)) }
-                    RiftPropertyRow(title: "Direction") { Text(row.event.flow.direction == .incoming ? "Incoming" : "Outgoing") }
-                    if let closedAt = row.closedAt {
-                        RiftPropertyRow(title: "Closed") { Text(closedAt.formatted(date: .omitted, time: .shortened)) }
-                    }
-                }
-            }
-            if let identity = row.flatMap({ $0.event.flow.sourceProcessIdentity ?? $0.event.flow.sourceAppIdentity }) {
-                RiftPropertyRow(title: "Signed by") {
-                    Text(ConnectionAlertFacts.signerLabel(for: identity)).multilineTextAlignment(.trailing)
-                }
-            }
-            // The process ID is the one this connection had. It may belong to
-            // another process by now, so it's only shown, never acted on.
-            ForEach(ProcessDetailsPresentation.rows(for: row?.event.processes)) { process in
-                RiftPropertyRow(title: process.title) {
-                    Text(process.value)
-                        .font(process.isPath ? .caption.monospaced() : .callout.monospacedDigit())
-                        .lineLimit(process.isPath ? 3 : 1)
-                        .truncationMode(.middle)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-                        .help(process.isPath ? process.value : "")
-                }
-            }
-            if let row {
-                ConnectionExplanationView(
-                    identity: row.event.flow.sourceProcessIdentity ?? row.event.flow.sourceAppIdentity,
-                    fallbackName: MonitorQuery.applicationLabel(row),
-                    host: row.event.flow.observedHostname?.ascii
-                        ?? row.event.flow.remoteEndpoint?.address.description,
-                    developer: developerPolicy?.explanation(for: InternetAccessPolicyQuery(flow: row.event.flow)),
-                    showsConsequences: true
-                )
-            }
-            if !appliedRules.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Rules that apply").font(.caption).foregroundStyle(.secondary)
-                    ForEach(appliedRules, id: \.id) { rule in
-                        Text(rule.text).font(.callout).lineLimit(2).textSelection(.enabled)
-                    }
-                }
-            }
-            Button(node.ruleCoverage.winningRuleID == nil ? "Show Matching Rules" : "Show This Rule", action: showRules)
-                .buttonStyle(.link)
-                .disabled(node.ruleCoverage.ruleIDs.isEmpty)
-                .help(node.ruleCoverage.ruleIDs.isEmpty ? "No rules match this connection" : "")
-        }
-        .task(id: node.ruleCoverage.ruleIDs) {
-            // The deciding rule comes first.
-            let winner = node.ruleCoverage.winningRuleID
-            let others = node.ruleCoverage.ruleIDs.subtracting(winner.map { [$0] } ?? []).sorted { $0.uuidString < $1.uuidString }
-            appliedRules = await ruleSummaries((winner.map { [$0] } ?? []) + others.prefix(9))
-        }
-        .task(id: appIdentity) {
-            developerPolicy = nil
-            let policy = await DeveloperPolicyStore.shared.policy(for: appIdentity, artworkStore: artworkStore)
-            guard !Task.isCancelled else { return }
-            developerPolicy = policy
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 9) {
-            if let identity = node.presentationIdentity {
-                ApplicationIdentityIcon(
-                    identity: identity,
-                    fallbackSystemName: node.kind == .helper ? "gearshape.2" : "app.dashed",
-                    size: 28,
-                    artworkStore: artworkStore
-                )
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                if node.kind == .application || node.kind == .helper {
-                    ApplicationNameText(
-                        identity: node.presentationIdentity, fallback: node.title, artworkStore: artworkStore
+            VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
+                if nodes.count == 1 {
+                    ConnectionDetailsView(
+                        node: nodes[0], rows: rows, artworkStore: artworkStore, now: now,
+                        showRules: { showRules(nodes[0]) }
                     )
-                    .font(.headline)
                 } else {
-                    Text(node.title).font(.headline)
-                }
-                if let subtitle = node.subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    ConnectionsSelectionView(nodes: nodes, rows: rows)
                 }
             }
-            .accessibilityElement(children: .combine)
+            .labeledContentStyle(RiftInspectorRowStyle())
+            .padding(RiftDesign.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Several rows: how many, and what they add up to.
+private struct ConnectionsSelectionView: View {
+    let nodes: [MonitorHierarchyNode]
+    let rows: [MonitorEventRow]
+
+    var body: some View {
+        let details = MonitorConnectionDetails(rows: rows)
+        let total = MonitorAggregate(rows: rows)
+        Text("\(RiftFormat.count(details.connections)) Connections Selected")
+            .font(.headline)
             .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 7) {
+            LabeledContent("Apps") { Text(RiftFormat.count(details.apps)).monospacedDigit() }
+            LabeledContent("Servers") { Text(RiftFormat.count(details.servers)).monospacedDigit() }
+            LabeledContent("Blocked") { Text(RiftFormat.count(total.denied)).monospacedDigit() }
+            LabeledContent("Received") {
+                RiftBytesText(bytes: total.bytesInbound, partial: total.coverage != .complete)
+            }
+            LabeledContent("Sent") {
+                RiftBytesText(bytes: total.bytesOutbound, partial: total.coverage != .complete)
+            }
+        }
+    }
+}
+
+/// One row: its name, what happened and why, then labels and values.
+private struct ConnectionDetailsView: View {
+    let node: MonitorHierarchyNode
+    let rows: [MonitorEventRow]
+    let artworkStore: ApplicationArtworkStore
+    let now: Date
+    let showRules: () -> Void
+    @AppStorage("connectionDetailsShown") private var showsDetails = false
+    @State private var developerPolicy: InternetAccessPolicy?
+
+    private var newest: MonitorEventRow? { rows.first }
+    private var isApp: Bool { node.kind == .application || node.kind == .helper }
+
+    private var app: ProcessIdentity? {
+        newest.flatMap { $0.event.flow.sourceAppIdentity ?? $0.event.flow.sourceProcessIdentity }
+    }
+
+    var body: some View {
+        let details = MonitorConnectionDetails(rows: rows)
+        VStack(alignment: .leading, spacing: RiftDesign.Spacing.s) {
+            header(details)
+            Text(MonitorDecisionSentence.text(rows: rows, aggregate: node.aggregate, coverage: node.ruleCoverage))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            values(details)
+            rule
+        }
+        if details.apps == 1, let newest {
+            ConnectionExplanationView(
+                identity: newest.event.flow.sourceProcessIdentity ?? newest.event.flow.sourceAppIdentity,
+                fallbackName: MonitorQuery.applicationLabel(newest),
+                host: newest.event.flow.observedHostname?.ascii
+                    ?? newest.event.flow.remoteEndpoint?.address.description,
+                developer: developerPolicy?.explanation(for: InternetAccessPolicyQuery(flow: newest.event.flow)),
+                showsConsequences: true
+            )
+            .task(id: app) {
+                developerPolicy = nil
+                let policy = await DeveloperPolicyStore.shared.policy(for: app, artworkStore: artworkStore)
+                guard !Task.isCancelled else { return }
+                developerPolicy = policy
+            }
+            DisclosureGroup("Details", isExpanded: $showsDetails) {
+                VStack(alignment: .leading, spacing: 7) { processDetails(newest) }
+                    .padding(.top, 7)
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private func header(_ details: MonitorConnectionDetails) -> some View {
+        HStack(spacing: RiftDesign.Spacing.s) {
+            if details.apps == 1, let app {
+                ApplicationIdentityIcon(
+                    identity: node.kind == .helper ? node.presentationIdentity : app,
+                    fallbackSystemName: node.kind == .helper ? "gearshape.2" : "app.dashed",
+                    size: 32, artworkStore: artworkStore
+                )
+            }
+            Group {
+                if isApp {
+                    ApplicationNameText(identity: node.presentationIdentity, fallback: node.title, artworkStore: artworkStore)
+                } else {
+                    Text(title(details))
+                }
+            }
+            .font(.headline)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// A single connection's row is named by its time, so it's named by its
+    /// server here.
+    private func title(_ details: MonitorConnectionDetails) -> String {
+        node.kind == .flow ? details.server ?? node.title : node.title
+    }
+
+    // MARK: Labels and values
+
+    @ViewBuilder
+    private func values(_ details: MonitorConnectionDetails) -> some View {
+        if details.connections > 1 {
+            LabeledContent("Connections") { Text(RiftFormat.count(details.connections)).monospacedDigit() }
+        }
+        if !isApp {
+            if details.apps == 1 {
+                LabeledContent("App") {
+                    ApplicationNameText(
+                        identity: app, fallback: newest.map(MonitorQuery.applicationLabel) ?? "", artworkStore: artworkStore
+                    )
+                }
+            } else {
+                LabeledContent("Apps") { Text(RiftFormat.count(details.apps)).monospacedDigit() }
+            }
+        }
+        if details.servers > 1 {
+            LabeledContent("Servers") { Text(RiftFormat.count(details.servers)).monospacedDigit() }
+        } else if let server = details.server, server != title(details) {
+            text(String(localized: "Server"), server)
+        }
+        if let address = details.address {
+            text(String(localized: "Address"), address)
+        } else if details.servers == 1, details.addresses > 1 {
+            LabeledContent("Addresses") { Text(RiftFormat.count(details.addresses)).monospacedDigit() }
+        }
+        if !details.ports.isEmpty { LabeledContent("Port") { Text(details.ports).monospacedDigit() } }
+        LabeledContent("Protocol") { Text(details.protocols) }
+        if let country = node.country, country != node.title {
+            LabeledContent("Country") { Text(country) }
+        }
+        LabeledContent("Direction") { Text(details.direction) }
+        if node.firstSeen != node.aggregate.lastSeen { time("First Seen", node.firstSeen) }
+        time("Last Seen", node.aggregate.lastSeen)
+        LabeledContent("Received") {
+            RiftBytesText(bytes: node.aggregate.bytesInbound, partial: node.aggregate.coverage != .complete)
+        }
+        LabeledContent("Sent") {
+            RiftBytesText(bytes: node.aggregate.bytesOutbound, partial: node.aggregate.coverage != .complete)
+        }
+    }
+
+    /// A value that can be long, on as many lines as it needs. Nothing in a
+    /// name or path is cut off here.
+    private func text(_ title: String, _ value: String) -> some View {
+        LabeledContent {
+            Text(value)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+        } label: {
+            Text(title).fixedSize()
+        }
+    }
+
+    private func time(_ title: LocalizedStringKey, _ date: Date) -> some View {
+        let isToday = Calendar.autoupdatingCurrent.isDate(date, inSameDayAs: now)
+        return LabeledContent(title) {
+            Text(date.formatted(date: isToday ? .omitted : .abbreviated, time: isToday ? .standard : .shortened))
+                .monospacedDigit()
+        }
+    }
+
+    // MARK: Rule
+
+    @ViewBuilder
+    private var rule: some View {
+        let coverage = node.ruleCoverage
+        text(String(localized: "Rule"), ruleText)
+        if !coverage.ruleIDs.isEmpty {
+            Button(coverage.winningRuleID == nil && coverage.ruleIDs.count > 1 ? "Show Rules" : "Show Rule", action: showRules)
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var ruleText: String {
+        let coverage = node.ruleCoverage
+        if monitorCoveragePending(coverage.state) || coverage.state == .historicalRuleMissing {
+            return monitorCoverageLabel(coverage.state)
+        }
+        if let summary = coverage.winningRuleSummary { return summary }
+        if let word = node.ruleWord { return word }
+        return coverage.ruleIDs.count > 1
+            ? String(localized: "\(coverage.ruleIDs.count) rules") : String(localized: "None")
+    }
+
+    // MARK: Details
+
+    @ViewBuilder
+    private func processDetails(_ row: MonitorEventRow) -> some View {
+        let flow = row.event.flow
+        if let identity = flow.sourceProcessIdentity ?? flow.sourceAppIdentity {
+            text(String(localized: "Signed By"), ConnectionAlertFacts.signerLabel(for: identity))
+        }
+        // The process ID is the one this connection had. It may belong to
+        // another process by now, so it's only shown, never acted on.
+        ForEach(ProcessDetailsPresentation.rows(for: row.event.processes)) { process in
+            text(process.title, process.value)
+        }
+        if flow.sourceAppIdentity != nil, let helper = flow.sourceProcessIdentity, helper != flow.sourceAppIdentity {
+            text(String(localized: "Helper"), DisplaySanitizer.plainText(MonitorQuery.identityLabel(helper)))
+        }
+        LabeledContent("Traffic Counts") {
+            Text(node.aggregate.coverage == .complete ? "Complete" : "At least this much")
         }
     }
 }

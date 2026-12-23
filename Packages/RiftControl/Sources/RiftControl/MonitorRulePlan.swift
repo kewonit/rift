@@ -71,8 +71,44 @@ public enum MonitorRulePlan {
         now: Date,
         makeRule: () throws -> Rule
     ) throws -> MonitorRulePlanResult {
-        let scope = RuleWorkspaceQueryContext(configuration: configuration, now: now)
-        let matching = configuration.rules.filter {
+        let proposal: Proposal
+        switch try propose(
+            action: action, priority: priority, target: target, rules: configuration.rules,
+            scope: RuleWorkspaceQueryContext(configuration: configuration, now: now),
+            expiresAt: expiresAt, now: now, makeRule: makeRule
+        ) {
+        case .success(let value): proposal = value
+        case .failure(let conflict): return .permanentRuleConflict(ruleID: conflict.ruleID)
+        }
+        let result = matcher(for: proposal.rules)(flow, configuration, now)
+        guard result.filter.action == action else {
+            return .overridden(by: result.filter.winningRuleID)
+        }
+        guard proposal.isChange else { return .alreadyDecided(ruleID: result.filter.winningRuleID) }
+        return .changed(rules: proposal.rules, affectedRuleIDs: proposal.affected)
+    }
+
+    struct Proposal {
+        let rules: [Rule]
+        let affected: Set<UUID>
+        /// False when the rules already have what this needs.
+        let isChange: Bool
+    }
+
+    struct PermanentRuleConflict: Error { let ruleID: UUID }
+
+    /// The rules with this change made, before checking what decides.
+    static func propose(
+        action: FilterAction,
+        priority: RulePriority,
+        target: MonitorRuleTarget,
+        rules: [Rule],
+        scope: RuleWorkspaceQueryContext,
+        expiresAt: Date?,
+        now: Date,
+        makeRule: () throws -> Rule
+    ) throws -> Result<Proposal, PermanentRuleConflict> {
+        let matching = rules.filter {
             target.describes($0) && isEditable($0) && scope.includes($0)
         }
         let wanted = RuleAction.filter(action)
@@ -84,7 +120,7 @@ public enum MonitorRulePlan {
         if let conflict = permanent.first(where: {
             $0.action != wanted && rank($0.priority) >= rank(priority)
         }) {
-            return .permanentRuleConflict(ruleID: conflict.id)
+            return .failure(PermanentRuleConflict(ruleID: conflict.id))
         }
         let editable = temporary ? matching.filter { $0.expiresAt != nil } : matching
         // A permanent rule that already does this, at a high enough priority,
@@ -100,7 +136,7 @@ public enum MonitorRulePlan {
         }
         let addsRule = editable.isEmpty && !covered
         let ids = Set(needsChange.map(\.id))
-        var proposed = try configuration.rules.map { rule in
+        var proposed = try rules.map { rule in
             guard ids.contains(rule.id) else { return rule }
             return try RuleMutation.edited(
                 rule,
@@ -127,14 +163,7 @@ public enum MonitorRulePlan {
             proposed.append(rule)
             affected.insert(rule.id)
         }
-        let result = decision(for: flow, rules: proposed, configuration: configuration, now: now)
-        guard result.filter.action == action else {
-            return .overridden(by: result.filter.winningRuleID)
-        }
-        if !addsRule, needsChange.isEmpty {
-            return .alreadyDecided(ruleID: result.filter.winningRuleID)
-        }
-        return .changed(rules: proposed, affectedRuleIDs: affected)
+        return .success(Proposal(rules: proposed, affected: affected, isChange: addsRule || !needsChange.isEmpty))
     }
 
     private static func rank(_ priority: RulePriority) -> Int {
@@ -152,20 +181,20 @@ public enum MonitorRulePlan {
 
     /// Pause Rules bypasses rules entirely, so rules are judged as they'd
     /// apply once they're switched back on.
-    private static func decision(
-        for flow: FlowDescriptor,
-        rules: [Rule],
-        configuration: PolicyConfigurationDraft,
-        now: Date
-    ) -> Decision {
-        let context = MatchContext(
-            activeProfileID: configuration.activeProfileID,
-            enabledLocalGroupIDs: configuration.enabledLocalGroupIDs,
-            authorizedUID: configuration.authorizedUID,
-            policyTime: PolicyTime(now: now, expiryMetadata: .available(alreadyExpired: []))
-        )
-        let mode: OperationMode = configuration.operationMode == .filterOff
-            ? .silentAllow : configuration.operationMode
-        return CompiledRuleMatcher(rules: rules).decision(for: flow, context: context, mode: mode)
+    static func matcher(
+        for rules: [Rule]
+    ) -> (FlowDescriptor, PolicyConfigurationDraft, Date) -> Decision {
+        let matcher = CompiledRuleMatcher(rules: rules)
+        return { flow, configuration, now in
+            let context = MatchContext(
+                activeProfileID: configuration.activeProfileID,
+                enabledLocalGroupIDs: configuration.enabledLocalGroupIDs,
+                authorizedUID: configuration.authorizedUID,
+                policyTime: PolicyTime(now: now, expiryMetadata: .available(alreadyExpired: []))
+            )
+            let mode: OperationMode = configuration.operationMode == .filterOff
+                ? .silentAllow : configuration.operationMode
+            return matcher.decision(for: flow, context: context, mode: mode)
+        }
     }
 }

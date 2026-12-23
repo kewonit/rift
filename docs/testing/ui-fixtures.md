@@ -14,6 +14,8 @@ Add `--ui-fixture-state <state>` to review a specific state:
 - `empty`
 - `burst` (streams four new connections a second, for profiling)
 - `denied`
+- `long-names` (long server names, an app in several countries, a mixed
+  decision and more items to review)
 - `unresolved`
 - `missing-origin`
 - `rules-failure`
@@ -35,7 +37,7 @@ real menu over that window: `menu` for the whole menu, or `mode`, `profile`,
 
 Other preview options:
 
-- `--ui-fixture-page rules` or `--ui-fixture-page status` opens that page.
+- `--ui-fixture-page <page>` opens `review`, `rules` or `status`.
 - `--ui-fixture-table` opens the Map page with the connection table expanded.
 - `--ui-fixture-select` selects a connection, which opens the inspector.
 - `--ui-fixture-alert` shows a connection alert for a sample request in the main
@@ -80,6 +82,18 @@ Other preview options:
   action path, `undo` also undoes it, and `chooser` stops at the scope chooser.
 - `--ui-fixture-country <code>` starts the Map narrowed to one country, such as
   `JP`, as if its marker was clicked.
+- `--ui-fixture-group <grouping>` groups the connections by `app`, `server`,
+  `domain` or `country`, or lists them one by one with `none`.
+- `--ui-fixture-filter <filters>` starts with filters on, separated by commas:
+  `blocked`, `allowed`, `outgoing`, `new` (New Today) and `month` (last 30 days).
+- `--ui-fixture-search <text>` starts with text in the search field.
+- `--ui-fixture-all-columns` shows the Count, Rule and First Seen columns.
+- `--ui-fixture-select-count <number>` selects that many rows from the top, on
+  the Map or Review page.
+- `--ui-fixture-decide ask` opens the confirmation for blocking the selected
+  rows, and `apply` blocks them. On Review, `not-now` hides them. Use it with
+  `--ui-fixture-select-count`.
+- `--ui-fixture-expand` opens every app on the Review page.
 - `--ui-fixture-past` starts the Map on the previous time range.
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-rule <state>` shows one rule sheet or the rule inspector by
@@ -101,12 +115,15 @@ Other preview options:
 
 macOS reads launch arguments as `-key value` pairs, and treats a leftover word
 as a document to open, which stops the window from appearing. Put options that
-take a value first, for example:
+take a value first and the others last, for example:
 
 ```sh
 open -n .build/DerivedData/Build/Products/Debug/Rift.app --args \
   -ApplePersistenceIgnoreState YES --ui-fixture-state burst --ui-fixture --ui-fixture-dark
 ```
+
+Saved settings also work as options: `-liveMapSummaryShown YES` opens the
+Map's inspector and `-reviewInspectorShown YES` opens the one on Review.
 
 `-ApplePersistenceIgnoreState YES` stops macOS from restoring a previous
 preview's window state.

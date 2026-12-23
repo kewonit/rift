@@ -78,19 +78,15 @@ import Testing
     let display = MonitorQuery.filter(rows, search: "", lens: .hostname)
     let nodes = MonitorHierarchyBuilder.build(display, lens: .hostname, coverages: [:])
     #expect(nodes.count == 4)
-    #expect(Set(nodes.map(\.title)) == Set([
-        "api.example.co.uk", "www.example.co.uk", "203.0.113.10", "Hostname unavailable",
-    ].map { DisplaySanitizer.plainText($0) }))
+    #expect(nodes.filter { $0.kind == .hostname }.map(\.title).sorted() == [
+        "203.0.113.10", "api.example.co.uk", "www.example.co.uk",
+    ].map { DisplaySanitizer.plainText($0) })
     #expect(Set(nodes.map(\.id)).count == 4)
-    let unavailable = try #require(nodes.first {
-        $0.title == DisplaySanitizer.plainText("Hostname unavailable")
-    })
-    #expect(unavailable.children?.first?.kind == .address)
-    #expect(unavailable.children?.first?.title == DisplaySanitizer.plainText("203.0.113.10"))
-    let numericHostname = try #require(nodes.first {
-        $0.title == DisplaySanitizer.plainText("203.0.113.10")
-    })
-    #expect(numericHostname.children?.first?.kind == .application)
+    // A connection without a name is listed by its address, apart from a
+    // name that reads the same.
+    let address = try #require(nodes.first { $0.kind == .address })
+    #expect(address.title == DisplaySanitizer.plainText("203.0.113.10"))
+    #expect(nodes.allSatisfy { $0.children?.first?.kind == .application })
 }
 
 @Test func monitorHierarchyNeverMergesSameLabelAcrossTeams() throws {

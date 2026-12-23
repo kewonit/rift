@@ -122,6 +122,7 @@ private func connection(
         let text = MonitorRuleScope.title(breadth, domain: "example.test")
             + MonitorRuleScope.phrase(breadth, host: "example.test")
         #expect(!text.lowercased().contains("protocol"))
+        #expect(!text.lowercased().contains("destination"))
     }
 }
 

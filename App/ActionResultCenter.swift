@@ -13,18 +13,38 @@ final class ActionResultCenter {
         let message: String
         let tone: Tone
         let ruleIDs: Set<UUID>
-        let offersUndo: Bool
+        /// Reverses something that isn't a rule change.
+        let undo: (@MainActor () -> Void)?
+        /// The generation of the rule change this line is about, when it can
+        /// be undone.
+        fileprivate let change: UInt64?
+        fileprivate let ruleChanges: RuleChangeHistory
+
+        /// Undo reverses the newest rule change, so a line stops offering it
+        /// once another is saved, even one that posts no line of its own.
+        @MainActor var offersUndo: Bool { ruleChanges.isNewest(change) }
+
+        static func == (lhs: Result, rhs: Result) -> Bool { lhs.id == rhs.id }
     }
 
     private(set) var current: Result?
+    @ObservationIgnored private let ruleChanges: RuleChangeHistory
     @ObservationIgnored private var clearTask: Task<Void, Never>?
     @ObservationIgnored private var lockNoticeUntil: Date?
 
+    init(ruleChanges: RuleChangeHistory) { self.ruleChanges = ruleChanges }
+
+    /// - Parameter offersUndo: the line is about the rule change that just
+    ///   finished, and can undo it.
+    /// - Parameter saved: the change the line is about, when another one may
+    ///   have finished since.
     func post(
         _ message: String,
         tone: Result.Tone = .success,
         ruleIDs: Set<UUID> = [],
-        offersUndo: Bool = false
+        offersUndo: Bool = false,
+        saved: RuleChangeHistory.Saved? = nil,
+        undo: (@MainActor () -> Void)? = nil
     ) {
         // When the lock refuses a change, the page that asked often follows
         // with its own "couldn't change" line. The lock's reason stays.
@@ -33,7 +53,10 @@ final class ActionResultCenter {
         } else if tone == .failure, let until = lockNoticeUntil, Date() < until {
             return
         }
-        let result = Result(message: message, tone: tone, ruleIDs: ruleIDs, offersUndo: offersUndo)
+        let result = Result(
+            message: message, tone: tone, ruleIDs: saved?.ruleIDs ?? ruleIDs, undo: undo,
+            change: saved.map(\.generation) ?? (offersUndo ? ruleChanges.finished : nil), ruleChanges: ruleChanges
+        )
         current = result
         AccessibilityNotification.Announcement(message).post()
         clearTask?.cancel()
@@ -63,7 +86,9 @@ struct ActionResultBar: View {
         if let result = center.current {
             Divider()
             RiftMessageBar(message: result.message, kind: result.tone == .success ? .information : .problem) {
-                if result.offersUndo, controller.canUndoRuleChange {
+                if let undo = result.undo {
+                    Button("Undo") { center.dismiss(); undo() }
+                } else if result.offersUndo, controller.canUndoRuleChange {
                     Button(controller.ruleChanges.isRedo ? "Redo" : "Undo") { session.undoRuleChange() }
                 }
                 if !result.ruleIDs.isEmpty {

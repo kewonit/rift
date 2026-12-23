@@ -34,7 +34,7 @@ final class ControlPlaneController {
     private(set) var visualActivityRevision: UInt64 = 0
     var currentMode: OperationMode = .silentAllow
     let ruleChanges = RuleChangeHistory()
-    let actionResults = ActionResultCenter()
+    @ObservationIgnored private(set) lazy var actionResults = ActionResultCenter(ruleChanges: ruleChanges)
     @ObservationIgnored var recentDenyUntil: Date?
     var recentDenyVisible = false
     var persistentHistoryEnabled = false
@@ -129,7 +129,7 @@ final class ControlPlaneController {
 #if DEBUG
     var fixtureTask: Task<Void, Never>?
     var fixtureRuleActions: [String: FilterAction] = [:]
-    var fixtureLastRuleRowID: String?
+    var fixtureLastRuleRowIDs: Set<String> = []
 #endif
 
     func start() async {

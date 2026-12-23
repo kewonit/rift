@@ -5,69 +5,60 @@ import SwiftUI
 /// up to.
 struct MonitorSummaryView: View {
     let summary: MonitorSummary
-    let isViewingPast: Bool
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.m) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Summary").font(.headline)
-                    Text(isViewingPast ? "Connections in the list, for the time shown" : "Connections in the list")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
+                Text("Summary")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 if summary.connections == 0 {
-                    Text("No connections to sum up.")
-                        .foregroundStyle(.secondary)
+                    Text("No connections.").foregroundStyle(.secondary)
                 } else {
-                    counts
-                    list("Most Active Apps", summary.topApps)
-                    list("Most Active Hostnames", summary.topHostnames)
-                    list("Most Active Countries", summary.topCountries)
+                    totals
+                    list("Top Apps", summary.topApps)
+                    list("Top Servers", summary.topHostnames)
+                    list("Top Countries", summary.topCountries)
                 }
             }
+            .labeledContentStyle(RiftInspectorRowStyle())
             .padding(RiftDesign.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var counts: some View {
+    private var totals: some View {
         VStack(alignment: .leading, spacing: 7) {
-            row("Connections", summary.connections)
-            row("Apps", summary.apps)
-            row("Hostnames", summary.hostnames)
-            row("Blocked", summary.blocked)
-            row("No rule applied", summary.undecided)
-            row("Incoming", summary.incoming)
-            RiftPropertyRow(title: "Received") { RiftBytesText(bytes: summary.bytesInbound) }
-            RiftPropertyRow(title: "Sent") { RiftBytesText(bytes: summary.bytesOutbound) }
+            count("Connections", summary.connections)
+            count("Apps", summary.apps)
+            count("Servers", summary.hostnames)
+            count("Blocked", summary.blocked)
+            count("No Rule", summary.undecided)
+            if summary.incoming > 0 { count("Incoming", summary.incoming) }
+            LabeledContent("Received") { RiftBytesText(bytes: summary.bytesInbound) }
+            LabeledContent("Sent") { RiftBytesText(bytes: summary.bytesOutbound) }
         }
     }
 
-    private func row(_ title: LocalizedStringKey, _ value: Int) -> some View {
-        RiftPropertyRow(title: title) { Text(RiftFormat.count(value)).monospacedDigit() }
+    private func count(_ title: LocalizedStringKey, _ value: Int) -> some View {
+        LabeledContent(title) { Text(RiftFormat.count(value)).monospacedDigit() }
     }
 
     @ViewBuilder
     private func list(_ title: LocalizedStringKey, _ entries: [MonitorSummary.Entry]) -> some View {
         if !entries.isEmpty {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                 ForEach(entries) { entry in
                     HStack(spacing: RiftDesign.Spacing.s) {
-                        Text(entry.title).lineLimit(1).truncationMode(.middle)
+                        Text(entry.title).lineLimit(1).truncationMode(.head).help(entry.title)
                         Spacer(minLength: RiftDesign.Spacing.s)
-                        Text(detail(entry)).foregroundStyle(.secondary).monospacedDigit()
+                        Text(RiftFormat.count(entry.connections)).monospacedDigit()
                     }
                     .font(.callout)
                     .accessibilityElement(children: .combine)
                 }
             }
         }
-    }
-
-    private func detail(_ entry: MonitorSummary.Entry) -> String {
-        let count = RiftFormat.count(entry.connections)
-        return entry.blocked == 0 ? count : String(localized: "\(count), \(RiftFormat.count(entry.blocked)) blocked")
     }
 }

@@ -20,6 +20,7 @@ extension ControlPlaneController {
         // A preview has no rules to save to, so it only takes the answer.
         if isUIFixture {
             try await answerOnce(prompt, action: action)
+            ruleChanges.noteChange()
             return .enforced(backupFailed: false)
         }
 #endif
@@ -70,6 +71,7 @@ extension ControlPlaneController {
             before: draft.rules, after: updated.rules,
             generation: desired.tuple.generation, isRedo: false
         )
+        defer { ruleChanges.finish(desired.tuple.generation) }
         return await finishSavedMutation(
             desired, lineageID: draft.lineageID, backupTime: now
         )

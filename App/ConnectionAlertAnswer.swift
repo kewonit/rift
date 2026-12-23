@@ -211,6 +211,7 @@ final class ConnectionAlertAnswer {
                 prompt, action: action, duration: choices.lifetime.duration, profileID: profileID,
                 destinationScope: choices.destination.ruleScope, allowSystemOwner: systemConfirmed, note: note
             )
+            let saved = controller.ruleChanges.saved
             isDelivered = true
             remember(prompt)
             message = Message(text: result.message, isProblem: result.requiresAttention)
@@ -224,8 +225,7 @@ final class ConnectionAlertAnswer {
             controller.actionResults.post(
                 result.requiresAttention ? "\(sentence) \(result.message)" : sentence,
                 tone: result.requiresAttention ? .pending : .success,
-                ruleIDs: controller.ruleChanges.plan?.affectedRuleIDs ?? [],
-                offersUndo: true
+                saved: saved
             )
         } catch {
             message = Message(text: String(localized: "Rift couldn’t save the rule. Try again, or choose Only This Time."), isProblem: true)

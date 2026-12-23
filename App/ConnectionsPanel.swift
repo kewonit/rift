@@ -3,99 +3,150 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
-/// The connections pane under the map: one slim bar of filters over the table.
+/// The connections pane under the map: a bar with the count, grouping and
+/// filters, over the table.
 struct ConnectionsPanel: View {
     @Bindable var feed: MonitorFeed
     let artworkStore: ApplicationArtworkStore
-    let mapHidden: Bool
-    let toggleMap: () -> Void
-    @AppStorage("connectionsLogShown") private var showsLog = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            ConnectionsBar(feed: feed)
             Divider()
-            if showsLog {
+            if feed.query.lens == .ungrouped {
                 ConnectionLogView(feed: feed, artworkStore: artworkStore)
             } else {
                 ConnectionsTable(feed: feed, artworkStore: artworkStore)
-                    .overlay(alignment: .bottom) { orderPausedNote }
             }
             if feed.hasMore {
                 Divider()
                 Button("Show More Connections") { feed.loadMore() }
-                    .buttonStyle(.borderless)
                     .controlSize(.small)
                     .padding(.vertical, RiftDesign.Spacing.s)
             }
         }
+        .background(SearchFieldHelp(text: Self.searchHelp))
+        .modifier(BulkDecisionConfirmation(decision: $feed.pendingBulkDecision, apply: feed.apply))
+#if DEBUG
+        .task { await FixturePreviewOptions.drive(feed) }
+#endif
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
-            HStack(spacing: RiftDesign.Spacing.m) {
-                HStack(alignment: .firstTextBaseline, spacing: RiftDesign.Spacing.xs + 2) {
-                    Text("Connections").font(.headline)
-                    if feed.displayedCount > 0 {
-                        Text(RiftFormat.count(feed.displayedCount))
-                            .font(.callout.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+    private static var searchHelp: String {
+        String(localized: """
+        Search by app, server, country or address. To search one field, use \
+        app:, process:, host:, domain:, ip:, port:, proto:, country:, decision: or direction:. \
+        For example, app:Safari port:443
+        """)
+    }
+}
+
+/// Asks once before several rows are allowed or blocked, on the Map and the
+/// Review page.
+struct BulkDecisionConfirmation: ViewModifier {
+    @Binding var decision: MonitorBulkDecision?
+    let apply: (MonitorBulkDecision) -> Void
+    @State private var keyMonitor: Any?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            decision?.title ?? "",
+            isPresented: Binding(get: { decision != nil }, set: { if !$0 { decision = nil } }),
+            titleVisibility: .visible,
+            presenting: decision
+        ) { decision in
+            Button(decision.verb) { apply(decision) }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        } message: { decision in
+            Text(decision.message)
+        }
+        .onChange(of: decision != nil) { _, isOpen in isOpen ? ignoreHeldKeys() : stopIgnoringHeldKeys() }
+        .onDisappear(perform: stopIgnoringHeldKeys)
+    }
+
+    /// Return confirms only when it's pressed while the dialog is open, not
+    /// when it's still held down from before.
+    private func ignoreHeldKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { $0.isARepeat ? nil : $0 }
+    }
+
+    private func stopIgnoringHeldKeys() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+}
+
+/// How many connections show, how they're grouped, and which filters are on.
+private struct ConnectionsBar: View {
+    @Bindable var feed: MonitorFeed
+
+    var body: some View {
+        HStack(spacing: RiftDesign.Spacing.m) {
+            Text(feed.displayedCount == 1 ? "1 connection" : "\(RiftFormat.count(feed.displayedCount)) connections")
+                .monospacedDigit()
+                .fixedSize()
                 .accessibilityAddTraits(.isHeader)
-                ConnectionFilterBar(feed: feed, showsLog: showsLog)
-                if feed.loading { ProgressView().controlSize(.small) }
-                Button { showsLog.toggle() } label: {
-                    Label(
-                        showsLog ? "Show Groups" : "Show Log",
-                        systemImage: showsLog ? "list.bullet.indent" : "list.bullet.rectangle"
-                    )
-                    .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-                .help(showsLog ? "Group connections by app, destination, domain or country" : "List every connection in order, newest first")
-                Button(action: toggleMap) {
-                    Label(
-                        mapHidden ? "Show Map" : "Hide Map",
-                        systemImage: mapHidden
-                            ? "arrow.down.right.and.arrow.up.left"
-                            : "arrow.up.left.and.arrow.down.right"
-                    )
-                    .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-                .help(mapHidden ? "Show the map (⌘T)" : "Hide the map to see more connections (⌘T)")
+            Picker("Group", selection: $feed.query.lens) {
+                ForEach(MonitorLens.allCases) { Text($0.groupTitle).tag($0) }
             }
-            if feed.query.isViewingPast {
-                HStack(spacing: RiftDesign.Spacing.s) {
-                    Label("Viewing past activity", systemImage: "clock.arrow.circlepath")
-                        .font(.callout)
-                    Spacer(minLength: 0)
-                    Button("Back to Live") { feed.query.showNow() }
-                        .controlSize(.small)
-                }
-                .transition(.opacity)
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .help("Group connections")
+            ConnectionsFilterMenu(feed: feed)
+            if let filters {
+                Text(filters)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(filters)
+                Button("Clear") { feed.query.clearFilters() }
+                    .help("Show every connection again")
             }
+            Spacer(minLength: 0)
+            if feed.loading { ProgressView().controlSize(.small) }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: RiftDesign.Motion.press), value: feed.query.isViewingPast)
         .padding(.horizontal, RiftDesign.Spacing.m)
-        .padding(.vertical, RiftDesign.Spacing.s)
+        .padding(.vertical, RiftDesign.Spacing.xs + 2)
     }
 
-    @ViewBuilder
-    private var orderPausedNote: some View {
-        if feed.orderIsPaused {
-            Text("Order paused while you point at the list")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, RiftDesign.Spacing.s)
-                .padding(.vertical, RiftDesign.Spacing.xxs)
-                .riftNoteBackground(Capsule())
-                .padding(.bottom, RiftDesign.Spacing.xs)
-                .allowsHitTesting(false)
+    private var filters: String? {
+        MonitorFilterSummary.text(for: feed.query, now: feed.now) {
+            Locale.autoupdatingCurrent.localizedString(forRegionCode: $0)
         }
+    }
+}
+
+private struct ConnectionsFilterMenu: View {
+    @Bindable var feed: MonitorFeed
+
+    var body: some View {
+        Menu("Filter") {
+            Picker("Decision", selection: $feed.query.decision) {
+                ForEach(MonitorDecisionFilter.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Toggle("New Today", isOn: Binding(
+                get: { feed.query.newToday }, set: { feed.query.showOnlyNewToday($0) }
+            ))
+            .disabled(feed.isMinimal)
+            .help("Servers an app connected to for the first time today")
+            Divider()
+            Picker("Direction", selection: $feed.query.direction) {
+                ForEach(MonitorDirectionFilter.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Network", selection: $feed.query.locality) {
+                ForEach(MonitorLocalityFilter.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Owner", selection: $feed.query.owner) {
+                ForEach(MonitorOwnerFilter.allCases) { Text($0.title).tag($0) }
+            }
+        }
+        .fixedSize()
+        .help("Filter connections")
     }
 }
 
@@ -104,15 +155,14 @@ struct ConnectionsEmptyState: View {
     @Bindable var feed: MonitorFeed
 
     private var isFiltered: Bool {
-        !feed.query.search.isEmpty || feed.query.country != nil || feed.query.startsAt != nil
-            || feed.query.decision != .all
-            || feed.query.direction != .all || feed.query.locality != .all || feed.query.owner != .all
+        !feed.query.search.isEmpty
+            || MonitorFilterSummary.text(for: feed.query, now: feed.now, countryName: { $0 }) != nil
     }
 
     var body: some View {
         if !feed.session.protectionStatus.canShowActivity {
             ContentUnavailableView {
-                Label("No Connections to Show", systemImage: "network.slash")
+                Label("No Connections", systemImage: "network.slash")
             } description: {
                 Text("Rift can’t see connections until the network filter is on.")
             } actions: {
@@ -122,13 +172,13 @@ struct ConnectionsEmptyState: View {
             ContentUnavailableView {
                 Label("No Matches", systemImage: "magnifyingglass")
             } description: {
-                Text("Nothing matches your search and filters.")
+                Text("No connections match your search and filters.")
             } actions: {
-                Button("Clear Filters") { feed.query.clearExcludingFilters() }
+                Button("Clear Search and Filters") { feed.query.clearExcludingFilters() }
             }
         } else if feed.isMinimal {
             ContentUnavailableView(
-                "Waiting for Connections",
+                "No Connections",
                 systemImage: "network",
                 description: Text("New connections appear while this window is open. They aren’t saved.")
             )
@@ -142,197 +192,42 @@ struct ConnectionsEmptyState: View {
     }
 }
 
-/// Group, filter and sort, as labeled menus.
-struct ConnectionFilterBar: View {
-    @Bindable var feed: MonitorFeed
-    var showsLog = false
+/// Sets the toolbar search field's tooltip, which `searchable` has no way to do.
+private struct SearchFieldHelp: NSViewRepresentable {
+    let text: String
 
-    private var activeFilterCount: Int {
-        [feed.query.decision != .all, feed.query.direction != .all,
-         feed.query.locality != .all, feed.query.owner != .all].filter { $0 }.count
-    }
+    final class Probe: NSView {
+        var text = ""
 
-    var body: some View {
-        HStack(spacing: RiftDesign.Spacing.s) {
-            Menu {
-                Picker("Group By", selection: $feed.query.lens) {
-                    ForEach(MonitorLens.allCases) { Text($0.groupTitle).tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text("By \(feed.query.lens.groupTitle)")
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // The toolbar gets its items after the page's views are in the window.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.apply()
             }
-            .help("Group connections")
-            .disabled(showsLog)
-            Menu {
-                Picker("Decision", selection: $feed.query.decision) {
-                    ForEach(MonitorDecisionFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Direction", selection: $feed.query.direction) {
-                    ForEach(MonitorDirectionFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Network", selection: $feed.query.locality) {
-                    ForEach(MonitorLocalityFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Owner", selection: $feed.query.owner) {
-                    ForEach(MonitorOwnerFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Divider()
-                Button("Clear Filters") {
-                    feed.query.decision = .all
-                    feed.query.direction = .all
-                    feed.query.locality = .all
-                    feed.query.owner = .all
-                }
-                .disabled(activeFilterCount == 0)
-            } label: {
-                Text(activeFilterCount == 0 ? "Filter" : "Filter (\(activeFilterCount))")
-            }
-            .help("Filter connections")
-            if let startsAt = feed.query.startsAt {
-                Button {
-                    feed.query.startsAt = nil
-                } label: {
-                    Label(
-                        "Since \(startsAt.formatted(date: .omitted, time: .shortened))",
-                        systemImage: "xmark.circle.fill"
-                    )
-                    .lineLimit(1)
-                }
-                .buttonStyle(.borderless)
-                .help("Show earlier connections again")
-            }
-            if let country = feed.query.country {
-                Button {
-                    feed.query.country = nil
-                } label: {
-                    Label(
-                        Locale.autoupdatingCurrent.localizedString(forRegionCode: country) ?? country,
-                        systemImage: "xmark.circle.fill"
-                    )
-                    .lineLimit(1)
-                }
-                .buttonStyle(.borderless)
-                .help("Show every country again")
-            }
-            Menu {
-                Picker("Sort By", selection: $feed.sort) {
-                    ForEach(MonitorHierarchySort.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(feed.sort.title)
-            }
-            .help(showsLog ? "The log is always newest first" : "Sort connections")
-            .disabled(showsLog)
-            Spacer(minLength: 0)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize(horizontal: false, vertical: true)
-        .controlSize(.small)
-        .font(.callout)
-    }
-}
 
-extension MonitorLens {
-    var groupTitle: String {
-        switch self {
-        case .application: String(localized: "App")
-        case .hostname: String(localized: "Destination")
-        case .domain: String(localized: "Domain")
-        case .country: String(localized: "Country")
+        private func apply() {
+            guard let window else { return }
+            let field = window.toolbar?.items.lazy.compactMap { ($0 as? NSSearchToolbarItem)?.searchField }.first
+                ?? window.contentView?.superview.flatMap(Self.searchField)
+            field?.toolTip = text
         }
-    }
-}
 
-/// The overall decision for a group of connections.
-extension MonitorAggregate {
-    var decision: RiftDecision {
-        if denied > 0 { return allowed == 0 && unresolved == 0 ? .denied : .mixed }
-        if unresolved > 0, allowed == 0 { return .byDefault }
-        return .allowed
-    }
-
-    var totalBytes: UInt64? {
-        guard bytesInbound != nil || bytesOutbound != nil else { return nil }
-        let (sum, overflow) = (bytesInbound ?? 0).addingReportingOverflow(bytesOutbound ?? 0)
-        return overflow ? .max : sum
-    }
-}
-
-struct ConnectionIdentityIcon: View {
-    let node: MonitorHierarchyNode
-    let row: MonitorEventRow?
-    let artworkStore: ApplicationArtworkStore
-    let size: CGFloat
-
-    var body: some View {
-        if node.kind == .application || node.kind == .helper {
-            ApplicationIdentityIcon(
-                identity: node.presentationIdentity,
-                fallbackSystemName: node.kind == .helper ? "gearshape.2" : "app.dashed",
-                size: size,
-                artworkStore: artworkStore
-            )
-        } else if node.kind == .flow, let row {
-            RiftDecisionBadge(decision: row.decision).frame(width: size)
-        } else {
-            Image(systemName: symbol(for: node.kind))
-                .foregroundStyle(.secondary)
-                .frame(width: size)
-                .accessibilityHidden(true)
+        private static func searchField(in view: NSView) -> NSSearchField? {
+            if let field = view as? NSSearchField { return field }
+            return view.subviews.lazy.compactMap { searchField(in: $0) }.first
         }
     }
 
-    private func symbol(for kind: MonitorHierarchyKind) -> String {
-        switch kind {
-        case .route: "arrow.left.arrow.right"
-        case .hostname: "globe"
-        case .country: "flag"
-        default: "network"
-        }
-    }
-}
-
-struct ConnectionContextMenu: View {
-    let canDecide: () -> Bool
-    let disabled: Bool
-    let hasRules: Bool
-    let apply: (FilterAction) -> Void
-    let showRules: () -> Void
-    var copyText: String?
-    var hostname: String?
-    var hide: (() -> Void)?
-    /// Narrows the list to this row's app or destination.
-    var focus: (title: String, run: () -> Void)?
-
-    var body: some View {
-        if canDecide() {
-            Button("Allow…") { apply(.allow) }.disabled(disabled)
-            Button("Block…") { apply(.deny) }.disabled(disabled)
-            Divider()
-        }
-        if let focus {
-            Button(focus.title, action: focus.run)
-        }
-        Button("Show Matching Rules", action: showRules).disabled(!hasRules)
-        if let hide {
-            Button("Hide Connections Like This", action: hide)
-                .disabled(disabled)
-                .help("Leaves this app’s connections to this host out of the Map and history. They’re still filtered.")
-        }
-        Divider()
-        Button("Copy") { copy(copyText) }.disabled(copyText == nil)
-        if let hostname {
-            Button("Copy Hostname") { copy(hostname) }
-        }
+    func makeNSView(context: Context) -> Probe {
+        let view = Probe()
+        view.text = text
+        return view
     }
 
-    private func copy(_ text: String?) {
-        guard let text else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
+    func updateNSView(_ view: Probe, context: Context) { view.text = text }
 }
 
 extension MonitorEventRow {
@@ -349,9 +244,8 @@ extension MonitorEventRow {
         ]
         return DisplaySanitizer.plainText(parts.joined(separator: " "))
     }
-}
 
-extension MonitorEventRow {
+    /// The decision as the menu bar shows it.
     var decision: RiftDecision {
         if event.outcome == .blocked { return .denied }
         return switch event.cause {

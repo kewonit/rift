@@ -11,12 +11,18 @@ public enum MonitorHierarchyBuilder {
     ) -> [MonitorHierarchyNode] {
         let names = displayNames.merging(context.displayNames) { first, _ in first }
         // Each row's grouping path and rule seed are computed once, not once per level.
+        var countries: [IPAddress: String?] = [:]
         let entries = rows.map { row in
             Entry(
                 row: row,
                 path: path(for: row, lens: lens, displayNames: names, context: context),
-                seed: MonitorExactRuleSeed.make(from: row.source)
+                seed: MonitorExactRuleSeed.make(from: row.source),
+                country: country(of: row.source.event.flow, context: context, cache: &countries),
+                firstContact: context.firstSeen.isEmpty ? nil : context.firstSeen.date(for: row.source)
             )
+        }
+        if lens == .ungrouped {
+            return entries.map { connection($0, coverages: coverages) }
         }
         return group(entries, depth: 0, parentID: lens.rawValue, coverages: coverages)
     }
@@ -53,6 +59,21 @@ public enum MonitorHierarchyBuilder {
         let row: MonitorDisplayRow
         let path: [Component]
         let seed: MonitorExactRuleSeed?
+        let country: String?
+        let firstContact: Date?
+    }
+
+    private static func country(
+        of flow: FlowDescriptor,
+        context: MonitorSearchContext,
+        cache: inout [IPAddress: String?]
+    ) -> String? {
+        guard let address = flow.remoteEndpoint?.address else { return nil }
+        if let cached = cache[address] { return cached }
+        let group = MonitorCountryGroup(flow, context: context)
+        let title = group.isKnown ? group.title : nil
+        cache[address] = .some(title)
+        return title
     }
 
     private struct Component: Hashable {
@@ -87,7 +108,7 @@ public enum MonitorHierarchyBuilder {
             let seeds = memberEntries.compactMap(\.seed)
             let exactSeed = seeds.count == members.count
                 && seeds.dropFirst().allSatisfy { $0 == seeds.first } ? seeds.first : nil
-            return MonitorHierarchyNode(
+            var node = MonitorHierarchyNode(
                 id: id,
                 kind: component.kind,
                 title: DisplaySanitizer.plainText(component.title),
@@ -103,32 +124,73 @@ public enum MonitorHierarchyBuilder {
                 presentationIdentity: presentationIdentity(component.kind, members.first),
                 children: children
             )
+            let countries = Set(memberEntries.compactMap(\.country))
+            node.country = countries.count > 1
+                ? String(localized: "\(countries.count) countries", bundle: .module)
+                : countries.first
+            node.firstContact = memberEntries.compactMap(\.firstContact).min()
+            return node
         }
     }
 
+    /// One connection inside a group. The group already names the server, so
+    /// this says when and on which port.
     private static func leaf(
         _ entry: Entry,
         parentID: String,
         coverages: [String: MonitorRuleCoverage]
     ) -> MonitorHierarchyNode {
+        let event = entry.row.source.event
+        let time = event.occurredAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().second())
+        let port = event.flow.destinationEndpoint?.port
+        return single(
+            entry, id: parentID + "/flow:" + entry.row.id, title: time,
+            subtitle: port.map { String(localized: "Port \(String($0))", bundle: .module) },
+            identity: nil, coverages: coverages
+        )
+    }
+
+    /// One connection in the list that isn't grouped, which has a column for
+    /// the app and one for the server.
+    private static func connection(
+        _ entry: Entry,
+        coverages: [String: MonitorRuleCoverage]
+    ) -> MonitorHierarchyNode {
+        let flow = entry.row.source.event.flow
+        return single(
+            entry, id: "connection/flow:" + entry.row.id,
+            title: DisplaySanitizer.plainText(ReviewQueue.destinationLabel(entry.row.source)),
+            subtitle: routeSubtitle(flow),
+            identity: flow.sourceAppIdentity ?? flow.sourceProcessIdentity, coverages: coverages
+        )
+    }
+
+    private static func single(
+        _ entry: Entry,
+        id: String,
+        title: String,
+        subtitle: String?,
+        identity: ProcessIdentity?,
+        coverages: [String: MonitorRuleCoverage]
+    ) -> MonitorHierarchyNode {
         let row = entry.row
-        let exactSeed = entry.seed
-        return MonitorHierarchyNode(
-            id: parentID + "/flow:" + row.id,
+        var node = MonitorHierarchyNode(
+            id: id,
             kind: .flow,
-            title: MonitorQuery.endpointLabel(row.source),
-            subtitle: row.source.event.occurredAt.formatted(
-                date: .omitted, time: .standard
-            ),
+            title: title,
+            subtitle: subtitle,
             aggregate: MonitorAggregate(rows: [row.source]),
             ruleCoverage: coverages[row.id] ?? MonitorRuleCoverage(state: .noRule),
             eventIDs: [row.id],
             eventID: row.id,
-            exactRuleSeed: exactSeed,
-            ruleSeedEventID: exactSeed == nil ? nil : row.id,
-            presentationIdentity: nil,
+            exactRuleSeed: entry.seed,
+            ruleSeedEventID: entry.seed == nil ? nil : row.id,
+            presentationIdentity: identity,
             children: nil
         )
+        node.country = entry.country
+        node.firstContact = entry.firstContact
+        return node
     }
 
     private static func path(
@@ -147,7 +209,7 @@ public enum MonitorHierarchyBuilder {
         )
         let helper = helperComponent(flow)
         switch lens {
-        case .application:
+        case .application, .ungrouped:
             return [appComponent] + helper + hostnameComponents(flow, subtitle: routeSubtitle(flow))
         case .hostname:
             return hostnameComponents(flow) + [appComponent] + helper
@@ -179,18 +241,18 @@ public enum MonitorHierarchyBuilder {
                 subtitle: subtitle
             )]
         }
-        let unavailable = Component(
-            kind: .hostname,
-            key: "hostname-unavailable",
-            title: String(localized: "Hostname unavailable", bundle: .module),
-            subtitle: subtitle
-        )
-        guard let endpoint = flow.destinationEndpoint else { return [unavailable] }
-        return [unavailable, Component(
+        // A connection that arrived without a name is listed by its address.
+        guard let endpoint = flow.destinationEndpoint else {
+            return [Component(
+                kind: .hostname, key: "hostname-unavailable",
+                title: String(localized: "Unknown server", bundle: .module), subtitle: subtitle
+            )]
+        }
+        return [Component(
             kind: .address,
             key: "destination-address:" + endpoint.address.description,
             title: endpoint.address.description,
-            subtitle: String(localized: "IP address", bundle: .module)
+            subtitle: subtitle
         )]
     }
 
@@ -232,7 +294,7 @@ public enum MonitorHierarchyBuilder {
             else { nil }
         let incoming = flow.direction == .incoming ? String(localized: "Incoming", bundle: .module) : nil
         let parts = [incoming, locality].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.formatted(.list(type: .and, width: .narrow))
     }
 
     private static func escape(_ value: String) -> String {
