@@ -5,50 +5,56 @@ import RiftIPC
 /// A reason to look twice before answering an alert. Each one comes from facts
 /// Rift already has, so none of them needs a lookup or a network request.
 public enum ConnectionAlertWarning: Sendable, Hashable {
+    case unidentified
     case unsigned(helper: Bool)
     case selfSigned(helper: Bool)
     case unrecognizedCertificate(helper: Bool)
     case translocated
     case internationalName
 
-    /// Each sentence is whole, for the app and for its helper, so it can be
-    /// translated without joining pieces.
+    var isAboutSignature: Bool {
+        switch self {
+        case .unidentified, .unsigned, .selfSigned, .unrecognizedCertificate: true
+        case .translocated, .internationalName: false
+        }
+    }
+
+    /// One sentence that says what's wrong. Each is whole, for the app and for
+    /// its helper, so it can be translated without joining pieces.
     public var message: String {
         switch self {
+        case .unidentified:
+            String(localized: "Rift can’t identify this app, so it can’t remember your answer.", bundle: .module)
         case .unsigned(false):
-            String(localized: "This app isn’t signed, so Rift can’t tell who made it. A rule for it stops working if the file changes.", bundle: .module)
+            String(localized: "This app isn’t signed, so Rift can’t tell who made it.", bundle: .module)
         case .unsigned(true):
-            String(localized: "The helper that made this connection isn’t signed, so Rift can’t tell who made it. A rule for it stops working if the file changes.", bundle: .module)
+            String(localized: "The helper making this connection isn’t signed, so Rift can’t tell who made it.", bundle: .module)
         case .selfSigned(false):
-            String(localized: "This app is signed only by itself, so Rift can’t tell who made it. A rule for it stops working when it’s rebuilt or updated.", bundle: .module)
+            String(localized: "This app is signed only by itself, so Rift can’t tell who made it.", bundle: .module)
         case .selfSigned(true):
-            String(localized: "The helper that made this connection is signed only by itself, so Rift can’t tell who made it. A rule for it stops working when it’s rebuilt or updated.", bundle: .module)
+            String(localized: "The helper making this connection is signed only by itself, so Rift can’t tell who made it.", bundle: .module)
         case .unrecognizedCertificate(false):
             String(localized: "This app is signed with a certificate Apple didn’t issue, so Rift can’t confirm who made it.", bundle: .module)
         case .unrecognizedCertificate(true):
-            String(localized: "The helper that made this connection is signed with a certificate Apple didn’t issue, so Rift can’t confirm who made it.", bundle: .module)
+            String(localized: "The helper making this connection is signed with a certificate Apple didn’t issue, so Rift can’t confirm who made it.", bundle: .module)
         case .translocated:
-            String(localized: "macOS is running this app from a temporary copy, because it was opened where it was downloaded. Move it to Applications and open it again, or a rule for it won’t match next time.", bundle: .module)
+            String(localized: "macOS runs this app from a temporary copy until you move it to Applications, so a rule for it won’t last.", bundle: .module)
         case .internationalName:
-            String(localized: "This name uses international letters, shown in their xn-- form. Check it isn’t imitating a name you know.", bundle: .module)
+            String(localized: "The “xn--” in this name stands for international letters, which can imitate a name you know.", bundle: .module)
         }
     }
 }
 
 public enum ConnectionAlertWarnings {
-    /// Whether allowing should take a deliberate click or ⌘A instead of
-    /// Return. Any warning is a reason to read the alert first.
-    public static func requiresDeliberateAllow(for prompt: PromptRequest) -> Bool {
-        !warnings(for: prompt).isEmpty
-    }
-
-    /// Warnings for one alert, most serious first.
+    /// Warnings for one alert, most serious first. Any of them makes the alert
+    /// start with the narrowest answer and makes Return block.
     public static func warnings(for prompt: PromptRequest) -> [ConnectionAlertWarning] {
         var result: [ConnectionAlertWarning] = []
         if let app = prompt.appIdentity ?? prompt.processIdentity,
            let warning = warning(for: app, helper: false) {
             result.append(warning)
         }
+        if prompt.appIdentity == nil, prompt.processIdentity == nil { result.append(.unidentified) }
         if let app = prompt.appIdentity, let helper = prompt.processIdentity, helper != app,
            let warning = warning(for: helper, helper: true) {
             result.append(warning)

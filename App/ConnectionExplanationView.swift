@@ -1,7 +1,6 @@
 import AppKit
 import RiftControl
 import RiftCore
-import RiftIPC
 import SwiftUI
 
 /// What a connection's app is, from Rift's own notes or from the policy its
@@ -12,8 +11,6 @@ struct ConnectionExplanationView: View {
     let host: String?
     /// What the app's developer says, or nil when the app ships no policy.
     var developer: DeveloperExplanation?
-    /// The Map shows what blocking would break up front; the alert shows it
-    /// when Block is pressed.
     var showsConsequences = false
 
     var body: some View {
@@ -31,7 +28,7 @@ struct ConnectionExplanationView: View {
                 if let search {
                     Button("Search the Web") { NSWorkspace.shared.open(search) }
                         .buttonStyle(.link)
-                        .help("Opens a web search for this app and destination in your browser")
+                        .help("Searches for this app and server in your browser")
                 }
             }
         }
@@ -68,59 +65,6 @@ struct DeveloperExplanationText: View {
                 Text("The developer’s policy doesn’t mention this connection.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-/// What the developer says blocking would break, shown once Block is pressed
-/// so the person can choose Block Anyway or answer differently.
-struct ConnectionAlertBlockConsequences: View {
-    let consequences: [String]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("The developer says blocking this means:", systemImage: "exclamationmark.bubble")
-                .font(.callout.weight(.medium))
-            ForEach(consequences, id: \.self) { consequence in
-                Text(DisplaySanitizer.plainText(consequence))
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
-            Text("Choose Block Anyway to block it.").font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(RiftDesign.Spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .systemOrange).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// "First time this app has connected to example.com", from history on this
-/// Mac. Nothing is looked up, and the line is left out when history is off
-/// or too young to say.
-struct ConnectionAlertFirstContact: View {
-    let prompt: PromptRequest
-    let domain: String?
-    let controller: ControlPlaneController
-    @State private var isFirst = false
-
-    var body: some View {
-        Group {
-            if isFirst, let domain {
-                Label(HistoryFirstContact.sentence(domain: domain), systemImage: "sparkle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .help("From your connection history on this Mac")
-            }
-        }
-        .task(id: prompt.nonce) {
-            isFirst = false
-            guard controller.persistentHistoryEnabled, let domain, let history = controller.history,
-                  let identity = prompt.appIdentity ?? prompt.processIdentity else { return }
-            let first = try? await history.isFirstContact(
-                app: identity, domain: domain, before: prompt.observedAt, excluding: prompt.flowID
-            )
-            guard !Task.isCancelled else { return }
-            isFirst = first == true
         }
     }
 }

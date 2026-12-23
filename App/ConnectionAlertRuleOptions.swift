@@ -1,60 +1,111 @@
+import AppKit
 import RiftControl
+import RiftIPC
 import SwiftUI
 
-/// What a lasting answer covers: the destination, the profiles and a note.
-struct ConnectionAlertRuleOptions: View {
-    @Binding var destinationScope: AlertDestinationChoice
-    @Binding var scope: ConnectionAlertView.RuleScope
-    @Binding var note: String
-    var noteFocused: FocusState<Bool>.Binding
-    let choices: [AlertDestinationChoice]
-    let registeredDomain: String?
-    let showsScope: Bool
-    let scopeTitle: (ConnectionAlertView.RuleScope) -> String
-    let noteValid: Bool
+/// How long to remember the answer and what it covers. Both are always there,
+/// so the alert keeps its size.
+struct ConnectionAlertForm: View {
+    let prompt: PromptRequest
+    @Bindable var answer: ConnectionAlertAnswer
+    let sameAppWaiting: [PromptRequest]
+    /// The width of the widest label, so Details can line up with this form.
+    @Binding var labelWidth: CGFloat
+    /// The space around a pop-up button's title.
+    private static let popUpInsets: CGFloat = 38
+
+    private var lastingAvailable: Bool { answer.lastingAvailable(for: prompt) }
+    private var lifetime: AlertLifetime { answer.lifetime(for: prompt) }
 
     var body: some View {
-        Picker("Destination", selection: $destinationScope) {
-            ForEach(choices) { choice in
-                Text(choice == .domain ? String(localized: "\(registeredDomain ?? "") and its subdomains") : choice.displayName)
-                    .tag(choice)
+        VStack(alignment: .leading, spacing: RiftDesign.Spacing.s) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: RiftDesign.Spacing.s, verticalSpacing: RiftDesign.Spacing.s) {
+                row("Remember:") {
+                    Picker("Remember", selection: Binding(get: { lifetime }, set: { answer.choices.lifetime = $0 })) {
+                        ForEach(AlertLifetime.allCases) { Text($0.menuTitle).tag($0) }
+                    }
+                    .disabled(!lastingAvailable)
+                    .help(ConnectionAlertChoiceKeys.help)
+                }
+                row("Apply to:") {
+                    Picker("Apply To", selection: Binding(
+                        get: { answer.destination(for: prompt) }, set: { answer.choices.destination = $0 }
+                    )) {
+                        ForEach(AlertDestinationChoice.offered(domainAvailable: prompt.registeredDomain != nil)) {
+                            Text(title($0)).tag($0)
+                        }
+                    }
+                    .disabled(lifetime == .once)
+                }
+            }
+            .disabled(answer.isAnswered)
+            if answer.destination(for: prompt) == .domain, let domain = prompt.registeredDomain?.ascii,
+               !fits(AlertDestinationChoice.domain.menuTitle(domain: domain, incoming: false)) {
+                Text(domain)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, labelWidth + RiftDesign.Spacing.s)
+            }
+            if prompt.needsSystemConfirmation {
+                Toggle("Create a rule for this system process and all users", isOn: $answer.systemConfirmed)
+                    .disabled(answer.isAnswered || ConfigurationLock.shared.isLocked)
+            }
+            if !sameAppWaiting.isEmpty {
+                let count = sameAppWaiting.count
+                Toggle(
+                    count == 1 ? "Also answer 1 other connection from this app"
+                        : "Also answer \(count) other connections from this app",
+                    isOn: $answer.answersSameApp
+                )
+                .disabled(answer.isAnswered || lifetime != .once)
+            }
+            if let hint = ConnectionAlertPresentation.lastingChoiceHint(
+                hasIdentity: prompt.application != nil, hasEndpoint: prompt.endpoint != nil,
+                configurationLocked: ConfigurationLock.shared.isLocked
+            ) {
+                Text(hint).fixedSize(horizontal: false, vertical: true)
+            } else if answer.activeProfile == .failed {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Rift couldn’t read the active profile, so it can’t remember your answer.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Try Again") { Task { await answer.loadActiveProfile(prompt) } }
+                        .controlSize(.small)
+                        .disabled(answer.isAnswered)
+                }
             }
         }
-        if destinationScope == .exact {
-            Text("Applies to this destination on this port, for the same protocol and direction.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    }
+
+    private func title(_ choice: AlertDestinationChoice) -> String {
+        let incoming = prompt.direction == .incoming
+        let title = choice.menuTitle(domain: prompt.registeredDomain?.ascii, incoming: incoming)
+        return fits(title) ? title : choice.menuTitle(domain: nil, incoming: incoming)
+    }
+
+    /// Whether a pop-up button shows the whole title. It would cut a long
+    /// domain at its end.
+    private func fits(_ title: String) -> Bool {
+        let room = ConnectionAlertView.textWidth - labelWidth - RiftDesign.Spacing.s - Self.popUpInsets
+        let font = NSFont.preferredFont(forTextStyle: .body)
+        return (title as NSString).size(withAttributes: [.font: font]).width <= room
+    }
+
+    private func row(_ title: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {
+        GridRow {
+            Text(title).fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = max(labelWidth, $0) }
+                .gridColumnAlignment(.trailing).accessibilityHidden(true)
+            picker().labelsHidden().modifier(ConnectionAlertWidePopUp())
         }
-        if destinationScope == .anyPort {
-            Text("Applies to this destination on any port, for the same protocol and direction.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        if destinationScope == .domain {
-            Text(registeredDomain.map {
-                String(localized: "Applies to every name under \($0) on any port, for the same protocol and direction.")
-            } ?? String(localized: "Applies to every name under this domain on any port, for the same protocol and direction."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        if destinationScope == .any {
-            Label(
-                "This rule will apply to all destinations for this app with the same protocol, direction, and owner.",
-                systemImage: "exclamationmark.triangle"
-            )
-            .font(.caption)
-            .foregroundStyle(.orange)
-        }
-        if showsScope {
-            Picker("Apply to", selection: $scope) {
-                ForEach(ConnectionAlertView.RuleScope.allCases) { Text(scopeTitle($0)).tag($0) }
-            }
-        }
-        TextField("Note (optional)", text: $note, axis: .vertical)
-            .lineLimit(2...4)
-            .focused(noteFocused)
-        if !noteValid {
-            Text("This note is too long.").font(.caption).foregroundStyle(.red)
+    }
+}
+
+/// Gives pop-up buttons in a column the same width.
+struct ConnectionAlertWidePopUp: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.buttonSizing(.flexible)
+        } else {
+            content.frame(maxWidth: .infinity)
         }
     }
 }

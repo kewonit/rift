@@ -38,7 +38,8 @@ Other preview options:
 - `--ui-fixture-page rules` or `--ui-fixture-page status` opens that page.
 - `--ui-fixture-table` opens the Map page with the connection table expanded.
 - `--ui-fixture-select` selects a connection, which opens the inspector.
-- `--ui-fixture-alert` shows a connection alert for a sample request.
+- `--ui-fixture-alert` shows a connection alert for a sample request in the main
+  window.
 - `--ui-fixture-settings` opens the Settings window.
 - `--ui-fixture-settings-pane <pane>` opens it on `general`, `alerts`,
   `history`, `profiles`, `networks` or `advanced`.
@@ -58,6 +59,23 @@ Other preview options:
   background cost.
 - `--ui-fixture-alert-panel` shows the real alert panel with a 30 second
   deadline, and `--ui-fixture-alert-queue` shows it with two more waiting.
+- `--ui-fixture-alert-case <case>` changes the alert's connection. It works with
+  each of the three alert options above. The cases are `first-contact`,
+  `unsigned`, `helper` (a signed app with an unsigned helper), `international`,
+  `unidentified`, `lookalike` (a long name that starts like another one),
+  `long-domain`, `address` (no server name), `incoming`, `system`, `developer` (the developer
+  says what blocking breaks), `developer-long`, `crowded` (`long-domain` with the longest developer text), `profile` (a profile is active), `same-app` (the
+  waiting connections are from one app) and `blocks` (the filter blocks when
+  nobody answers).
+- `--ui-fixture-alert-details` opens the alert's Details.
+- `--ui-fixture-alert-screen-height <points>` fits the alert in a screen with
+  that much usable height.
+- `--ui-fixture-alert-minimize` presses the panel's minimize button.
+- `--ui-fixture-alert-answer allow` or `block` presses that button. No rule is
+  saved. To see the error for an answer that fails, add
+  `--ui-fixture-state alert-delivery-failure`.
+- `--ui-fixture-alert-active` draws the panel as if it had the keyboard, which
+  shows its default button. It doesn't take the keyboard.
 - `--ui-fixture-apply-rule block` blocks the first connection through the real
   action path, `undo` also undoes it, and `chooser` stops at the scope chooser.
 - `--ui-fixture-country <code>` starts the Map narrowed to one country, such as

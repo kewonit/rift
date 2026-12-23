@@ -63,6 +63,47 @@ private func draft(
     }
 }
 
+@Test func aSettingChangedAfterTheAppsLastMomentComesTooLate() {
+    let deadline = Date(timeIntervalSince1970: 1_000)
+    let waiting = prompt(unansweredAction: nil, deadline: deadline)
+    let moment = deadline.addingTimeInterval(-UnansweredAlertOutcome.appBlockLead)
+
+    // Until then, the setting decides.
+    var decisions = UnansweredAlertDecisions()
+    #expect(decisions.outcome(for: waiting, blocksUnanswered: false) == .allowedByFilter)
+    #expect(decisions.outcome(for: waiting, blocksUnanswered: true) == .blockedByApp)
+
+    // Turned on too late: the older filter allows the connection.
+    #expect(decisions.decide(waiting, blocksUnanswered: false, now: moment) == .allowedByFilter)
+    let late = decisions.outcome(for: waiting, blocksUnanswered: true)
+    #expect(late == .allowedByFilter)
+    #expect(late.countdownLabel(remaining: late.secondsRemaining(for: waiting, now: deadline)) == "Time’s up. Allowed.")
+
+    // Turned off too late: Rift has already blocked it.
+    decisions = UnansweredAlertDecisions()
+    #expect(decisions.decide(waiting, blocksUnanswered: true, now: moment) == .blockedByApp)
+    #expect(decisions.outcome(for: waiting, blocksUnanswered: false) == .blockedByApp)
+
+    // Another connection isn't affected, and a finished one is forgotten.
+    let other = prompt(unansweredAction: nil, deadline: deadline)
+    #expect(decisions.outcome(for: other, blocksUnanswered: false) == .allowedByFilter)
+    decisions.keepOnly([other.nonce])
+    #expect(decisions.outcome(for: waiting, blocksUnanswered: false) == .allowedByFilter)
+}
+
+@Test func aBlockThatCannotArriveIsNotClaimed() {
+    let deadline = Date(timeIntervalSince1970: 1_000)
+    let waiting = prompt(unansweredAction: nil, deadline: deadline)
+    var decisions = UnansweredAlertDecisions()
+    #expect(decisions.decide(waiting, blocksUnanswered: true, now: deadline) == .allowedByFilter)
+    #expect(decisions.decide(waiting, blocksUnanswered: true, now: deadline.addingTimeInterval(-1)) == .blockedByApp)
+    decisions.blockFailed(waiting)
+    #expect(decisions.outcome(for: waiting, blocksUnanswered: true) == .allowedByFilter)
+    // A filter that blocks does so whatever Rift's setting says.
+    let blocked = prompt(unansweredAction: .deny, deadline: deadline)
+    #expect(decisions.decide(blocked, blocksUnanswered: false, now: deadline) == .blockedByFilter)
+}
+
 @Test func anOlderFilterStillGetsTheAppsEarlyBlock() {
     let deadline = Date(timeIntervalSince1970: 1_000)
     // An older filter says nothing. A current one that hasn't taken the
@@ -83,17 +124,24 @@ private func draft(
 @Test func theCountdownSaysWhatWillHappenAndWhen() {
     let deadline = Date(timeIntervalSince1970: 1_000)
     let waiting = prompt(unansweredAction: .deny, deadline: deadline)
-    let blocked = UnansweredAlertOutcome.blockedByFilter
-    #expect(blocked.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-95)) == "Blocking in 1:35")
-    #expect(blocked.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-9.2)) == "Blocking in 10s")
-    #expect(blocked.countdownLabel(for: waiting, now: deadline) == "Not answered — connection blocked")
-    let allowed = UnansweredAlertOutcome.allowedByFilter
-    #expect(allowed.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-5)) == "Allowing in 5s")
-    #expect(allowed.countdownLabel(for: waiting, now: deadline) == "Timed out — connection allowed")
+    func label(_ outcome: UnansweredAlertOutcome, before seconds: TimeInterval) -> String {
+        outcome.countdownLabel(remaining: outcome.secondsRemaining(
+            for: waiting, now: deadline.addingTimeInterval(-seconds)
+        ))
+    }
+    #expect(label(.blockedByFilter, before: 95) == "Blocks in 1:35")
+    #expect(label(.blockedByFilter, before: 60) == "Blocks in 1:00")
+    #expect(label(.blockedByFilter, before: 24.2) == "Blocks in 25 seconds")
+    #expect(label(.blockedByFilter, before: 1) == "Blocks in 1 second")
+    #expect(label(.blockedByFilter, before: 0) == "Time’s up. Blocked.")
+    #expect(label(.allowedByFilter, before: 5) == "Allows in 5 seconds")
+    #expect(label(.allowedByFilter, before: -3) == "Time’s up. Allowed.")
     // The app's own Block lands before the filter's deadline.
-    #expect(UnansweredAlertOutcome.blockedByApp
-        .countdownLabel(for: waiting, now: deadline.addingTimeInterval(-1.5))
-        == "Not answered — connection blocked")
+    #expect(label(.blockedByApp, before: 10) == "Blocks in 9 seconds")
+    #expect(label(.blockedByApp, before: 1.5) == "Time’s up. Blocked.")
+    // VoiceOver hears a time over a minute in words.
+    #expect(UnansweredAlertOutcome.allowedByFilter.countdownLabel(remaining: 95, spokenTime: "1 minute, 35 seconds")
+        == "Allows in 1 minute, 35 seconds")
 }
 
 @Test func theStoredUnansweredPolicyIsCompiledIntoEverySaveUntilItIsChanged() async throws {
