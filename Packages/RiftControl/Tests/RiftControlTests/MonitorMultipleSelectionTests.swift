@@ -38,7 +38,7 @@ import Testing
     let nodes = listNodes(rows)
     let one = try #require(nodes.first { $0.eventIDs.count == 2 })
     let everything = [one] + (one.children ?? []) + nodes.filter { $0.id != one.id }
-    #expect(MonitorSelectionResolver.withoutNested(everything).map(\.id) == [one.id] + nodes.filter { $0.id != one.id }.map(\.id))
+    #expect(MonitorSelectionResolver.withoutNested(everything) { _ in true }.map(\.id) == [one.id] + nodes.filter { $0.id != one.id }.map(\.id))
 }
 
 // MARK: Holding the list still
@@ -68,7 +68,7 @@ import Testing
 @Test func theListHoldsStillWhileItIsInUse() {
     var hold = MonitorListHold()
     #expect(!hold.isActive(at: listNow))
-    for reason in [\MonitorListHold.pointerIsOver, \.menuIsOpen, \.isScrolling] {
+    for reason in [\MonitorListHold.menuIsOpen, \.dialogIsOpen, \.isScrolling] {
         hold[keyPath: reason] = true
         #expect(hold.isActive(at: listNow))
         hold[keyPath: reason] = false
@@ -77,6 +77,34 @@ import Testing
     hold.usedKeyboard(at: listNow)
     #expect(hold.isActive(at: listNow.addingTimeInterval(MonitorListHold.keyboardPause - 0.1)))
     #expect(!hold.isActive(at: listNow.addingTimeInterval(MonitorListHold.keyboardPause)))
+}
+
+@Test func aPointerThatOnlyRestsOnTheListLetsGo() {
+    var hold = MonitorListHold()
+    hold.movedPointer(at: listNow)
+    #expect(hold.isActive(at: listNow.addingTimeInterval(MonitorListHold.pointerPause - 0.1)))
+    #expect(!hold.isActive(at: listNow.addingTimeInterval(MonitorListHold.pointerPause)))
+    // Moving it again holds the list for as long again.
+    let later = listNow.addingTimeInterval(3)
+    hold.movedPointer(at: later)
+    #expect(hold.release(after: later) == later.addingTimeInterval(MonitorListHold.pointerPause))
+    hold.pointerLeft()
+    #expect(!hold.isActive(at: later))
+}
+
+@Test func leavingTheWindowLetsGoUnlessAMenuOrDialogIsOpen() {
+    var hold = MonitorListHold()
+    hold.movedPointer(at: listNow)
+    hold.usedKeyboard(at: listNow)
+    hold.isScrolling = true
+    hold.leftWindow()
+    #expect(!hold.isActive(at: listNow))
+    for reason in [\MonitorListHold.menuIsOpen, \.dialogIsOpen] {
+        hold[keyPath: reason] = true
+        hold.leftWindow()
+        #expect(hold.isActive(at: listNow.addingTimeInterval(3_600)))
+        hold[keyPath: reason] = false
+    }
 }
 
 // MARK: Sorting

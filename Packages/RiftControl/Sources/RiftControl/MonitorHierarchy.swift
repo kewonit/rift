@@ -27,6 +27,12 @@ public enum MonitorRuleCoverageState: String, Sendable, Hashable {
     case identityChanged
     case hostnameUnavailable
     case noRule
+
+    /// A rule is saved but the filter hasn't applied it, so what decides this
+    /// isn't settled yet.
+    public var isWaiting: Bool {
+        self == .savedPendingEnforcement || self == .persistedPendingProvider || self == .applyFailed
+    }
 }
 
 public struct MonitorRuleCoverage: Sendable, Hashable {

@@ -52,14 +52,20 @@ public enum MonitorSelectionResolver {
         return found
     }
 
-    /// Leaves out rows inside a group that's also selected, because the
-    /// group's rule covers them.
-    public static func withoutNested(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] {
+    /// Leaves out rows inside a group whose rule covers them. A group no rule
+    /// can stand for, such as a country, covers nothing, so its rows stay.
+    /// - Parameter covers: asked once for each row that's kept, in order.
+    public static func withoutNested(
+        _ nodes: [MonitorHierarchyNode],
+        covers: (MonitorHierarchyNode) -> Bool
+    ) -> [MonitorHierarchyNode] {
         // A group comes before its rows, and their IDs start with its ID.
         var kept: [MonitorHierarchyNode] = []
+        var group: String?
         for node in nodes {
-            if let group = kept.last, node.id.hasPrefix(group.id + "/") { continue }
+            if let group, node.id.hasPrefix(group + "/") { continue }
             kept.append(node)
+            if covers(node) { group = node.id }
         }
         return kept
     }

@@ -133,7 +133,7 @@ public enum ReviewRows {
                 leftOut += 1
                 return nil
             }
-            return MonitorBulkDecision.Item(row: connection, breadth: breadth, connections: row.times)
+            return MonitorBulkDecision.Item(row: connection, breadth: breadth, server: row.server)
         }
         return MonitorBulkDecision(action: action, items: items, leftOut: leftOut) { row in
             let flow = row.event.flow

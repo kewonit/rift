@@ -11,6 +11,9 @@ struct ReviewView: View {
     @State private var expanded: Set<String> = []
     @AppStorage("reviewInspectorShown") private var inspectorShown = false
     @FocusState private var tableFocused: Bool
+    @State private var pendingDecision: MonitorBulkDecision?
+    /// The rows the open question is about.
+    @State private var askedRows: Set<String> = []
 
     private var model: ReviewQueueModel { session.review }
     private var artworkStore: ApplicationArtworkStore { session.applicationArtwork }
@@ -27,13 +30,17 @@ struct ReviewView: View {
             .navigationSubtitle(model.rows.isEmpty ? "" : String(localized: "Last 7 days"))
             .toolbar { toolbar }
             .task { await model.refresh() }
+            .modifier(BulkDecisionConfirmation(decision: $pendingDecision) { decision in
+                model.apply(decision)
+                selectNext(after: askedRows, addsRules: true)
+            })
             // Undo brings rows back, and rules added elsewhere remove them.
             .onChange(of: session.controlPlane.ruleChanges.revision) { _, _ in
                 Task { await model.refresh() }
             }
             .onChange(of: model.rows) { _, rows in keepSelection(in: rows) }
 #if DEBUG
-            .task { await FixturePreviewOptions.drive(model, selection: $selection, expanded: $expanded) }
+            .task { await FixturePreviewOptions.drive(model, selection: $selection, expanded: $expanded, decide: decide, notNow: notNow) }
 #endif
     }
 
@@ -66,11 +73,9 @@ struct ReviewView: View {
         ContentUnavailableView {
             Label("Nothing to Review", systemImage: "checkmark.circle")
         } description: {
-            if session.controlPlane.currentMode == .silentAllow {
-                Text("Every app that connected has a rule. To be asked about new connections, switch to Ask Me.")
-            } else {
-                Text("Every app that connected has a rule.")
-            }
+            Text(ReviewNotNow.emptyMessage(
+                hidesRows: model.hidesRows, isWatching: session.controlPlane.currentMode == .silentAllow
+            ))
         } actions: {
             if session.controlPlane.currentMode == .silentAllow {
                 Button("Switch to Ask Me") { session.setMode(.alert) }
@@ -80,18 +85,30 @@ struct ReviewView: View {
 
     // MARK: Decisions
 
-    private func decide(_ action: FilterAction) { act(addsRules: true) { model.decide(action, $0) } }
-
-    private func notNow() { act(addsRules: false, model.dismiss) }
-
-    /// Acts on the selected rows and selects the next one, so a list can be
-    /// worked through with one key.
-    private func act(addsRules: Bool, _ action: ([ReviewRow]) -> Void) {
+    /// One row is decided at once. Several ask first, however it was started.
+    private func decide(_ action: FilterAction) {
         let rows = selectedRows
-        guard !rows.isEmpty else { return }
-        action(rows)
-        selection = ReviewRows.selection(afterDeciding: selection, in: model.rows, addsRules: addsRules)
-            .map { [$0] } ?? []
+        guard canDecide, let first = rows.first else { return }
+        if rows.count > 1 {
+            askedRows = selection
+            pendingDecision = ReviewRows.decision(action, for: rows)
+        } else {
+            let decided = selection
+            model.decide(action, first)
+            selectNext(after: decided, addsRules: true)
+        }
+    }
+
+    private func notNow() {
+        guard canDecide else { return }
+        let hidden = selection
+        model.dismiss(selectedRows)
+        selectNext(after: hidden, addsRules: false)
+    }
+
+    /// Selects the next row, so a list can be worked through with one key.
+    private func selectNext(after ids: Set<String>, addsRules: Bool) {
+        selection = ReviewRows.selection(afterDeciding: ids, in: model.rows, addsRules: addsRules).map { [$0] } ?? []
         tableFocused = true
     }
 
@@ -112,7 +129,7 @@ struct ReviewView: View {
             RiftDecisionButtons(decide: canDecide ? { decide($0) } : nil, hasKeys: true)
             Button("Not Now", action: notNow)
                 .disabled(!canDecide)
-                .help("Hide the selected rows until they connect to a new server (N)")
+                .help(ReviewNotNow.help(for: selectedRows))
         }
         ToolbarItem(placement: .primaryAction) {
             Button { inspectorShown.toggle() } label: {

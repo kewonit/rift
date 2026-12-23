@@ -26,7 +26,7 @@ struct ConnectionsPanel: View {
             }
         }
         .background(SearchFieldHelp(text: Self.searchHelp))
-        .modifier(BulkDecisionConfirmation(feed: feed))
+        .modifier(BulkDecisionConfirmation(decision: $feed.pendingBulkDecision, apply: feed.apply))
 #if DEBUG
         .task { await FixturePreviewOptions.drive(feed) }
 #endif
@@ -41,26 +41,40 @@ struct ConnectionsPanel: View {
     }
 }
 
-/// Asks once before several rows are allowed or blocked.
-private struct BulkDecisionConfirmation: ViewModifier {
-    @Bindable var feed: MonitorFeed
+/// Asks once before several rows are allowed or blocked, on the Map and the
+/// Review page.
+struct BulkDecisionConfirmation: ViewModifier {
+    @Binding var decision: MonitorBulkDecision?
+    let apply: (MonitorBulkDecision) -> Void
+    @State private var keyMonitor: Any?
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
-            feed.pendingBulkDecision?.title ?? "",
-            isPresented: Binding(
-                get: { feed.pendingBulkDecision != nil },
-                set: { if !$0 { feed.pendingBulkDecision = nil } }
-            ),
+            decision?.title ?? "",
+            isPresented: Binding(get: { decision != nil }, set: { if !$0 { decision = nil } }),
             titleVisibility: .visible,
-            presenting: feed.pendingBulkDecision
+            presenting: decision
         ) { decision in
-            Button(decision.verb) { feed.apply(decision) }
+            Button(decision.verb) { apply(decision) }
                 .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         } message: { decision in
             Text(decision.message)
         }
+        .onChange(of: decision != nil) { _, isOpen in isOpen ? ignoreHeldKeys() : stopIgnoringHeldKeys() }
+        .onDisappear(perform: stopIgnoringHeldKeys)
+    }
+
+    /// Return confirms only when it's pressed while the dialog is open, not
+    /// when it's still held down from before.
+    private func ignoreHeldKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { $0.isARepeat ? nil : $0 }
+    }
+
+    private func stopIgnoringHeldKeys() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 }
 

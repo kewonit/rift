@@ -128,8 +128,7 @@ extension ControlPlaneController {
 #if DEBUG
         if isUIFixture {
             applyFixtureRules(decision.items.map { ($0.row, $0.breadth) }, action: decision.action)
-            var counts = MonitorBulkResult()
-            counts.changed = decision.items.count
+            let counts = MonitorBulkResult(outcomes: decision.items.map { _ in .changed })
             return MonitorBulkChange(ruleIDs: [], counts: counts, result: .enforced(backupFailed: false))
         }
 #endif
@@ -138,21 +137,18 @@ extension ControlPlaneController {
         }
         let configuration = snapshot.configuration
         var requests: [MonitorRuleBatch.Request] = []
-        var failed = 0
-        for item in decision.items {
-            guard let target = try MonitorRuleScope.target(item.breadth, for: item.row) else {
-                failed += 1
-                continue
-            }
+        // Which of the decision's rows each request is for.
+        var requested: [Int] = []
+        for (index, item) in decision.items.enumerated() {
+            guard let target = try MonitorRuleScope.target(item.breadth, for: item.row) else { continue }
             do {
                 try await validateManualDraft(
                     Self.monitorDraft(target, action: decision.action, profileID: configuration.activeProfileID),
                     editingRuleID: nil
                 )
                 requests.append(MonitorRuleBatch.Request(target: target, flow: item.row.event.flow))
-            } catch RuleCommandError.unavailableIdentity {
-                failed += 1
-            }
+                requested.append(index)
+            } catch RuleCommandError.unavailableIdentity {}
         }
         let now = Date()
         let plan = try MonitorRuleBatch.plan(
@@ -163,9 +159,9 @@ extension ControlPlaneController {
                 lineageID: configuration.lineageID, now: now
             )
         }
-        var counts = plan.result
-        counts.failed = failed
-        guard counts.changed > 0 else {
+        var counts = MonitorBulkResult(outcomes: decision.items.map { _ in .failed })
+        for (index, outcome) in zip(requested, plan.result.outcomes) { counts.outcomes[index] = outcome }
+        guard counts.hasChanges else {
             return MonitorBulkChange(ruleIDs: plan.affectedRuleIDs, counts: counts, result: nil)
         }
         ruleChanges.nextChangeName = decision.verb

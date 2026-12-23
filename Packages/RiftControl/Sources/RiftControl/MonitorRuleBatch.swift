@@ -16,6 +16,7 @@ public enum MonitorRuleBatch {
     public struct Plan: Sendable {
         public let rules: [Rule]
         public let affectedRuleIDs: Set<UUID>
+        /// One outcome for each request, in the same order.
         public let result: MonitorBulkResult
     }
 
@@ -30,38 +31,34 @@ public enum MonitorRuleBatch {
         makeRule: (MonitorRuleTarget) throws -> Rule
     ) throws -> Plan {
         let scope = RuleWorkspaceQueryContext(configuration: configuration, now: now)
-        var pending = requests
-        var result = MonitorBulkResult()
+        var outcomes = [MonitorBulkResult.Outcome](repeating: .failed, count: requests.count)
+        var pending = Array(requests.indices)
         while true {
             var rules = configuration.rules
             var affected: Set<UUID> = []
-            var changes = 0
-            for request in pending {
+            var changed: Set<Int> = []
+            for index in pending {
+                let target = requests[index].target
                 guard case .success(let proposal) = try MonitorRulePlan.propose(
-                    action: action, priority: .normal, target: request.target, rules: rules,
-                    scope: scope, expiresAt: nil, now: now, makeRule: { try makeRule(request.target) }
+                    action: action, priority: .normal, target: target, rules: rules,
+                    scope: scope, expiresAt: nil, now: now, makeRule: { try makeRule(target) }
                 ) else { continue }
                 rules = proposal.rules
                 affected.formUnion(proposal.affected)
-                if proposal.isChange { changes += 1 }
+                if proposal.isChange { changed.insert(index) }
             }
             // Compiling the rules is the slow part, so it happens once a pass.
             let decide = MonitorRulePlan.matcher(for: rules)
-            var kept: [Request] = []
-            for request in pending {
-                let decision = decide(request.flow, configuration, now).filter
-                if decision.action == action {
-                    kept.append(request)
-                } else if rules.first(where: { $0.id == decision.winningRuleID })?.priority == .blocklistDeny {
-                    result.onBlocklist += 1
-                } else {
-                    result.overridden += 1
-                }
+            let kept = pending.filter { index in
+                let decision = decide(requests[index].flow, configuration, now).filter
+                if decision.action == action { return true }
+                let winner = rules.first { $0.id == decision.winningRuleID }
+                outcomes[index] = winner?.priority == .blocklistDeny ? .onBlocklist : .overridden
+                return false
             }
             if kept.count == pending.count {
-                result.changed = changes
-                result.alreadyDecided = kept.count - changes
-                return Plan(rules: rules, affectedRuleIDs: affected, result: result)
+                for index in kept { outcomes[index] = changed.contains(index) ? .changed : .alreadyDecided }
+                return Plan(rules: rules, affectedRuleIDs: affected, result: MonitorBulkResult(outcomes: outcomes))
             }
             pending = kept
         }

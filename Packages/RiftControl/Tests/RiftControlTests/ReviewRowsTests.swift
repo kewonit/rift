@@ -59,11 +59,10 @@ private func sample() throws -> [MonitorEventRow] {
     #expect(selected.map(\.id) == [rows[0].id, rows[3].id])
     let decision = try #require(ReviewRows.decision(.deny, for: selected))
     #expect(decision.items.map(\.breadth) == [.allDestinations, .thisHost])
-    #expect(decision.connectionCount == 4)
+    // Mail connected three times, and still counts as one app.
+    #expect(decision.title == "Block 1 app and 1 server?")
     let apps = try #require(ReviewRows.decision(.allow, for: Array(rows.prefix(2))))
-    var result = MonitorBulkResult()
-    result.changed = 2
-    #expect(result.message(for: apps) == "2 apps are now allowed.")
+    #expect(MonitorBulkResult(outcomes: [.changed, .changed]).message(for: apps) == "2 apps are now allowed.")
 }
 
 @Test func notNowHidesOneServerAndLeavesTheRest() throws {
@@ -78,4 +77,36 @@ private func sample() throws -> [MonitorEventRow] {
     #expect(queue(connections, dismissed: [alert.dismissalKey: listNow]).unanswered.count == 1)
     let again = connections + [try listRow("Sync", "sync.test", age: -5, action: .deny, reason: .promptDeadlineFallback)]
     #expect(queue(again, dismissed: [alert.dismissalKey: listNow]).unanswered.count == 2)
+}
+
+@Test func serversOfOneDomainCountAsTheRowsSelected() throws {
+    let rows = ReviewRows.build(queue([
+        try listRow("Mail", "imap.example.com", reason: .unmatchedModeFallback),
+        try listRow("Mail", "smtp.example.com", age: 1, reason: .unmatchedModeFallback),
+        try listRow("Mail", "www.example.com", age: 2, reason: .unmatchedModeFallback),
+    ]))
+    let servers = try #require(rows[0].children)
+    #expect(ReviewRows.decision(.deny, for: Array(servers.prefix(2)))?.title == "Block 2 servers for \(rows[0].app)?")
+}
+
+@Test func notNowSaysWhatBringsEachRowBack() throws {
+    let rows = ReviewRows.build(queue(try sample()))
+    let app = rows[0], alert = rows[2], server = try #require(rows[0].children?.first)
+    #expect(ReviewNotNow.message(for: [app]) == "\(app.app) is hidden until it connects to a new server.")
+    #expect(ReviewNotNow.message(for: [server]) == "\(server.server) is hidden from Review for \(server.app).")
+    #expect(ReviewNotNow.message(for: [alert]) == "\(alert.server) is hidden until another alert for it goes unanswered.")
+    #expect(ReviewNotNow.message(for: [app, rows[1]]) == "2 apps are hidden until they connect to a new server.")
+    #expect(ReviewNotNow.message(for: [app, alert, rows[3]]) == "1 app and 2 servers are hidden from Review.")
+    #expect(ReviewNotNow.help(for: [app]) == "Hide this app until it connects to a new server (N)")
+    #expect(ReviewNotNow.help(for: [server]) == "Stop listing this server for this app (N)")
+    #expect(ReviewNotNow.help(for: [alert]) == "Hide this server until another alert for it goes unanswered (N)")
+    #expect(ReviewNotNow.help(for: [app, alert]) == "Hide the selected rows (N)")
+    #expect(ReviewNotNow.help(for: []) == "Hide the selected rows (N)")
+}
+
+@Test func anEmptyPageAfterNotNowDoesntClaimEveryAppHasARule() {
+    #expect(ReviewNotNow.emptyMessage(hidesRows: false, isWatching: false) == "Every app that connected has a rule.")
+    #expect(ReviewNotNow.emptyMessage(hidesRows: true, isWatching: false) == "You chose Not Now for everything that’s left.")
+    #expect(ReviewNotNow.emptyMessage(hidesRows: true, isWatching: true)
+        == "You chose Not Now for everything that’s left. To be asked about new connections, switch to Ask Me.")
 }

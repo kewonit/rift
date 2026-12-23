@@ -25,6 +25,8 @@ final class ReviewQueueModel {
     /// The queue as the page lists it, with app names as macOS shows them.
     private(set) var rows: [ReviewRow] = []
     private(set) var loaded = false
+    /// Not Now hides something that would be listed.
+    private(set) var hidesRows = false
     private(set) var isApplying = false
 
     @ObservationIgnored private weak var session: AppSession?
@@ -75,6 +77,8 @@ final class ReviewQueueModel {
         queue = ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: dismissed)
         await loadNames()
         self.rows = ReviewRows.build(queue, names: names)
+        hidesRows = queue.isEmpty && !dismissed.isEmpty
+            && !ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: [:]).isEmpty
         loaded = true
         suggestReviewIfDue(mode: controlPlane.currentMode)
     }
@@ -89,23 +93,34 @@ final class ReviewQueueModel {
     /// Not Now: hides an app until it connects to a new server, and a server
     /// on its own until another of its alerts goes unanswered.
     func dismiss(_ rows: [ReviewRow]) {
+        guard !rows.isEmpty else { return }
+        let before = rows.map { ($0.dismissalKey, dismissed[$0.dismissalKey]) }
         for row in rows { dismissed[row.dismissalKey] = now }
+        saveDismissed()
+        session?.controlPlane.actionResults.post(ReviewNotNow.message(for: rows)) { [weak self] in
+            guard let self else { return }
+            for (key, date) in before { dismissed[key] = date }
+            saveDismissed()
+        }
+    }
+
+    private func saveDismissed() {
         if session?.isUIFixture != true, let data = try? JSONEncoder().encode(dismissed) {
             UserDefaults.standard.set(data, forKey: Key.dismissed)
         }
         Task { await refresh() }
     }
 
-    /// Allows or blocks an app everywhere, or a server for its app. Several
-    /// rows are one change.
-    func decide(_ action: FilterAction, _ rows: [ReviewRow]) {
-        if rows.count == 1, let row = rows.first, let connection = row.connections.first,
-           let breadth = ReviewRows.breadth(for: row.kind, connection: connection) {
-            apply(action, row: connection, breadth: breadth, name: row.app)
-            return
-        }
-        guard let controlPlane = session?.controlPlane, !isApplying,
-              let decision = ReviewRows.decision(action, for: rows) else { return }
+    /// Allows or blocks an app everywhere, or a server for its app.
+    func decide(_ action: FilterAction, _ row: ReviewRow) {
+        guard let connection = row.connections.first,
+              let breadth = ReviewRows.breadth(for: row.kind, connection: connection) else { return }
+        apply(action, row: connection, breadth: breadth, name: row.app)
+    }
+
+    /// Several rows, as one change.
+    func apply(_ decision: MonitorBulkDecision) {
+        guard let controlPlane = session?.controlPlane, !isApplying else { return }
         isApplying = true
         Task {
             await controlPlane.applyAndReport(decision)

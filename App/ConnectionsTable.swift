@@ -18,14 +18,14 @@ struct ConnectionsTable: View {
             TableColumn(title, sortUsing: ConnectionsTableSorting.comparator(.name)) { node in
                 ConnectionNameCell(node: node, artworkStore: artworkStore)
             }
-            .width(min: 160, ideal: 320)
+            .width(min: 130, ideal: 300)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             ConnectionsColumns.shared(now: feed.now)
             TableColumn("Count", sortUsing: ConnectionsTableSorting.comparator(.count)) { node in
                 Text(RiftFormat.count(node.aggregate.flowCount)).monospacedDigit()
             }
-            .width(min: 48, ideal: 52, max: 80)
+            .width(min: 40, ideal: 50, max: 80)
             .alignment(.trailing)
             .customizationID("count")
             .defaultVisibility(.hidden)
@@ -88,7 +88,12 @@ struct ConnectionsTableBehavior: ViewModifier {
             .onCopyCommand {
                 feed.copyText(for: feed.selectedNodes).map { [NSItemProvider(object: $0 as NSString)] } ?? []
             }
-            .onHover { feed.hold(\.pointerIsOver, $0) }
+            .onContinuousHover { phase in
+                if case let .active(point) = phase { feed.pointerMoved(to: point) } else { feed.pointerMoved(to: nil) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+                feed.leftWindow()
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
                 feed.hold(\.menuIsOpen, true)
             }

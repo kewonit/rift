@@ -128,7 +128,7 @@ public enum MonitorRuleScope {
         switch breadth {
         case .thisHost: String(localized: "\(host), any port", bundle: .module)
         case .thisDomain: String(localized: "\(domain ?? host) and its subdomains", bundle: .module)
-        case .allDestinations: String(localized: "All destinations", bundle: .module)
+        case .allDestinations: String(localized: "Any server", bundle: .module)
         case .exactConnection:
             port.map { String(localized: "Only \(host) on port \(String($0))", bundle: .module) }
                 ?? String(localized: "Only \(host)", bundle: .module)
@@ -152,12 +152,12 @@ public enum MonitorRuleScope {
         return preferred.first(where: options.contains)
     }
 
-    /// The destination as it reads in a sentence about the rule.
+    /// The server as it reads in a sentence about the rule.
     public static func phrase(_ breadth: MonitorRuleBreadth, host: String, domain: String? = nil) -> String {
         switch breadth {
         case .thisHost: String(localized: "\(host) on any port", bundle: .module)
         case .thisDomain: String(localized: "\(domain ?? host) and its subdomains", bundle: .module)
-        case .allDestinations: String(localized: "all destinations", bundle: .module)
+        case .allDestinations: String(localized: "any server", bundle: .module)
         case .exactConnection: host
         }
     }

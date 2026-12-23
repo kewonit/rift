@@ -104,8 +104,7 @@ extension MonitorFeed {
             requestRule(action, for: nodes[0])
         } else {
             pendingBulkDecision = MonitorBulkDecision(
-                action: action, nodes: nodes.filter { !monitorCoveragePending($0.ruleCoverage.state) },
-                rows: rows(in:), name: screenName(for:)
+                action: action, nodes: nodes, rows: rows(in:), name: screenName(for:)
             )
         }
     }

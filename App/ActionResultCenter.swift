@@ -14,6 +14,10 @@ final class ActionResultCenter {
         let tone: Tone
         let ruleIDs: Set<UUID>
         let offersUndo: Bool
+        /// Reverses something that isn't a rule change.
+        let undo: (@MainActor () -> Void)?
+
+        static func == (lhs: Result, rhs: Result) -> Bool { lhs.id == rhs.id }
     }
 
     private(set) var current: Result?
@@ -24,7 +28,8 @@ final class ActionResultCenter {
         _ message: String,
         tone: Result.Tone = .success,
         ruleIDs: Set<UUID> = [],
-        offersUndo: Bool = false
+        offersUndo: Bool = false,
+        undo: (@MainActor () -> Void)? = nil
     ) {
         // When the lock refuses a change, the page that asked often follows
         // with its own "couldn't change" line. The lock's reason stays.
@@ -33,7 +38,7 @@ final class ActionResultCenter {
         } else if tone == .failure, let until = lockNoticeUntil, Date() < until {
             return
         }
-        let result = Result(message: message, tone: tone, ruleIDs: ruleIDs, offersUndo: offersUndo)
+        let result = Result(message: message, tone: tone, ruleIDs: ruleIDs, offersUndo: offersUndo, undo: undo)
         current = result
         AccessibilityNotification.Announcement(message).post()
         clearTask?.cancel()
@@ -63,7 +68,9 @@ struct ActionResultBar: View {
         if let result = center.current {
             Divider()
             RiftMessageBar(message: result.message, kind: result.tone == .success ? .information : .problem) {
-                if result.offersUndo, controller.canUndoRuleChange {
+                if let undo = result.undo {
+                    Button("Undo") { center.dismiss(); undo() }
+                } else if result.offersUndo, controller.canUndoRuleChange {
                     Button(controller.ruleChanges.isRedo ? "Redo" : "Undo") { session.undoRuleChange() }
                 }
                 if !result.ruleIDs.isEmpty {

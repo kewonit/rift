@@ -14,7 +14,7 @@ enum ConnectionsColumns {
         TableColumn("Country", sortUsing: ConnectionsTableSorting.comparator(.country)) { node in
             OptionalText(node.country)
         }
-        .width(min: 56, ideal: 100, max: 160)
+        .width(min: 90, ideal: 104, max: 160)
         .customizationID("country")
         TableColumn("Decision", sortUsing: ConnectionsTableSorting.comparator(.decision)) { node in
             DecisionText(word: node.decisionWord)
@@ -41,7 +41,7 @@ enum ConnectionsColumns {
         TableColumn("Rule", sortUsing: ConnectionsTableSorting.comparator(.rule)) { node in
             OptionalText(node.ruleWord)
         }
-        .width(min: 48, ideal: 56, max: 90)
+        .width(min: 44, ideal: 52, max: 90)
         .customizationID("rule")
         .defaultVisibility(.hidden)
         TableColumn("First Seen", sortUsing: ConnectionsTableSorting.comparator(.firstSeen)) { node in

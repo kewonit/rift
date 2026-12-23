@@ -41,24 +41,47 @@ public enum MonitorHierarchyOrder {
     }
 }
 
-/// When the list holds still: while someone points at it, scrolls it, has a
-/// menu open, or has just moved the selection with the keyboard.
+/// When the list holds still: while someone moves the pointer over it, scrolls
+/// it, has a menu or dialog open, or has just used the keyboard. A pointer that
+/// only rests there lets go, so the list can't stay frozen for long.
 public struct MonitorListHold: Sendable, Equatable {
-    /// How long the list stays still after the last key press.
+    /// How long the list stays still after the last key press or click.
     public static let keyboardPause: TimeInterval = 3
+    /// How long it stays still after the pointer stops moving.
+    public static let pointerPause: TimeInterval = 4
 
-    public var pointerIsOver = false
     public var menuIsOpen = false
+    public var dialogIsOpen = false
     public var isScrolling = false
-    public private(set) var keyboardUntil: Date?
+    private var pointerUntil: Date?
+    private var keyboardUntil: Date?
 
     public init() {}
+
+    public mutating func movedPointer(at now: Date) {
+        pointerUntil = now.addingTimeInterval(Self.pointerPause)
+    }
+
+    public mutating func pointerLeft() { pointerUntil = nil }
 
     public mutating func usedKeyboard(at now: Date) {
         keyboardUntil = now.addingTimeInterval(Self.keyboardPause)
     }
 
+    /// The window lost focus or was hidden. An open menu or dialog still
+    /// needs the row it was opened for to stay in place.
+    public mutating func leftWindow() {
+        pointerUntil = nil
+        keyboardUntil = nil
+        isScrolling = false
+    }
+
     public func isActive(at now: Date) -> Bool {
-        pointerIsOver || menuIsOpen || isScrolling || keyboardUntil.map { now < $0 } == true
+        menuIsOpen || dialogIsOpen || isScrolling || release(after: now) != nil
+    }
+
+    /// When the pointer and keyboard let go, or nil if they already have.
+    public func release(after now: Date) -> Date? {
+        [pointerUntil, keyboardUntil].compactMap { $0 }.filter { $0 > now }.max()
     }
 }

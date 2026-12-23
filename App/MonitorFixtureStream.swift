@@ -2,6 +2,7 @@
 import Foundation
 import os
 import RiftControl
+import RiftCore
 import SwiftUI
 
 /// Debug-only streaming workload for the `burst` fixture. It adds a rolling
@@ -143,7 +144,9 @@ extension FixturePreviewOptions {
     static func drive(
         _ model: ReviewQueueModel,
         selection: Binding<Set<String>>,
-        expanded: Binding<Set<String>>
+        expanded: Binding<Set<String>>,
+        decide: (FilterAction) -> Void,
+        notNow: () -> Void
     ) async {
         guard MonitorFixtureData.isRequested else { return }
         await wait { !model.rows.isEmpty }
@@ -152,10 +155,14 @@ extension FixturePreviewOptions {
         }
         guard let count = value(after: "--ui-fixture-select-count").flatMap(Int.init) else { return }
         selection.wrappedValue = Set(model.rows.prefix(count).map(\.id))
-        guard value(after: "--ui-fixture-decide") == "apply" else { return }
+        guard let step = value(after: "--ui-fixture-decide") else { return }
         try? await Task.sleep(for: .milliseconds(500))
+        if step == "not-now" { notNow(); return }
+        if step == "ask" || count == 1 { decide(.deny); return }
         let decided = selection.wrappedValue
-        model.decide(.deny, ReviewRows.rows(withIDs: decided, in: model.rows))
+        if let decision = ReviewRows.decision(.deny, for: ReviewRows.rows(withIDs: decided, in: model.rows)) {
+            model.apply(decision)
+        }
         selection.wrappedValue = ReviewRows.selection(afterDeciding: decided, in: model.rows).map { [$0] } ?? []
     }
 }

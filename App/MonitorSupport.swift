@@ -36,8 +36,7 @@ extension MonitorLens {
 }
 
 func monitorCoveragePending(_ state: MonitorRuleCoverageState) -> Bool {
-    state == .savedPendingEnforcement || state == .persistedPendingProvider
-        || state == .applyFailed
+    state.isWaiting
 }
 
 func monitorCoverageLabel(_ state: MonitorRuleCoverageState) -> String {
@@ -53,7 +52,7 @@ func monitorCoverageLabel(_ state: MonitorRuleCoverageState) -> String {
     case .policyChanged: String(localized: "Rules changed since this connection")
     case .historicalRuleMissing: String(localized: "The rule that decided this was removed")
     case .identityChanged: String(localized: "The app’s identity changed")
-    case .hostnameUnavailable: String(localized: "Hostname unavailable")
+    case .hostnameUnavailable: String(localized: "The server’s name wasn’t available")
     case .noRule: String(localized: "No matching rule")
     }
 }

@@ -65,9 +65,9 @@ final class MonitorFeed {
     /// Whether Allow and Block can do anything with the selection.
     var canDecideSelection = false
     var applyingEventID: String?
-    var pendingManagedListOverride: MonitorHierarchyNode?
-    var pendingRuleRequest: MonitorRuleRequest?
-    var pendingBulkDecision: MonitorBulkDecision?
+    var pendingManagedListOverride: MonitorHierarchyNode? { didSet { dialogsChanged() } }
+    var pendingRuleRequest: MonitorRuleRequest? { didSet { dialogsChanged() } }
+    var pendingBulkDecision: MonitorBulkDecision? { didSet { dialogsChanged() } }
     var pendingOverrideChoice: (request: MonitorRuleRequest, breadth: MonitorRuleBreadth, duration: MonitorRuleDuration)?
 
     /// One row at a time, for callers that don't deal with several. With
@@ -113,7 +113,8 @@ final class MonitorFeed {
     /// on the wrong one.
     @ObservationIgnored private var hold = MonitorListHold()
     @ObservationIgnored private var orderIsBehind = false
-    @ObservationIgnored private var keyboardRelease: Task<Void, Never>?
+    @ObservationIgnored private var release: Task<Void, Never>?
+    @ObservationIgnored private var pointer: CGPoint?
     /// What the list on screen was built from. A new sort or filter applies
     /// at once, even while the list holds still.
     @ObservationIgnored private var publishedOrder: (query: MonitorQueryState, sort: MonitorHierarchySort)?
@@ -155,7 +156,8 @@ final class MonitorFeed {
         )
         refreshCoordinator.stop()
         queryTask?.cancel()
-        keyboardRelease?.cancel()
+        release?.cancel()
+        release = nil
         if windowIsVisible { session.monitorDidDisappear() }
         if isMinimal { releaseActivity() }
         windowIsVisible = false
@@ -165,6 +167,7 @@ final class MonitorFeed {
     func visibilityChanged(_ visible: Bool) {
         guard visible != windowIsVisible else { return }
         windowIsVisible = visible
+        if !visible { leftWindow() }
         if visible { session.controlPlane.monitorDidAppear() } else { session.monitorDidDisappear() }
         if !visible, isMinimal { releaseActivity() }
         refreshCoordinator.setVisible(visible)
@@ -225,15 +228,46 @@ final class MonitorFeed {
         catchUpIfReleased()
     }
 
+    /// Where the pointer is over the list, or nil once it leaves. Only
+    /// movement counts, so a pointer left there doesn't freeze the list.
+    func pointerMoved(to point: CGPoint?) {
+        guard point != pointer else { return }
+        pointer = point
+        if point == nil {
+            hold.pointerLeft()
+            catchUpIfReleased()
+        } else {
+            hold.movedPointer(at: Date())
+            releaseWhenIdle()
+        }
+    }
+
+    /// The window lost focus or was hidden, so nobody is about to click.
+    func leftWindow() {
+        hold.leftWindow()
+        catchUpIfReleased()
+    }
+
     /// Selects rows the way a click or an arrow key does.
     func select(_ ids: Set<String>) {
         selection = ids
-        guard !hold.pointerIsOver else { return }
         hold.usedKeyboard(at: Date())
-        keyboardRelease?.cancel()
-        keyboardRelease = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(MonitorListHold.keyboardPause))
-            guard !Task.isCancelled else { return }
+        releaseWhenIdle()
+    }
+
+    private func dialogsChanged() {
+        hold(\.dialogIsOpen, pendingRuleRequest != nil || pendingBulkDecision != nil || pendingManagedListOverride != nil)
+    }
+
+    /// Waits until the pointer and keyboard have been still for long enough.
+    /// One task does it, however often the pointer moves.
+    private func releaseWhenIdle() {
+        guard release == nil else { return }
+        release = Task { [weak self] in
+            while let date = self?.hold.release(after: Date()) {
+                do { try await Task.sleep(for: .seconds(date.timeIntervalSinceNow)) } catch { return }
+            }
+            self?.release = nil
             self?.catchUpIfReleased()
         }
     }
