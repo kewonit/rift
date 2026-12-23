@@ -108,6 +108,11 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
         return summary(rule.action, RuleWorkspacePresentation.process(rule.process), condition(rule))
     }
 
+    /// The word for every action a rule can have, to size a column for them.
+    public static var actionLabels: [String] {
+        [.filter(.allow), .filter(.deny), .filter(.ask), .notification(.notify), .privacy(.hide)].map(action)
+    }
+
     private static func action(_ action: RuleAction) -> String {
         switch action {
         case .filter(.allow): String(localized: "Allow", bundle: .module)

@@ -35,12 +35,18 @@ private struct RuleCell<Content: View>: View {
 
 extension RulesWorkspaceTable {
     /// Room for the checkbox, or for the title where it's a longer word.
-    private static let onColumnWidth: CGFloat = {
-        let title = NSAttributedString(
-            string: String(localized: "On"), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold)]
-        )
-        return max(28, title.size().width.rounded(.up) + 8)
-    }()
+    private static let onColumnWidth = max(28, width(
+        of: [String(localized: "On")], font: .systemFont(ofSize: 11, weight: .semibold)
+    ) + 8)
+
+    /// Room for every action in the app's language, so none is cut short.
+    private static let actionColumnWidth = max(48, width(
+        of: RuleRowViewValue.actionLabels, font: .systemFont(ofSize: NSFont.systemFontSize)
+    ) + 4)
+
+    private static func width(of words: [String], font: NSFont) -> CGFloat {
+        words.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
+    }
 
     @TableColumnBuilder<RulePlace, RuleColumnSort>
     var mainColumns: some TableColumnContent<RulePlace, RuleColumnSort> {
@@ -65,7 +71,7 @@ extension RulesWorkspaceTable {
                 Text(row.value.actionLabel).lineLimit(1)
             }
         }
-        .width(min: 48, ideal: 60, max: 90)
+        .width(min: Self.actionColumnWidth, ideal: Self.actionColumnWidth + 12, max: Self.actionColumnWidth + 42)
         .customizationID("action")
         TableColumn("Server", sortUsing: RuleColumnSort(.server)) { place in
             RuleCell(place: place, model: model) { row in
