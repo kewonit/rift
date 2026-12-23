@@ -48,7 +48,7 @@ extension RulesWorkspaceTable {
                 RuleAppCell(row: row, model: model)
             }
         }
-        .width(min: 110, ideal: 180)
+        .width(min: 88, ideal: 180)
         .customizationID("app")
         .disabledCustomizationBehavior(.visibility)
         TableColumn("Action", sortUsing: RuleColumnSort(.action)) { place in
@@ -63,7 +63,7 @@ extension RulesWorkspaceTable {
                 RuleServerCell(row: row)
             }
         }
-        .width(min: 154, ideal: 320)
+        .width(min: 126, ideal: 320)
         .customizationID("server")
         TableColumn("Status", sortUsing: RuleColumnSort(.status)) { place in
             RuleCell(place: place, model: model) { row in

@@ -48,9 +48,11 @@ final class RulesWorkspaceController {
     private(set) var selectedRows: [RuleListRow] = []
     /// Where the selected rows are in the list.
     private(set) var selectedPlaces: Set<Int> = []
+    /// Goes up each time the rows are worked out.
+    private(set) var refreshCount = 0
     /// Goes up when the table should scroll to the selected rule.
     private(set) var revealCount = 0
-    /// Moves on while temporary rules are listed, so their status stays right.
+    /// Moves on while the page shows times, so they stay right.
     private(set) var now = Date()
     /// Finding redundant rules compares every rule with the others, so it
     /// runs only for that filter. Nil until then.
@@ -71,8 +73,10 @@ final class RulesWorkspaceController {
     var bulkEditing = false
     var isSubscribing = false
     var showsInspector = true
-    /// Rules waiting for the person to confirm that they should be deleted.
-    var deleting: Set<UUID> = []
+    var isConfirmingDelete = false
+    /// What the person is asked to confirm. It stays the same if the rules
+    /// load again meanwhile.
+    private(set) var deletion = RuleDeletion(rows: [], skipped: 0)
     /// A file chosen in Import Rules, waiting for the person to confirm.
     var pendingImport: PendingRuleImport?
     @ObservationIgnored private(set) var bulkEditIDs: Set<UUID> = []
@@ -215,6 +219,7 @@ final class RulesWorkspaceController {
 #endif
         if !selection.isEmpty { selection.formIntersection(listed.rows.map(\.id)) }
         findSelection()
+        refreshCount += 1
     }
 
     private func findSelection() {
@@ -246,10 +251,13 @@ final class RulesWorkspaceController {
 
     var hasTemporaryRules: Bool { list.rows.contains { $0.rule.expiresAt != nil } }
 
+    /// Whether the page shows how long ago or until something is.
+    var showsTime: Bool { hasTemporaryRules || subscription != nil }
+
     /// Keeps “Ends in 42 minutes” right until the task that calls it is
     /// cancelled. Rows are only worked out again when a rule expires.
     func keepTime() async {
-        while hasTemporaryRules, !Task.isCancelled {
+        while showsTime, !Task.isCancelled {
             let before = now
             now = Date()
             if list.rows.contains(where: { $0.rule.expiresAt.map { $0 > before && $0 <= now } ?? false }) { refresh() }
@@ -274,6 +282,15 @@ final class RulesWorkspaceController {
         guard selection.isEmpty, !ids.isEmpty else { return .focused }
         report(String(localized: "That rule no longer exists or isn’t available to your account."))
         return .notFound
+    }
+
+    /// Selects rules on this page and scrolls to them, without the filters
+    /// that hide any of them.
+    func show(_ ids: Set<UUID>) {
+        let wanted = list.rows(showing: ids)
+        if !wanted.isSubset(of: rows.map(\.id)) { query.clearFilters() }
+        selection = wanted.intersection(rows.map(\.id))
+        revealSelection()
     }
 
     func focusRuleIDsAfterReload(_ ids: Set<UUID>) async -> RequestedFocusResult {
@@ -326,8 +343,10 @@ final class RulesWorkspaceController {
     }
 
     func delete(_ ids: Set<UUID>) {
-        guard !isBusy else { return }
-        deleting = editable(ids)
+        let rows = rows(ids), deletable = rows.filter(\.isEditable)
+        guard !isBusy, !deletable.isEmpty else { return }
+        deletion = RuleDeletion(rows: deletable, skipped: rows.count - deletable.count)
+        isConfirmingDelete = true
     }
 
     func isEnabled(_ row: RuleListRow) -> Bool { savingEnabled[row.id] ?? row.rule.isEnabled }
@@ -375,9 +394,7 @@ final class RulesWorkspaceController {
     }
 
     func confirmDelete() {
-        let ids = deleting
-        deleting = []
-        guard !ids.isEmpty else { return }
+        let ids = deletion.ids
         Task {
             await ruleCommand(String(localized: "Delete Rules")) {
                 try await $0.deleteRules(ids, expectedGeneration: $1)

@@ -190,6 +190,8 @@ final class AppSession {
                 Self.floatFixtureWindows()
             } else if FixturePreviewOptions.opensOnMonitor {
                 Self.moveFixtureWindowsToMonitor()
+            } else if FixturePreviewOptions.usesMinimumSize {
+                Self.shrinkFixtureWindows()
             }
             if let page = FixturePreviewOptions.initialPage { destination = page }
             if arguments.contains("--ui-fixture-table") {
@@ -250,10 +252,25 @@ final class AppSession {
                         ))
                     }
                     if FixturePreviewOptions.usesMinimumSize {
-                        window.setContentSize(NSSize(width: 1_160, height: 600))
+                        window.setContentSize(NSSize(width: 1_000, height: 600))
                     }
                     window.level = .floating
                     window.orderFrontRegardless()
+                }
+            }
+        }
+    }
+
+    /// Makes each preview window as small as the app allows, once.
+    private static func shrinkFixtureWindows() {
+        Task { @MainActor in
+            var shrunk = Set<ObjectIdentifier>()
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(250))
+                for window in NSApplication.shared.windows
+                where window.isVisible && window.styleMask.contains(.resizable)
+                    && shrunk.insert(ObjectIdentifier(window)).inserted {
+                    window.setContentSize(NSSize(width: 1_000, height: 600))
                 }
             }
         }

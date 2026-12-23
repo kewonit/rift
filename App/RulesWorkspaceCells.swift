@@ -17,6 +17,9 @@ struct RuleEnabledCell: View {
         }
         .labelsHidden()
         .toggleStyle(.checkbox)
+        // The rules can load again while the mouse button is down. A new
+        // checkbox for another rule can't take the click meant for this one.
+        .id(row.id)
         .disabled(!row.isEditable)
         .help(help)
         .accessibilityLabel("On")
@@ -60,8 +63,26 @@ struct RuleServerCell: View {
     let row: RuleListRow
 
     var body: some View {
-        // The registered domain is at the end of a name, so a name is cut at
-        // the start. What follows it, like “and subdomains”, gives way first.
+        Group {
+            if row.blocklistServers != nil, row.serverNameLength > 0 {
+                // Half a number would be wrong, so the count shows whole or not at all.
+                ViewThatFits(in: .horizontal) {
+                    Text(row.server)
+                    Text(row.server.prefix(row.serverNameLength))
+                }
+            } else {
+                rule
+            }
+        }
+        .lineLimit(1)
+        .help(row.serverDetail)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.server)
+    }
+
+    /// The registered domain is at the end of a name, so a name is cut at the
+    /// start. What follows it, like “and subdomains”, gives way first.
+    private var rule: some View {
         HStack(spacing: 0) {
             if row.serverNameLength > 0 {
                 Text(row.server.prefix(row.serverNameLength)).truncationMode(.head).layoutPriority(1)
@@ -71,10 +92,6 @@ struct RuleServerCell: View {
                 Text(row.server.dropFirst(row.serverNameLength)).truncationMode(.tail).frame(minWidth: 14, alignment: .leading)
             }
         }
-        .lineLimit(1)
-        .help(row.serverDetail)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.server)
     }
 }
 

@@ -14,12 +14,13 @@ public struct RuleListRow: Sendable, Identifiable {
     /// Which developer and code the name stands for.
     public let appDetail: String?
     public let server: String
-    /// How many characters at the start of `server` are the first server's
-    /// name. When space is short, the rest is cut before the name is.
+    /// How many characters at the start of `server` are the name of the first
+    /// server or the blocklist. When space is short, the rest is cut first.
     public let serverNameLength: Int
-    /// Every server, when the column can't show them all, or how many a
-    /// blocklist has.
+    /// Every server, when the column can't show them all.
     public let serverDetail: String
+    /// How many servers a blocklist has, in all of its rules. Nil for other rules.
+    public let blocklistServers: Int?
     public let port: String
     public let profile: String?
     public let group: String?
@@ -169,6 +170,7 @@ private struct Draft {
     let server: String
     let serverNameLength: Int
     let serverDetail: String
+    let blocklistServers: Int?
     let profile: String?
     let group: String?
     let source: String
@@ -191,12 +193,21 @@ private struct Draft {
         appSort = RulePlainLanguage.app(rule.process, names: names)
         appName = DisplaySanitizer.plainText(appSort)
         appDetail = identities.isEmpty ? nil : identities.map(RuleWorkspacePresentation.identity).joined(separator: "\n")
-        var blocklist: String?
-        if case .blocklist(let id) = rule.source { blocklist = context.blocklistNames[id] }
-        server = blocklist.map { DisplaySanitizer.plainText($0) } ?? RulePlainLanguage.serverSummary(rule)
-        let firstName = blocklist == nil ? RulePlainLanguage.names(rule.destination).first : nil
-        if let firstName, server.hasPrefix(firstName) { serverNameLength = firstName.count } else { serverNameLength = 0 }
-        serverDetail = blocklist == nil ? RulePlainLanguage.serverDetail(rule) : RulePlainLanguage.blocklistDetail(rules)
+        if case .blocklist(let id) = rule.source {
+            let count = rules.reduce(0) { $0 + RulePlainLanguage.names($1.destination).count }
+            let name = RulePlainLanguage.blocklistName(context.blocklistNames[id])
+            let summary = RulePlainLanguage.blocklist(name, servers: count)
+            server = summary
+            serverNameLength = summary.hasPrefix(name) ? name.count : 0
+            serverDetail = summary
+            blocklistServers = count
+        } else {
+            let summary = RulePlainLanguage.serverSummary(rule), first = RulePlainLanguage.names(rule.destination).first
+            server = summary
+            serverNameLength = first.map { summary.hasPrefix($0) ? $0.count : 0 } ?? 0
+            serverDetail = RulePlainLanguage.serverDetail(rule)
+            blocklistServers = nil
+        }
         profile = rule.profileID.map { context.profileNames[$0].map { DisplaySanitizer.plainText($0) } ?? "—" }
         group = rule.localGroupID.map { context.localGroupNames[$0].map { DisplaySanitizer.plainText($0) } ?? "—" }
         source = RulePlainLanguage.source(rule)
@@ -210,6 +221,7 @@ private struct Draft {
         RuleListRow(
             value: value, ruleIDs: ruleIDs, application: application, appName: appName, appDetail: appDetail,
             server: server, serverNameLength: serverNameLength, serverDetail: serverDetail,
+            blocklistServers: blocklistServers,
             port: RulePlainLanguage.port(value.rule.port),
             profile: profile, group: group, source: source, timesUsed: RulePlainLanguage.timesUsed(value.usage),
             ranks: ranks, searchText: searchText

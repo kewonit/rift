@@ -60,6 +60,31 @@ public enum RuleWorkspaceCopyDetails {
         return result
     }
 
+    /// A blocklist is stored as many rules, so its details are about all of
+    /// them together. The servers are only counted: a list can have 100,000.
+    public static func text(
+        forBlocklist rules: [Rule],
+        context: RuleWorkspaceQueryContext? = nil
+    ) -> String? {
+        guard let rule = rules.first, case .blocklist(let id) = rule.source else { return nil }
+        func count(_ matches: (DestinationCondition) -> Int) -> String {
+            rules.reduce(0) { $0 + matches($1.destination) }.formatted(.number.locale(Locale(identifier: "en_US")))
+        }
+        return [
+            "Rift blocklist details",
+            "Blocklist: \(context?.blocklistNames[id].map { safe($0) } ?? "Unavailable")",
+            "Blocklist ID: \(id.uuidString.lowercased())",
+            "Servers: \(count { RulePlainLanguage.names($0).count })",
+            "Names: \(count { if case .exactHostnameSet(let values) = $0 { values.count } else { 0 } })",
+            "Names with subdomains: \(count { if case .domainSet(let values) = $0 { values.count } else { 0 } })",
+            "Addresses: \(count { if case .ipSet(let values) = $0 { values.count } else { 0 } })",
+            "Action: \(action(rule.action))",
+            "Owner: Every account",
+            "Enabled: \(rules.allSatisfy(\.isEnabled) ? "Yes" : "No")",
+            "Modified: \(timestamp(rules.map(\.modifiedAt).max() ?? rule.modifiedAt))",
+        ].joined(separator: "\n")
+    }
+
     private static func appendProcess(_ process: ProcessCondition, to lines: inout [String]) {
         switch process {
         case .anyProcess:

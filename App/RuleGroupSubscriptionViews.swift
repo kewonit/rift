@@ -96,12 +96,8 @@ struct RuleGroupSubscriptionBar: View {
     let item: RuleGroupSubscription
     let model: RulesWorkspaceController
 
-    /// Nil when there's nothing to do.
-    @MainActor
-    static func item(for selection: RulesSidebarSelection) -> RuleGroupSubscription? {
-        guard case .group(let id) = selection, let item = RuleGroupSubscriptions.shared.items[id],
-              !item.pendingRuleIDs.isEmpty || item.lastFailure != nil else { return nil }
-        return item
+    static func isNeeded(for item: RuleGroupSubscription) -> Bool {
+        !item.pendingRuleIDs.isEmpty || item.lastFailure != nil
     }
 
     var body: some View {
@@ -111,7 +107,7 @@ struct RuleGroupSubscriptionBar: View {
                 ? String(localized: "An update added an Allow rule that’s off until you turn it on.")
                 : String(localized: "An update added \(count) Allow rules that are off until you turn them on.")
             ) {
-                Button("Select") { model.selection = Set(item.pendingRuleIDs) }
+                Button("Select") { model.show(Set(item.pendingRuleIDs)) }
                 Button(count == 1 ? "Turn On" : "Turn On All") {
                     model.runSubscription { await $0.approvePending(item.id) }
                 }
@@ -156,6 +152,12 @@ struct RuleGroupSubscriptionMenu: View {
 }
 
 extension RulesWorkspaceController {
+    /// The subscription of the group selected in the sidebar, if it has one.
+    var subscription: RuleGroupSubscription? {
+        guard case .group(let id) = sidebarSelection else { return nil }
+        return RuleGroupSubscriptions.shared.items[id]
+    }
+
     /// Runs a subscription command, then loads the rules it may have changed.
     func runSubscription(_ command: @escaping @MainActor (RuleGroupSubscriptions) async -> String) {
         Task {

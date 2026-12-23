@@ -4,8 +4,8 @@ import Foundation
 
 /// Rules for the app's preview and for timing the Rules table. Debug only.
 public enum RuleWorkspaceSamples {
-    /// Adds rules that show every state and action, a second profile and a
-    /// group that's off.
+    /// Adds rules that show every state and action, a second profile, a group
+    /// that's off, and a blocklist too long for one rule.
     public static func everyday(adding base: RuleWorkspaceSnapshot, now: Date) throws -> RuleWorkspaceSnapshot {
         let maker = Maker(lineage: base.configuration.lineageID, now: now)
         let home = PolicyProfile(
@@ -44,10 +44,12 @@ public enum RuleWorkspaceSamples {
             try maker.rule(14, .filter(.allow), app("Maps"), domains("ls.apple.com"), flags: .protected,
                            source: .feature(identifier: "macos-services")),
         ]
+        let phishing = try blocklist(servers: 1_240, lineage: base.configuration.lineageID, now: now)
         let configuration = base.configuration
         return snapshot(
-            base, rules: configuration.rules + rules, profiles: configuration.profiles + [home],
-            groups: configuration.localGroups + [streaming], now: now
+            base, rules: configuration.rules + rules + phishing.rules, profiles: configuration.profiles + [home],
+            groups: configuration.localGroups + [streaming],
+            blocklists: configuration.blocklists + [phishing.source], now: now
         )
     }
 
@@ -71,7 +73,8 @@ public enum RuleWorkspaceSamples {
             .notification(.notify), .privacy(.hide),
         ]
         let profiles = everyday.configuration.profiles.map(\.id), groups = everyday.configuration.localGroups.map(\.id)
-        let extra = try (0..<max(0, count - everyday.configuration.rules.count)).map { index in
+        let listed = RuleList(snapshot: everyday, now: now).rows.count
+        let extra = try (0..<max(0, count - listed)).map { index in
             let name = "\(makers[index % makers.count]) \(kinds[(index / makers.count) % kinds.count])"
             let owner = owners[(index / 7) % owners.count], region = regions[index % regions.count]
             let host = "\(hosts[index % hosts.count])-\(index).\(region).prod.\(name.lowercased().replacingOccurrences(of: " ", with: "-")).\(owner)"
@@ -94,7 +97,20 @@ public enum RuleWorkspaceSamples {
         }
         return snapshot(
             base, rules: everyday.configuration.rules + extra, profiles: everyday.configuration.profiles,
-            groups: everyday.configuration.localGroups, now: now
+            groups: everyday.configuration.localGroups, blocklists: everyday.configuration.blocklists, now: now
+        )
+    }
+
+    private static func blocklist(servers: Int, lineage: UUID, now: Date) throws -> BlocklistImportResult {
+        let words = ["login", "secure", "account", "verify", "support", "wallet", "parcel", "bank"]
+        let entries: [BlocklistEntry] = try (0..<servers).map { index in
+            .domain(try DomainName("\(words[index % 8])-\(words[index / 8 % 8])-\(index).example"))
+        }
+        return try BlocklistImportBuilder.build(
+            preparation: BlocklistImportBuilder.prepare(
+                entries: entries, name: "Phishing Sites", contentHash: Data(repeating: 0x3B, count: 32)
+            ),
+            lineageID: lineage, now: now.addingTimeInterval(-7_200), sourceID: id(9_003)
         )
     }
 

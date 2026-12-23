@@ -98,10 +98,19 @@ extension RulePlainLanguage {
         return lines.joined(separator: "\n")
     }
 
-    /// What the name of a blocklist in the Server column stands for.
-    static func blocklistDetail(_ rules: [Rule]) -> String {
-        let count = rules.reduce(0) { $0 + names($1.destination).count }
-        return String(localized: "Blocklist with \(count) servers", bundle: .module)
+    /// A blocklist in the Server column: its name and how many servers it has.
+    static func blocklist(_ name: String, servers: Int) -> String {
+        String(localized: "\(name), \(serverCount(servers))", bundle: .module,
+               comment: "A blocklist, then how many servers it has, like “Ads and Trackers, 1,240 servers”")
+    }
+
+    static func blocklistName(_ name: String?) -> String {
+        name.map { DisplaySanitizer.plainText($0) } ?? String(localized: "Removed blocklist", bundle: .module)
+    }
+
+    /// “1,240 servers”.
+    public static func serverCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 server", bundle: .module) : String(localized: "\(count) servers", bundle: .module)
     }
 
     static func names(_ destination: DestinationCondition) -> [String] {
@@ -164,5 +173,19 @@ extension RulePlainLanguage {
         guard total != 1 else { return String(localized: "\(shown) of 1 rule", bundle: .module) }
         return String(localized: "\(shown) of \(total) rules", bundle: .module,
                       comment: "How many rules are listed, out of all of them")
+    }
+
+    /// “12 rules, checked 2 hours ago”, for a subscribed group. Seconds aren't
+    /// shown, so the text doesn't keep changing.
+    public static func ruleCount(
+        _ count: String, checkedAt date: Date, now: Date, locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let minutes = (max(0, now.timeIntervalSince(date)) / 60).rounded(.down)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.dateTimeStyle = .named
+        let when = formatter.localizedString(fromTimeInterval: -60 * minutes)
+        return String(localized: "\(count), checked \(when)", bundle: .module,
+                      comment: "How many rules a subscribed group has, then when Rift last checked it for updates")
     }
 }

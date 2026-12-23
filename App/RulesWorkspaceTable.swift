@@ -4,6 +4,7 @@ import SwiftUI
 /// Every rule in one flat table, one row each.
 struct RulesWorkspaceTable: View, Equatable {
     let model: RulesWorkspaceController
+    @State private var support = RuleTableSupport.State()
     @AppStorage("rulesTableColumns") private var columns = TableColumnCustomization<RulePlace>()
 
     var body: some View {
@@ -20,7 +21,12 @@ struct RulesWorkspaceTable: View, Equatable {
                 TableRow(place).itemProvider { model.row(at: place.id).flatMap(model.dragItem) }
             }
         }
-        .background(RuleTableSupport(selected: model.selectedPlaces, reveal: model.revealCount, columns: columns))
+        .background(RuleTableSupport(
+            model: model, state: support,
+            changes: .init(
+                rows: model.refreshCount, selected: model.selectedPlaces, reveal: model.revealCount, columns: columns
+            )
+        ))
         .alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: Int.self) { places in
             RulesContextMenu(ids: model.ids(at: places), model: model)
@@ -34,7 +40,7 @@ struct RulesWorkspaceTable: View, Equatable {
         }
         .onDeleteCommand(perform: model.editable(model.selection).isEmpty ? nil : { model.delete(model.selection) })
         .overlay { RulesEmptyState(model: model) }
-        .task(id: model.hasTemporaryRules) { await model.keepTime() }
+        .task(id: model.showsTime) { await model.keepTime() }
 #if DEBUG
         .onAppear {
             switch FixturePreviewOptions.ruleColumns {
@@ -50,7 +56,12 @@ struct RulesWorkspaceTable: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model }
 
     private var selection: Binding<Set<Int>> {
-        Binding { model.selectedPlaces } set: { model.selection = model.ids(at: $0) }
+        Binding {
+            model.selectedPlaces
+        } set: { places in
+            guard !support.isSelecting else { return }
+            model.selection = model.ids(at: places)
+        }
     }
 
     private var sortOrder: Binding<[RuleColumnSort]> {
@@ -72,15 +83,34 @@ struct RulesWorkspaceTable: View, Equatable {
 /// - Narrows the columns to fit. After a column is hidden, SwiftUI gives its
 ///   width to the others even if the table is already too wide to show them.
 private struct RuleTableSupport: NSViewRepresentable {
-    let selected: Set<Int>
-    let reveal: Int
-    let columns: TableColumnCustomization<RulePlace>
+    /// What makes the table need another look.
+    struct Changes {
+        let rows: Int
+        let selected: Set<Int>
+        let reveal: Int
+        let columns: TableColumnCustomization<RulePlace>
+    }
+
+    final class State {
+        /// The table reports every selection, also the ones made here. Those
+        /// places may already hold other rules, so they're never read back.
+        var isSelecting = false
+    }
+
+    let model: RulesWorkspaceController
+    let state: State
+    let changes: Changes
 
     func makeNSView(context: Context) -> Probe { Probe() }
 
     func updateNSView(_ view: Probe, context: Context) {
-        // The table has the new rows only after this update.
-        Task { view.update(selected: IndexSet(selected), reveal: reveal) }
+        // The table has the new rows only after this update. The rules may
+        // have loaded again by then, so the places are read when it runs.
+        Task {
+            state.isSelecting = true
+            defer { state.isSelecting = false }
+            view.update(rows: model.rows.count, selected: IndexSet(model.selectedPlaces), reveal: model.revealCount)
+        }
     }
 
     final class Probe: NSView {
@@ -98,16 +128,19 @@ private struct RuleTableSupport: NSViewRepresentable {
         private func fitColumns() {
             guard let table = findTable(), frame.width > 0, table.frame.width > frame.width + 1 else { return }
             table.sizeToFit()
+            // Without this, the table keeps its old width and scrolls sideways.
+            table.tile()
         }
 
-        func update(selected: IndexSet, reveal: Int) {
+        func update(rows: Int, selected: IndexSet, reveal: Int) {
             guard let table = findTable() else { return }
             let columns = table.tableColumns.count { !$0.isHidden }
             if columns != shownColumns {
                 shownColumns = columns
                 fitColumns()
             }
-            guard (selected.last ?? -1) < table.numberOfRows else { return }
+            // The table still has the rows from before. Another update follows.
+            guard table.numberOfRows == rows else { return }
             if table.selectedRowIndexes != selected {
                 table.selectRowIndexes(selected, byExtendingSelection: false)
             }
@@ -130,7 +163,7 @@ private struct RuleTableSupport: NSViewRepresentable {
         }
 
         private static func table(in view: NSView) -> NSTableView? {
-            if let table = view as? NSTableView { return table }
+            if let table = view as? NSTableView, table.numberOfColumns > 1 { return table }
             for subview in view.subviews { if let table = table(in: subview) { return table } }
             return nil
         }

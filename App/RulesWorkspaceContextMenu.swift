@@ -142,9 +142,11 @@ extension RulesWorkspaceController {
             now: Date()
         )
         NSPasteboard.general.clearContents()
-        guard !NSPasteboard.general.setString(
-            RuleWorkspaceCopyDetails.text(for: row.rule, context: names), forType: .string
-        ) else { return }
+        let blocklist = RuleWorkspaceCopyDetails.text(
+            forBlocklist: allRules.filter { row.ruleIDs.contains($0.id) }, context: names
+        )
+        let text = blocklist ?? RuleWorkspaceCopyDetails.text(for: row.rule, context: names)
+        guard !NSPasteboard.general.setString(text, forType: .string) else { return }
         report(String(localized: "Rift couldn’t copy the rule details. Try again."))
     }
 }

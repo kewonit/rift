@@ -181,3 +181,28 @@ struct RuleDefinitionImpact: Equatable {
 
     var eligibleRules: Int { totalRules - protectedRules }
 }
+
+/// The question asked before rules are deleted.
+struct RuleDeletion {
+    let ids: Set<UUID>
+    let title: String
+    let button: String
+    let message: String
+
+    init(rows: [RuleListRow], skipped: Int) {
+        ids = Set(rows.map(\.id))
+        var sentences: [String] = []
+        if let row = rows.only {
+            let app = row.application == nil ? RulePlainLanguage.application(.anyProcess) { _ in "" } : row.appName
+            title = String(localized: "Delete the rule for \(app)?")
+            button = String(localized: "Delete Rule")
+            sentences.append(RulePlainLanguage.sentence(row.rule, application: app))
+        } else {
+            title = String(localized: "Delete \(rows.count) rules?")
+            button = String(localized: "Delete \(rows.count) Rules")
+        }
+        if skipped > 0 { sentences.append(String(localized: "\(skipped) protected or blocklist rules will be skipped.")) }
+        sentences.append(String(localized: "This only affects new connections and ones waiting for a decision."))
+        message = sentences.joined(separator: " ")
+    }
+}

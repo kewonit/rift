@@ -141,6 +141,9 @@ extension FixturePreviewOptions {
     /// How many rules to select, from the top.
     static var selectedRuleCount: Int { value(after: "--ui-fixture-select-rules").flatMap(Int.init) ?? 0 }
 
+    /// Asks whether to delete the selected rules.
+    static var deletesRules: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-delete-rules") }
+
     /// Shows the columns that are hidden at first, or resets them.
     static var ruleColumns: String? { value(after: "--ui-fixture-columns") }
 

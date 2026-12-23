@@ -12,11 +12,11 @@ struct RulesWorkspaceView: View {
     // type-checks quickly; one long chain is too slow for the compiler.
     var body: some View {
         withSheets
-            .confirmationDialog(deleteTitle, isPresented: isDeleting, titleVisibility: .visible) {
-                Button(deleteButtonTitle, role: .destructive) { model.confirmDelete() }
+            .confirmationDialog(model.deletion.title, isPresented: $model.isConfirmingDelete, titleVisibility: .visible) {
+                Button(model.deletion.button, role: .destructive) { model.confirmDelete() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This only affects new connections and ones waiting for a decision.")
+                Text(model.deletion.message)
             }
             .confirmationDialog(importTitle, isPresented: isImporting, titleVisibility: .visible) {
                 Button("Import") { model.confirmImport() }
@@ -47,7 +47,7 @@ struct RulesWorkspaceView: View {
                 inspector.inspectorColumnWidth(min: 240, ideal: 280, max: 360)
             }
             .navigationTitle(model.title)
-            .navigationSubtitle(model.hasLoaded ? model.listed.count : "")
+            .navigationSubtitle(subtitle)
             .toolbar { RulesToolbar(model: model) }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
             .searchFocused($searchFocused)
@@ -108,7 +108,9 @@ struct RulesWorkspaceView: View {
 
     @ViewBuilder
     private var inspector: some View {
-        if let row = model.selectedRows.only {
+        if let row = model.selectedRows.only, let servers = row.blocklistServers {
+            RuleBlocklistInspector(row: row, servers: servers, blocklists: model.blocklists)
+        } else if let row = model.selectedRows.only {
             RuleInspectorView(
                 row: row.value,
                 groups: model.groups,
@@ -130,18 +132,12 @@ struct RulesWorkspaceView: View {
         }
     }
 
-    private var isDeleting: Binding<Bool> {
-        Binding(get: { !model.deleting.isEmpty }, set: { if !$0 { model.deleting = [] } })
-    }
-
-    private var deleteTitle: String {
-        model.deleting.count == 1
-            ? String(localized: "Delete 1 rule?") : String(localized: "Delete \(model.deleting.count) rules?")
-    }
-
-    private var deleteButtonTitle: String {
-        model.deleting.count == 1
-            ? String(localized: "Delete Rule") : String(localized: "Delete \(model.deleting.count) Rules")
+    /// “42 rules”, and for a subscribed group when it was last checked.
+    private var subtitle: String {
+        guard model.hasLoaded else { return "" }
+        let count = model.listed.count
+        guard let checked = model.subscription?.lastCheckedAt else { return count }
+        return RulePlainLanguage.ruleCount(count, checkedAt: checked, now: model.now)
     }
 
     private var isImporting: Binding<Bool> {
@@ -185,6 +181,51 @@ private struct RulesUnavailableView: View {
     }
 }
 
+/// A blocklist, which is one row but many rules. The rule inspector could
+/// only show the first of them.
+private struct RuleBlocklistInspector: View {
+    let row: RuleListRow
+    let servers: Int
+    let blocklists: [BlocklistSource]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: RiftDesign.Spacing.s) {
+                Label(name, systemImage: "doc.text")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Turn this blocklist on or off in the sidebar.")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, RiftDesign.Spacing.s)
+                LabeledContent("Status", value: row.value.effectiveState.label)
+                LabeledContent("Action", value: row.value.actionLabel)
+                LabeledContent("Servers", value: servers.formatted())
+                LabeledContent("App", value: row.appName)
+                LabeledContent("Account", value: String(localized: "Every account"))
+                if let source {
+                    LabeledContent("Updated", value: source.importedAt.formatted(date: .abbreviated, time: .shortened))
+                }
+                LabeledContent("Times Used", value: row.timesUsed ?? String(localized: "Unknown"))
+                if let last = row.value.usage.lastUsedAt {
+                    LabeledContent("Last Used", value: last.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+            .labeledContentStyle(RiftInspectorRowStyle())
+            .padding(RiftDesign.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var source: BlocklistSource? {
+        guard case .blocklist(let id) = row.rule.source else { return nil }
+        return blocklists.first { $0.id == id }
+    }
+
+    private var name: String {
+        source.map { DisplaySanitizer.plainText($0.name) } ?? String(localized: "Removed blocklist")
+    }
+}
+
 /// One line above the table, when there's something to do about the rules it
 /// lists. Only the first that applies is shown.
 private struct RulesMessageBar: View {
@@ -196,7 +237,7 @@ private struct RulesMessageBar: View {
                 Button("Try Again") { Task { await model.reload() } }
             }
             Divider()
-        } else if let item = RuleGroupSubscriptionBar.item(for: model.sidebarSelection) {
+        } else if let item = model.subscription, RuleGroupSubscriptionBar.isNeeded(for: item) {
             RuleGroupSubscriptionBar(item: item, model: model)
                 .task(id: model.generation) { await RuleGroupSubscriptions.shared.notePendingChanges() }
             Divider()
@@ -294,6 +335,7 @@ extension RulesWorkspaceController {
         if Options.sortsRulesByPrecedence { query.sortsByPrecedence = true }
         if let app = Options.ruleApp { rows.first { $0.appName.contains(app) }?.application.map(showRules) }
         selection = Set(rows.prefix(Options.selectedRuleCount).map(\.id))
+        if Options.deletesRules { delete(selection) }
         if Options.hidesInspector { showsInspector = false }
         if Options.opensRuleEditor { isAdding = true }
     }

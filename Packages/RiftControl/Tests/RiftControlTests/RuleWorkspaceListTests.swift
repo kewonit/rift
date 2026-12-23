@@ -35,8 +35,8 @@ private let work = UUID(), home = UUID(), browsers = UUID(), streaming = UUID(),
     let row = try #require(list.rows.first { !$0.isEditable })
 
     #expect(list.rows.count == 2)
-    #expect(plain(row.server) == "Trackers")
-    #expect(row.serverDetail == "Blocklist with 12 servers")
+    #expect(plain(row.server) == "Trackers, 12 servers")
+    #expect(row.blocklistServers == 12)
     #expect(row.ruleIDs == parts.map(\.id))
     #expect(row.value.usage.lowerBoundCount == 9)
     #expect(row.value.usage.lastUsedAt == now)
@@ -44,6 +44,42 @@ private let work = UUID(), home = UUID(), browsers = UUID(), streaming = UUID(),
     #expect(row.timesUsed == "≥9")
     #expect(list.rows(showing: [parts[2].id]) == [row.id])
     #expect(list.rows(showing: [UUID()]).isEmpty)
+}
+
+@Test func aBlocklistPageAndItsCopiedDetailsCountEveryServer() throws {
+    // One rule holds at most 256 servers.
+    let snapshot = try RuleWorkspaceSamples.everyday(adding: snapshot([]), now: now)
+    let source = try #require(snapshot.configuration.blocklists.first { $0.name == "Phishing Sites" })
+    let list = RuleList(snapshot: snapshot, now: now)
+    var query = RuleListQuery()
+    query.collection = .blocklist(source.id)
+    let result = query.rows(in: list, now: now)
+    let row = try #require(result.rows.first)
+
+    #expect(result.rows.count == 1)
+    #expect(row.ruleIDs.count == 5)
+    #expect(row.blocklistServers == source.entryCount)
+    #expect(row.blocklistServers == 1_240)
+    #expect(plain(String(row.server.prefix(row.serverNameLength))) == "Phishing Sites")
+    #expect(result.count == RulePlainLanguage.serverCount(1_240))
+    query.filter = .allow
+    #expect(query.rows(in: list, now: now).count == "0 of 1 rule")
+}
+
+@Test func copiedBlocklistDetailsCountEveryServer() throws {
+    func part(hosts: [String] = [], domains: [String] = []) throws -> Rule {
+        try rule(process: .anyProcess, hosts: hosts, domains: domains, priority: .blocklistDeny, flags: .sourceManaged,
+                 source: .blocklist(sourceID: trackers))
+    }
+    let rules = try [
+        part(hosts: (0..<256).map { "a\($0).example" }), part(hosts: ["b.example"]), part(domains: ["c.example", "d.example"]),
+    ]
+    let context = RuleWorkspaceQueryContext(configuration: snapshot(rules).configuration, now: now)
+    let details = try #require(RuleWorkspaceCopyDetails.text(forBlocklist: rules, context: context))
+
+    #expect(plain(details).contains("Blocklist: Trackers\n"))
+    #expect(details.contains("Servers: 259\nNames: 257\nNames with subdomains: 2\nAddresses: 0\n"))
+    #expect(try RuleWorkspaceCopyDetails.text(forBlocklist: [rule(app: "A")], context: context) == nil)
 }
 
 @Test func theServerColumnShowsTheFirstNameAndHowManyMore() throws {
@@ -258,7 +294,7 @@ func aFilterListsItsRules(filter: RuleListFilter, expected: [String]) throws {
     ])
     var query = RuleListQuery()
     query.sortsByPrecedence = true
-    #expect(query.rows(in: list, now: now).rows.map { plain($0.server) == "Trackers" ? "list" : plain($0.appName) }
+    #expect(query.rows(in: list, now: now).rows.map { $0.blocklistServers != nil ? "list" : plain($0.appName) }
         == ["list", "Mail", "Safari", "Any App"])
     query.sortsByPrecedence = false
     #expect(query.sort == [RuleListSort(.app)])
@@ -316,6 +352,18 @@ func endsInRoundsToOneUnit(seconds: Int, expected: String) {
     #expect(RulePlainLanguage.ends(now.addingTimeInterval(Double(seconds)), now: now, locale: Locale(identifier: "en_US")) == expected)
 }
 
+@Test func aSubscribedGroupSaysWhenItWasChecked() {
+    func text(secondsAgo: TimeInterval) -> String {
+        RulePlainLanguage.ruleCount(
+            "12 rules", checkedAt: now.addingTimeInterval(-secondsAgo), now: now, locale: Locale(identifier: "en_US")
+        )
+    }
+    #expect(text(secondsAgo: -5) == "12 rules, checked now")
+    #expect(text(secondsAgo: 59) == "12 rules, checked now")
+    #expect(text(secondsAgo: 119) == "12 rules, checked 1 minute ago")
+    #expect(text(secondsAgo: 7_300) == "12 rules, checked 2 hours ago")
+}
+
 // MARK: Speed
 
 @Test func aLongListSortsAndSearchesQuickly() throws {
@@ -337,7 +385,7 @@ func endsInRoundsToOneUnit(seconds: Int, expected: String) {
 
 // MARK: Helpers
 
-private func plain(_ text: String) -> String { text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{2068}\u{2069}")) }
+private func plain(_ text: String) -> String { text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
 
 private func identity(_ name: String, team: String? = "EXAMPLE001") throws -> ProcessIdentity {
     .developerID(try SignedCodeIdentity(teamIdentifier: team, signingIdentifier: name))

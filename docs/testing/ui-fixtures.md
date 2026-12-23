@@ -43,7 +43,7 @@ Other preview options:
 - `--ui-fixture-monitor` opens preview windows on the external display instead
   of the main one. With `--ui-fixture-float`, they float there, and without an
   external display they don't float at all.
-- `--ui-fixture-min-size` shrinks floating preview windows to the minimum size.
+- `--ui-fixture-min-size` shrinks preview windows to the minimum size.
 - `--ui-fixture-hide` hides the app a few seconds after launch, to measure
   background cost.
 - `--ui-fixture-alert-panel` shows the real alert panel with a 30 second
@@ -66,8 +66,9 @@ Other preview options:
 These options work with `--ui-fixture-page rules`:
 
 - `--ui-fixture-rules <set>` chooses the rules. `everyday` is the default and has
-  a rule in every state, `many` has 5,000 rules, `few` has only the rules the
-  other previews use, and `none` has no rules.
+  a rule in every state and a blocklist with 1,240 servers, `many` has 5,000
+  rules, `few` has only the rules the other previews use, and `none` has no
+  rules.
 - `--ui-fixture-show <filter>` starts with a filter. The filters are `allow`,
   `block`, `temporary`, `needsReview`, `active`, `expired`, `incoming`, `ask`,
   `notify`, `hide`, `recentlyChanged`, `recentlyUsed`, `unused` and `redundant`.
@@ -78,6 +79,7 @@ These options work with `--ui-fixture-page rules`:
   `blocklist` in the sidebar.
 - `--ui-fixture-precedence` sorts by precedence.
 - `--ui-fixture-select-rules <count>` selects the first rules in the list.
+- `--ui-fixture-delete-rules` asks whether to delete the selected rules.
 - `--ui-fixture-columns all` shows every column, and `default` goes back to the
   columns shown at first. The choice stays for the next launch.
 - `--ui-fixture-hide-inspector` hides the inspector.

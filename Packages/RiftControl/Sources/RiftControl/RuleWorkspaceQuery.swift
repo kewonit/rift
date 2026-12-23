@@ -41,9 +41,16 @@ public struct RuleListQuery: Sendable, Equatable {
         public let rows: [RuleListRow]
         /// How many rows the sidebar selection holds without any filter.
         public let total: Int
+        /// How many servers the blocklist selected in the sidebar has.
+        var blocklistServers: Int?
 
         public static let empty = Result(rows: [], total: 0)
-        public var count: String { RulePlainLanguage.ruleCount(shown: rows.count, total: total) }
+
+        /// “3 of 42 rules”, or “1,240 servers” for a blocklist, which is one row.
+        public var count: String {
+            if let blocklistServers, rows.count == total { return RulePlainLanguage.serverCount(blocklistServers) }
+            return RulePlainLanguage.ruleCount(shown: rows.count, total: total)
+        }
     }
 
     /// - Parameter redundant: What `RuleRedundancy` found, for that filter.
@@ -55,7 +62,9 @@ public struct RuleListQuery: Sendable, Equatable {
                 && (application.map(row.canApply) ?? true)
                 && RuleListSearch.matches(row.searchText, tokens: tokens)
         }
-        return Result(rows: RuleListSort.sorted(shown, by: sort, now: now), total: collected.count)
+        var result = Result(rows: RuleListSort.sorted(shown, by: sort, now: now), total: collected.count)
+        if case .blocklist = collection { result.blocklistServers = collected.first?.blocklistServers }
+        return result
     }
 
     private mutating func sortForFilter(after previous: RuleListFilter) {
