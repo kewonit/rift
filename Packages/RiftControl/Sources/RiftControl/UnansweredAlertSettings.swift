@@ -79,24 +79,32 @@ public enum UnansweredAlertOutcome: Sendable, Equatable {
             ? prompt.deadline.addingTimeInterval(-Self.appBlockLead) : prompt.deadline
     }
 
-    public func countdownLabel(for prompt: PromptRequest, now: Date) -> String {
-        let end = answerDeadline(for: prompt)
-        let remaining = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
-        guard remaining > 0 else {
+    /// Whole seconds until the connection is allowed or blocked.
+    public func secondsRemaining(for prompt: PromptRequest, now: Date) -> Int {
+        max(0, Int(answerDeadline(for: prompt).timeIntervalSince(now).rounded(.up)))
+    }
+
+    /// "Blocks in 25 seconds". VoiceOver passes `spokenTime` for a time over a
+    /// minute, which shows as "1:35".
+    public func countdownLabel(remaining seconds: Int, spokenTime: String? = nil) -> String {
+        switch seconds {
+        case ...0:
             return blocks
-                ? String(localized: "Not answered — connection blocked", bundle: .module)
-                : String(localized: "Timed out — connection allowed", bundle: .module)
-        }
-        let minutes = remaining / 60
-        let seconds = remaining % 60
-        guard minutes == 0 else {
-            let clock = "\(minutes):\(String(format: "%02d", seconds))"
+                ? String(localized: "Time’s up. Blocked.", bundle: .module)
+                : String(localized: "Time’s up. Allowed.", bundle: .module)
+        case 1:
             return blocks
-                ? String(localized: "Blocking in \(clock)", bundle: .module, comment: "A countdown in minutes and seconds")
-                : String(localized: "Allowing in \(clock)", bundle: .module, comment: "A countdown in minutes and seconds")
+                ? String(localized: "Blocks in 1 second", bundle: .module)
+                : String(localized: "Allows in 1 second", bundle: .module)
+        case ..<60:
+            return blocks
+                ? String(localized: "Blocks in \(seconds) seconds", bundle: .module)
+                : String(localized: "Allows in \(seconds) seconds", bundle: .module)
+        default:
+            let time = spokenTime ?? "\(seconds / 60):\(String(format: "%02d", seconds % 60))"
+            return blocks
+                ? String(localized: "Blocks in \(time)", bundle: .module, comment: "A countdown in minutes and seconds")
+                : String(localized: "Allows in \(time)", bundle: .module, comment: "A countdown in minutes and seconds")
         }
-        return blocks
-            ? String(localized: "Blocking in \(seconds)s", bundle: .module, comment: "A countdown in seconds")
-            : String(localized: "Allowing in \(seconds)s", bundle: .module, comment: "A countdown in seconds")
     }
 }

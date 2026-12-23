@@ -1,4 +1,5 @@
 import Foundation
+import RiftCore
 
 /// How long an answer given in an alert lasts. The raw value is what Settings
 /// stores, so values saved by earlier versions keep working.
@@ -35,31 +36,21 @@ public enum AlertLifetime: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The label in the alert's Remember menu.
+    /// The words in the alert's Remember menu and in Settings. The raw value is
+    /// what's stored, so it stays in English.
     public var menuTitle: String {
         switch self {
-        case .once: String(localized: "Only this time", bundle: .module)
-        case .fiveMinutes: String(localized: "For 5 minutes", bundle: .module)
-        case .fifteenMinutes: String(localized: "For 15 minutes", bundle: .module)
-        case .oneHour: String(localized: "For 1 hour", bundle: .module)
-        case .oneDay: String(localized: "For 1 day", bundle: .module)
-        case .oneWeek: String(localized: "For 1 week", bundle: .module)
+        case .once: String(localized: "Only This Time", bundle: .module)
+        case .fiveMinutes: String(localized: "For 5 Minutes", bundle: .module)
+        case .fifteenMinutes: String(localized: "For 15 Minutes", bundle: .module)
+        case .oneHour: String(localized: "For 1 Hour", bundle: .module)
+        case .oneDay: String(localized: "For 1 Day", bundle: .module)
+        case .oneWeek: String(localized: "For 1 Week", bundle: .module)
         case .permanent: String(localized: "Always", bundle: .module)
         }
     }
 
-    /// The name in Settings. The raw value is what's stored, so it stays in English.
-    public var displayName: String {
-        switch self {
-        case .once: String(localized: "Once", bundle: .module)
-        case .fiveMinutes: String(localized: "Five minutes", bundle: .module)
-        case .fifteenMinutes: String(localized: "Fifteen minutes", bundle: .module)
-        case .oneHour: String(localized: "One hour", bundle: .module)
-        case .oneDay: String(localized: "One day", bundle: .module)
-        case .oneWeek: String(localized: "One week", bundle: .module)
-        case .permanent: String(localized: "Always", bundle: .module)
-        }
-    }
+    public var displayName: String { menuTitle }
 
     /// How long a rule lasts, as the end of a sentence, or nil when the
     /// answer makes no rule that expires.
@@ -84,14 +75,25 @@ public enum AlertDestinationChoice: String, CaseIterable, Identifiable, Sendable
 
     public var id: String { rawValue }
 
-    /// The words for this choice. The raw value is what's stored, so it stays in English.
-    public var displayName: String {
+    /// The words in the alert's Apply To menu. An incoming rule covers this
+    /// Mac's address and port, not a server.
+    public func menuTitle(domain: String?, incoming: Bool) -> String {
         switch self {
-        case .exact: String(localized: "This destination", bundle: .module)
-        case .anyPort: String(localized: "This destination, any port", bundle: .module)
-        case .domain: String(localized: "This domain", bundle: .module)
-        case .any: String(localized: "Any destination", bundle: .module)
+        case .exact where incoming: String(localized: "This Address and Port", bundle: .module)
+        case .anyPort where incoming: String(localized: "This Address, Any Port", bundle: .module)
+        case .any where incoming: String(localized: "Any Address and Port", bundle: .module)
+        case .exact: String(localized: "This Server", bundle: .module)
+        case .anyPort: String(localized: "This Server, Any Port", bundle: .module)
+        case .domain:
+            String(localized: "\(domain ?? "") and Subdomains", bundle: .module,
+                   comment: "A domain and every name under it, in a menu, such as “slack.com and Subdomains”")
+        case .any: String(localized: "Any Server", bundle: .module)
         }
+    }
+
+    /// The choices an alert offers. A domain needs a name to take it from.
+    public static func offered(domainAvailable: Bool) -> [AlertDestinationChoice] {
+        [.exact, .anyPort, .domain, .any].filter { $0 != .domain || domainAvailable }
     }
 
     public var ruleScope: AlertDestinationScope {
@@ -100,6 +102,22 @@ public enum AlertDestinationChoice: String, CaseIterable, Identifiable, Sendable
         case .anyPort: .observedDestinationAnyPort
         case .domain: .observedDomain
         case .any: .anyEndpoint
+        }
+    }
+}
+
+/// Which profiles a rule made from an alert applies to. The raw value is what
+/// Settings stores, so it stays in English.
+public enum AlertProfileChoice: String, CaseIterable, Identifiable, Sendable {
+    case current = "Current profile"
+    case all = "All profiles"
+
+    public var id: String { rawValue }
+
+    public func menuTitle(current name: String) -> String {
+        switch self {
+        case .current: DisplaySanitizer.plainText(name)
+        case .all: String(localized: "All Profiles", bundle: .module)
         }
     }
 }
