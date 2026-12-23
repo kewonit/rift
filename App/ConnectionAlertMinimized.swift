@@ -24,7 +24,7 @@ struct ConnectionAlertMinimizedView: View {
                 .accessibilityLabel(question(ConnectionAlertPresentation.server(for: prompt)))
                 .help(ConnectionAlertPresentation.server(for: prompt) ?? "")
             }
-            ConnectionAlertCountdownText(prompt: prompt).monospacedDigit()
+            ConnectionAlertCountdownText(prompt: prompt)
             Button("Open", action: open)
                 .keyboardShortcut(.defaultAction)
                 .help("Return")
@@ -83,11 +83,17 @@ struct ConnectionAlertCountdownText: View {
     let prompt: PromptRequest
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let outcome = ConnectionAlertCountdown.outcome(for: prompt)
-            Text(outcome.countdownLabel(remaining: outcome.secondsRemaining(for: prompt, now: context.date)))
-                .accessibilityLabel("Time to answer")
-                .accessibilityValue(ConnectionAlertSpeech.countdown(for: prompt, now: context.date))
+        let outcome = ConnectionAlertCountdown.outcome(for: prompt)
+        ZStack(alignment: .trailing) {
+            // Keeps the same width while the time runs down.
+            Text(outcome.countdownLabel(remaining: 59)).hidden()
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(outcome.countdownLabel(remaining: outcome.secondsRemaining(for: prompt, now: context.date)))
+                    .accessibilityLabel("Time to answer")
+                    .accessibilityValue(ConnectionAlertSpeech.countdown(for: prompt, now: context.date))
+            }
         }
+        .monospacedDigit()
+        .fixedSize()
     }
 }

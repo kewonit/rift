@@ -8,6 +8,15 @@ import SwiftUI
 /// because a window in the Dock is easy to miss while its connection waits.
 final class ConnectionAlertPanel: NSPanel {
     var minimize: (() -> Void)?
+    /// The small panel sits at the right of the screen, so it grows to the left
+    /// when a longer question needs the room.
+    var growsLeft = false
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        var frame = frameRect
+        if growsLeft, isVisible, frame.width != self.frame.width { frame.origin.x = self.frame.maxX - frame.width }
+        super.setFrame(frame, display: flag)
+    }
 
     override func miniaturize(_ sender: Any?) { minimize?() }
     override func performMiniaturize(_ sender: Any?) { minimize?() }
@@ -155,6 +164,7 @@ final class PromptPanelController {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.contentViewController = host
+        panel.growsLeft = minimized
         if !minimized {
             panel.minimize = { [weak self] in
                 guard let self, canMinimize else { return }

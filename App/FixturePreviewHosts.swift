@@ -145,6 +145,7 @@ enum AlertFixture {
         case normal
         case firstContact = "first-contact"
         case unsigned, helper, international, unidentified
+        case longDomain = "long-domain"
         case lookalike, address, incoming, system, developer, profile
         case sameApp = "same-app"
         case blocks
@@ -215,6 +216,7 @@ enum AlertFixture {
         case .unidentified where isFirst: (app, helper, processes) = (nil, nil, nil)
         case .lookalike where isFirst:
             host = try? DomainName("accounts.google.com.sign-in.security-check.evil-site.ru")
+        case .longDomain where isFirst: host = try? DomainName("www.my-secure-account-verification-center.co.uk")
         case .address where isFirst: host = nil
         case .incoming where isFirst: direction = .incoming
         case .system where isFirst: owner = .system

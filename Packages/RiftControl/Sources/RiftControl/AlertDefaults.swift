@@ -76,7 +76,8 @@ public enum AlertDestinationChoice: String, CaseIterable, Identifiable, Sendable
     public var id: String { rawValue }
 
     /// The words in the alert's Apply To menu. An incoming rule covers this
-    /// Mac's address and port, not a server.
+    /// Mac's address and port, not a server. Leave out a `domain` too long for
+    /// the menu, because the question above it shows the whole name.
     public func menuTitle(domain: String?, incoming: Bool) -> String {
         switch self {
         case .exact where incoming: String(localized: "This Address and Port", bundle: .module)
@@ -85,8 +86,10 @@ public enum AlertDestinationChoice: String, CaseIterable, Identifiable, Sendable
         case .exact: String(localized: "This Server", bundle: .module)
         case .anyPort: String(localized: "This Server, Any Port", bundle: .module)
         case .domain:
-            String(localized: "\(domain ?? "") and Subdomains", bundle: .module,
-                   comment: "A domain and every name under it, in a menu, such as “slack.com and Subdomains”")
+            domain.map {
+                String(localized: "\($0) and Subdomains", bundle: .module,
+                       comment: "A domain and every name under it, in a menu, such as “slack.com and Subdomains”")
+            } ?? String(localized: "This Domain and Subdomains", bundle: .module)
         case .any: String(localized: "Any Server", bundle: .module)
         }
     }

@@ -1,3 +1,4 @@
+import AppKit
 import RiftControl
 import RiftIPC
 import SwiftUI
@@ -10,6 +11,8 @@ struct ConnectionAlertForm: View {
     let sameAppWaiting: [PromptRequest]
     /// The width of the widest label, so Details can line up with this form.
     @Binding var labelWidth: CGFloat
+    /// The space around a pop-up button's title.
+    private static let popUpInsets: CGFloat = 38
 
     private var lastingAvailable: Bool { answer.lastingAvailable(for: prompt) }
     private var lifetime: AlertLifetime { answer.lifetime(for: prompt) }
@@ -29,9 +32,7 @@ struct ConnectionAlertForm: View {
                         get: { answer.destination(for: prompt) }, set: { answer.choices.destination = $0 }
                     )) {
                         ForEach(AlertDestinationChoice.offered(domainAvailable: prompt.registeredDomain != nil)) {
-                            Text($0.menuTitle(
-                                domain: prompt.registeredDomain?.ascii, incoming: prompt.direction == .incoming
-                            )).tag($0)
+                            Text(title($0)).tag($0)
                         }
                     }
                     .disabled(lifetime == .once)
@@ -66,6 +67,16 @@ struct ConnectionAlertForm: View {
                 }
             }
         }
+    }
+
+    private func title(_ choice: AlertDestinationChoice) -> String {
+        let incoming = prompt.direction == .incoming
+        let title = choice.menuTitle(domain: prompt.registeredDomain?.ascii, incoming: incoming)
+        // The pop-up button would cut a long domain at its end.
+        let room = ConnectionAlertView.textWidth - labelWidth - RiftDesign.Spacing.s - Self.popUpInsets
+        let font = NSFont.preferredFont(forTextStyle: .body)
+        let fits = (title as NSString).size(withAttributes: [.font: font]).width <= room
+        return fits ? title : choice.menuTitle(domain: nil, incoming: incoming)
     }
 
     private func row(_ title: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {

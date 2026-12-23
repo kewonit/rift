@@ -149,6 +149,7 @@ private func remembered(
     #expect(AlertDestinationChoice.offered(domainAvailable: true).map {
         $0.menuTitle(domain: "slack.com", incoming: false)
     } == ["This Server", "This Server, Any Port", "slack.com and Subdomains", "Any Server"])
+    #expect(AlertDestinationChoice.domain.menuTitle(domain: nil, incoming: false) == "This Domain and Subdomains")
     #expect(AlertDestinationChoice.offered(domainAvailable: false).map {
         $0.menuTitle(domain: nil, incoming: true)
     } == ["This Address and Port", "This Address, Any Port", "Any Address and Port"])

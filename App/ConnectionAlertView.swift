@@ -12,7 +12,7 @@ struct ConnectionAlertView: View {
     private static let iconSize: CGFloat = 48
     private static let margin: CGFloat = 20
     private static let iconGap: CGFloat = 14
-    private static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
+    static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
 
     let prompt: PromptRequest
     let others: [PromptRequest]
@@ -136,21 +136,19 @@ struct ConnectionAlertView: View {
         .help("D")
     }
 
+    /// The countdown, or the answer on its way in the same space.
     private var status: some View {
-        ZStack(alignment: .trailing) {
-            // Keeps the row the same width while the time runs down.
-            Text(outcome.countdownLabel(remaining: 59)).hidden()
-            if let sending = answer.sending {
-                HStack(spacing: RiftDesign.Spacing.s) {
-                    ProgressView().controlSize(.small)
-                    Text(sending == .deny ? "Blocking…" : "Allowing…")
+        ConnectionAlertCountdownText(prompt: prompt)
+            .opacity(answer.isAnswered ? 0 : 1)
+            .accessibilityHidden(answer.isAnswered)
+            .overlay(alignment: .trailing) {
+                if let sending = answer.sending {
+                    HStack(spacing: RiftDesign.Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text(sending == .deny ? "Blocking…" : "Allowing…")
+                    }
                 }
-            } else if !answer.isDelivered {
-                ConnectionAlertCountdownText(prompt: prompt)
             }
-        }
-        .monospacedDigit()
-        .fixedSize()
     }
 
     private func message(_ text: String, isProblem: Bool = false) -> some View {
@@ -166,8 +164,6 @@ struct ConnectionAlertView: View {
     }
 
     // MARK: Wording
-
-    private var outcome: UnansweredAlertOutcome { ConnectionAlertCountdown.outcome(for: prompt) }
 
     private func question(_ server: String?) -> String {
         ConnectionAlertPresentation.question(
@@ -228,9 +224,11 @@ struct ConnectionAlertView: View {
 #if DEBUG
     private func runFixtureSteps() async {
         guard controller.isUIFixture else { return }
+        // A window gives the keyboard to a text field that's there when it opens.
+        try? await Task.sleep(for: .seconds(0.5))
         showsDetails = AlertFixture.opensDetails
         guard let action = AlertFixture.answer else { return }
-        try? await Task.sleep(for: .seconds(1.5))
+        try? await Task.sleep(for: .seconds(1))
         answer.answer(action, to: prompt, sameApp: sameAppWaiting, fromKey: false)
     }
 #endif

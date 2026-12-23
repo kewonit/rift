@@ -53,7 +53,7 @@ Other preview options:
   each of the three alert options above. The cases are `first-contact`,
   `unsigned`, `helper` (a signed app with an unsigned helper), `international`,
   `unidentified`, `lookalike` (a long name that starts like another one),
-  `address` (no server name), `incoming`, `system`, `developer` (the developer
+  `long-domain`, `address` (no server name), `incoming`, `system`, `developer` (the developer
   says what blocking breaks), `profile` (a profile is active), `same-app` (the
   waiting connections are from one app) and `blocks` (the filter blocks when
   nobody answers).
