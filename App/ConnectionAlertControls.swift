@@ -59,9 +59,10 @@ struct ConnectionAlertButtons: View {
     private func press(_ button: ConnectionAlertButton) {
         let event = NSApp.currentEvent
         let isClick = event?.type == .leftMouseDown || event?.type == .leftMouseUp
+        let clickedAt = isClick ? event?.date : nil
+        let panel = event?.window as? ConnectionAlertPanel
         answer(button, ConnectionAlertPress(
-            clickCount: isClick ? event?.clickCount : nil,
-            age: ProcessInfo.processInfo.systemUptime - (event?.timestamp ?? 0)
+            clickedAt: clickedAt, runBegan: panel == nil ? clickedAt : panel?.clickRun.began, now: Date()
         ))
     }
 
@@ -86,15 +87,19 @@ struct ConnectionAlertButtons: View {
     private func key(_ key: ConnectionAlertKey, _ shortcut: KeyboardShortcut) -> some View {
         if let button = key.button(warned: warned, typingNote: typingNote) {
             Button(button.title) {
-                // Selectable text in Details can have the keyboard too.
-                if key == .commandA, let text = NSApp.keyWindow?.firstResponder as? NSText {
-                    text.selectAll(nil)
-                } else {
-                    answer(button, .other)
-                }
+                if key != .commandA || !Self.selectAllInFocusedText() { answer(button, .other) }
             }
             .keyboardShortcut(shortcut)
         }
+    }
+
+    /// Selectable text in Details can have the keyboard too. SwiftUI draws it
+    /// with a view of its own, not an `NSText`.
+    private static func selectAllInFocusedText() -> Bool {
+        let selectAll = #selector(NSText.selectAll(_:))
+        guard let window = NSApp.keyWindow, let focused = window.firstResponder,
+              focused !== window, focused.responds(to: selectAll) else { return false }
+        return NSApp.sendAction(selectAll, to: focused, from: nil)
     }
 }
 
@@ -211,39 +216,5 @@ struct ConnectionAlertFooter: Layout {
 
         var row: CGFloat { menu.width + menuGap + countdown.width + buttonGap + buttons.width }
         var controls: CGFloat { max(menu.height, buttons.height) }
-    }
-}
-
-/// Holds its content to a height. A `ConnectionAlertScrolling` inside gives up
-/// the room.
-struct ConnectionAlertHeightLimit: Layout {
-    let maximum: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let content = subviews.first else { return .zero }
-        let natural = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        let limit = min(maximum, proposal.height ?? .infinity)
-        guard natural.height > limit else { return natural }
-        return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: limit))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-/// Shows its content whole, or scrolls it when there isn't the height.
-struct ConnectionAlertScrolling<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            content.fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                // Room for the scroller, which can always be showing.
-                content.padding(.trailing, RiftDesign.Spacing.m)
-            }
-            .scrollIndicatorsFlash(onAppear: true)
-        }
     }
 }

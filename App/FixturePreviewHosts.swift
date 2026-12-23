@@ -148,6 +148,7 @@ enum AlertFixture {
         case longDomain = "long-domain"
         case lookalike, address, incoming, system, developer, profile
         case developerLong = "developer-long"
+        case crowded
         case sameApp = "same-app"
         case blocks
     }
@@ -162,6 +163,10 @@ enum AlertFixture {
     static var minimizes: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert-minimize") }
     /// Draws the panel's controls as if it had the keyboard, which it doesn't take.
     static var looksActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert-active") }
+    /// A screen height to fit the alert in, in place of the real one.
+    static var screenHeight: CGFloat? {
+        value(after: "--ui-fixture-alert-screen-height").flatMap(Double.init).map { CGFloat($0) }
+    }
     /// The button to press shortly after the alert appears.
     static var answer: FilterAction? {
         switch value(after: "--ui-fixture-alert-answer") {
@@ -179,7 +184,7 @@ enum AlertFixture {
     }
 
     static var developerPolicy: InternetAccessPolicy? {
-        if current == .developerLong { return longDeveloperPolicy }
+        if current == .developerLong || current == .crowded { return longDeveloperPolicy }
         guard current == .developer else { return nil }
         return try? .decode(Data("""
             {"ApplicationDescription": "Slack is a messaging app.", "Connections": [{
@@ -192,7 +197,8 @@ enum AlertFixture {
     /// word fits and nothing is disguised.
     private static var longDeveloperPolicy: InternetAccessPolicy? {
         let long = String(repeating: "Without it, messages, calls and files stop arriving until you open Slack again. ", count: 7)
-        let connections = ["*.slack.com", "wss-*.slack.com"].enumerated().map { index, host in
+        let domain = current == .crowded ? "my-secure-account-verification-center.co.uk" : "slack.com"
+        let connections = ["*.\(domain)", "w*.\(domain)"].enumerated().map { index, host in
             [
                 "Host": host, "Purpose": "Purpose \(index + 1). " + long,
                 "DenyConsequences": "Consequence \(index + 1), \u{202E}not reversed. " + long,
@@ -232,7 +238,7 @@ enum AlertFixture {
         case .unidentified where isFirst: (app, helper, processes) = (nil, nil, nil)
         case .lookalike where isFirst:
             host = try? DomainName("accounts.google.com.sign-in.security-check.evil-site.ru")
-        case .longDomain where isFirst: host = try? DomainName("www.my-secure-account-verification-center.co.uk")
+        case .longDomain where isFirst, .crowded where isFirst: host = try? DomainName("www.my-secure-account-verification-center.co.uk")
         case .address where isFirst: host = nil
         case .incoming where isFirst: direction = .incoming
         case .system where isFirst: owner = .system

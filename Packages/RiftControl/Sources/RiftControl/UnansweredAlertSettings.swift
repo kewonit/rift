@@ -108,3 +108,33 @@ public enum UnansweredAlertOutcome: Sendable, Equatable {
         }
     }
 }
+
+/// Remembers what was going to happen to each waiting connection when Rift's
+/// own time to block it ran out. A setting changed after that comes too late.
+public struct UnansweredAlertDecisions: Sendable {
+    private var made: [UUID: UnansweredAlertOutcome] = [:]
+
+    public init() {}
+
+    public func outcome(for prompt: PromptRequest, blocksUnanswered: Bool) -> UnansweredAlertOutcome {
+        made[prompt.nonce] ?? UnansweredAlertOutcome(prompt: prompt, blocksUnanswered: blocksUnanswered)
+    }
+
+    /// Call this `appBlockLead` before the filter's deadline, then block the
+    /// connection if the result is `blockedByApp`.
+    public mutating func decide(_ prompt: PromptRequest, blocksUnanswered: Bool, now: Date) -> UnansweredAlertOutcome {
+        // After sleep, this can come when the filter has already allowed it.
+        let outcome = UnansweredAlertOutcome(prompt: prompt, blocksUnanswered: blocksUnanswered && now < prompt.deadline)
+        made[prompt.nonce] = outcome
+        return outcome
+    }
+
+    /// Rift's Block didn't reach the filter, which allows the connection.
+    public mutating func blockFailed(_ prompt: PromptRequest) {
+        made[prompt.nonce] = .allowedByFilter
+    }
+
+    public mutating func keepOnly(_ waiting: Set<UUID>) {
+        made = made.filter { waiting.contains($0.key) }
+    }
+}

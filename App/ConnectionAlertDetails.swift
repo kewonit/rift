@@ -116,3 +116,113 @@ struct ConnectionAlertDetails: View {
         }
     }
 }
+
+/// The parts above the buttons, one below the other. When they don't fit in the
+/// room, Details and the developer's text take less of it and scroll.
+struct ConnectionAlertColumn: Layout {
+    enum Part: LayoutValueKey {
+        case fixed, details, developerText
+        static let defaultValue = Part.fixed
+    }
+
+    /// Nil to give everything the height it needs.
+    let room: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? ConnectionAlertView.textWidth
+        return CGSize(width: width, height: heights(subviews, width: width).reduce(0, +) + gaps(subviews))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) {
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height)
+            )
+            y += height + RiftDesign.Spacing.m
+        }
+    }
+
+    private func gaps(_ subviews: Subviews) -> CGFloat {
+        CGFloat(max(0, subviews.count - 1)) * RiftDesign.Spacing.m
+    }
+
+    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        let natural = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        guard let room else { return natural }
+        func total(_ part: Part) -> CGFloat {
+            zip(subviews, natural).filter { $0.0[Part.self] == part }.map(\.1).reduce(0, +)
+        }
+        let shared = ConnectionAlertHeights(
+            room: (room - total(.fixed) - gaps(subviews)).rounded(.down),
+            details: total(.details), developerText: total(.developerText)
+        )
+        return zip(subviews, natural).map { subview, height in
+            switch subview[Part.self] {
+            case .fixed: height
+            case .details: shared.details
+            case .developerText: shared.developerText
+            }
+        }
+    }
+}
+
+/// The parts above the buttons, then the buttons, which always show.
+struct ConnectionAlertFrame: Layout {
+    let maximumHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = heights(subviews, width: proposal.width)
+        return CGSize(width: proposal.width ?? 0, height: heights.parts + RiftDesign.Spacing.l + heights.buttons)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let heights = heights(subviews, width: bounds.width)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: heights.parts))
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: heights.buttons)
+        )
+    }
+
+    private func heights(_ subviews: Subviews, width: CGFloat?) -> (parts: CGFloat, buttons: CGFloat) {
+        let buttons = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        let room = maximumHeight - RiftDesign.Spacing.l - buttons
+        let parts = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: room)).height
+        return (min(parts, room), buttons)
+    }
+}
+
+/// Holds its content to a height. A `ConnectionAlertScrolling` inside gives up
+/// the room.
+struct ConnectionAlertHeightLimit: Layout {
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let natural = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let limit = min(maximum, proposal.height ?? .infinity)
+        guard natural.height > limit else { return natural }
+        return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Shows its content whole, or scrolls it when there isn't the height.
+struct ConnectionAlertScrolling<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                // Room for the scroller, which can always be showing.
+                content.padding(.trailing, RiftDesign.Spacing.m)
+            }
+            .scrollIndicatorsFlash(onAppear: true)
+        }
+    }
+}

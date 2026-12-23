@@ -63,6 +63,7 @@ struct ConnectionAlertMinimizedView: View {
     }
 }
 
+@MainActor
 enum ConnectionAlertCountdown {
     /// Settings › Alerts can block unanswered connections instead of allowing
     /// them. A filter that speaks protocol 1.4 does it itself. For an older
@@ -72,8 +73,10 @@ enum ConnectionAlertCountdown {
     static var blocksUnanswered: Bool { UserDefaults.standard.bool(forKey: blocksUnansweredKey) }
 
     /// What happens to this connection if nobody answers.
-    static func outcome(for prompt: PromptRequest) -> UnansweredAlertOutcome {
-        UnansweredAlertOutcome(prompt: prompt, blocksUnanswered: blocksUnanswered)
+    static func outcome(
+        for prompt: PromptRequest, blocksUnanswered: Bool = blocksUnanswered
+    ) -> UnansweredAlertOutcome {
+        PromptPanelController.shared.decisions.outcome(for: prompt, blocksUnanswered: blocksUnanswered)
     }
 }
 
@@ -84,7 +87,8 @@ struct ConnectionAlertCountdownText: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            // Settings › Alerts can change the outcome while the alert is open.
+            // Settings › Alerts can change the outcome while the alert is open,
+            // until the moment Rift would block the connection itself.
             let outcome = ConnectionAlertCountdown.outcome(for: prompt)
             ZStack(alignment: .trailing) {
                 // Keeps the same width while the time runs down.

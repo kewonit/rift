@@ -13,8 +13,15 @@ struct ConnectionAlertView: View {
     private static let margin: CGFloat = 20
     private static let iconGap: CGFloat = 14
     static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
-    /// The screen's height without the title bar, so the buttons stay on it.
-    private static var maximumHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 40 }
+    /// The height of the alert's content that keeps the whole window on screen.
+    private static var maximumHeight: CGFloat {
+        var screen = PromptPanelController.shared.screen?.visibleFrame.height ?? 800
+#if DEBUG
+        screen = AlertFixture.screenHeight ?? screen
+#endif
+        return screen - titleBarHeight - 2 * margin
+    }
+    private static let titleBarHeight: CGFloat = 40
 
     let prompt: PromptRequest
     let others: [PromptRequest]
@@ -28,6 +35,7 @@ struct ConnectionAlertView: View {
     @State private var showsDetails = false
     @State private var isExpired = false
     @State private var labelWidth: CGFloat = 0
+    @State private var footerHeight: CGFloat = 24
     @FocusState private var typingNote: Bool
 
     init(
@@ -48,9 +56,7 @@ struct ConnectionAlertView: View {
     }
 
     var body: some View {
-        ConnectionAlertHeightLimit(maximum: Self.maximumHeight) { content }
-            // Its own height, so a taller window can't open gaps between the controls.
-            .fixedSize(horizontal: false, vertical: true)
+        content
             .modifier(ConnectionAlertAnnouncements(
                 prompt: prompt, answered: answer.isAnswered,
                 problem: answer.message.flatMap { $0.isProblem ? $0.text : nil }
@@ -70,41 +76,23 @@ struct ConnectionAlertView: View {
     // MARK: Parts
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
-            HStack(alignment: .top, spacing: Self.iconGap) {
-                ConnectionAlertIcon(
-                    identity: prompt.application, artwork: answer.artwork?.image,
-                    size: Self.iconSize, warned: prompt.isWarned
-                )
-                VStack(alignment: .leading, spacing: RiftDesign.Spacing.m) {
-                    heading
-                    ConnectionAlertForm(
-                        prompt: prompt, answer: answer, sameAppWaiting: sameAppWaiting, labelWidth: $labelWidth
-                    )
-                    details
-                    if let consequence {
-                        ConnectionAlertHeightLimit(maximum: 104) {
-                            ConnectionAlertScrolling {
-                                Text(consequence).frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                    if let result = answer.message { message(result.text, isProblem: result.isProblem) }
+        ConnectionAlertFrame(maximumHeight: Self.maximumHeight) {
+            ViewThatFits(in: .vertical) {
+                parts(room: Self.maximumHeight - RiftDesign.Spacing.l - footerHeight)
+                ScrollView {
+                    parts(room: nil).frame(width: Self.width - 2 * Self.margin)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .scrollIndicatorsFlash(onAppear: true)
+                // The scroller goes in the margin.
+                .padding(.trailing, -Self.margin)
             }
-            ConnectionAlertFooter {
-                ConnectionAlertWaitingMenu(others: others, artworkStore: artworkStore, choose: choose)
-                    .disabled(answer.isAnswered)
-                status
-                ConnectionAlertButtons(
-                    warned: prompt.isWarned, typingNote: typingNote, answer: decide
-                )
-                .disabled(isExpired || answer.isAnswered || !answer.noteFits)
-            }
+            footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .padding(Self.margin)
         .frame(width: Self.width)
+        // Its own height, so a taller window can't open gaps between the controls.
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             ConnectionAlertChoiceKeys(
                 typingNote: typingNote,
@@ -112,6 +100,52 @@ struct ConnectionAlertView: View {
                 toggleDetails: { showsDetails.toggle() }
             )
             .disabled(isExpired || answer.isAnswered)
+        }
+    }
+
+    /// Everything above the buttons. Without a `room`, it all shows in full.
+    private func parts(room: CGFloat?) -> some View {
+        HStack(alignment: .top, spacing: Self.iconGap) {
+            ConnectionAlertIcon(
+                identity: prompt.application, artwork: answer.artwork?.image,
+                size: Self.iconSize, warned: prompt.isWarned
+            )
+            ConnectionAlertColumn(room: room) {
+                heading
+                ConnectionAlertForm(
+                    prompt: prompt, answer: answer, sameAppWaiting: sameAppWaiting, labelWidth: $labelWidth
+                )
+                detailsLabel
+                if showsDetails {
+                    details(maximum: room == nil ? .infinity : ConnectionAlertHeights.maximumDetails)
+                        // An open disclosure group already leaves a gap for its content.
+                        .padding(.top, -RiftDesign.Spacing.m)
+                        .layoutValue(key: ConnectionAlertColumn.Part.self, value: .details)
+                }
+                if let consequence {
+                    ConnectionAlertHeightLimit(
+                        maximum: room == nil ? .infinity : ConnectionAlertHeights.maximumDeveloperText
+                    ) {
+                        ConnectionAlertScrolling {
+                            Text(consequence).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .layoutValue(key: ConnectionAlertColumn.Part.self, value: .developerText)
+                }
+                if let result = answer.message { message(result.text, isProblem: result.isProblem) }
+            }
+        }
+    }
+
+    private var footer: some View {
+        ConnectionAlertFooter {
+            ConnectionAlertWaitingMenu(others: others, artworkStore: artworkStore, choose: choose)
+                .disabled(answer.isAnswered)
+            status
+            ConnectionAlertButtons(
+                warned: prompt.isWarned, typingNote: typingNote, answer: decide
+            )
+            .disabled(isExpired || answer.isAnswered || !answer.noteFits)
         }
     }
 
@@ -138,21 +172,25 @@ struct ConnectionAlertView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var details: some View {
-        DisclosureGroup(isExpanded: $showsDetails) {
-            ConnectionAlertHeightLimit(maximum: 360) {
-                ConnectionAlertScrolling {
-                    ConnectionAlertDetails(
-                        prompt: prompt, answer: answer, controller: controller,
-                        labelWidth: labelWidth, typingNote: $typingNote
-                    )
-                }
-            }
-        } label: {
+    /// The details are below it in the column, because a disclosure group gives
+    /// its content the height it asks for, even when there isn't that much.
+    private var detailsLabel: some View {
+        DisclosureGroup(isExpanded: $showsDetails) {} label: {
             // macOS opens a disclosure only from its triangle.
             Text("Details").onTapGesture { showsDetails.toggle() }
         }
         .help("D")
+    }
+
+    private func details(maximum: CGFloat) -> some View {
+        ConnectionAlertHeightLimit(maximum: maximum) {
+            ConnectionAlertScrolling {
+                ConnectionAlertDetails(
+                    prompt: prompt, answer: answer, controller: controller,
+                    labelWidth: labelWidth, typingNote: $typingNote
+                )
+            }
+        }
     }
 
     /// The countdown, or the answer on its way in the same space.
@@ -223,7 +261,7 @@ struct ConnectionAlertView: View {
     }
 
     private var answerDeadline: Date {
-        UnansweredAlertOutcome(prompt: prompt, blocksUnanswered: blocksUnanswered).answerDeadline(for: prompt)
+        ConnectionAlertCountdown.outcome(for: prompt, blocksUnanswered: blocksUnanswered).answerDeadline(for: prompt)
     }
 
     private func expire() async {

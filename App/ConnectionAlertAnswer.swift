@@ -161,9 +161,7 @@ final class ConnectionAlertAnswer {
     /// Answers from a button or a key, unless the press came too soon to be
     /// meant for this alert.
     func answer(_ action: FilterAction, to prompt: PromptRequest, sameApp: [PromptRequest], press: ConnectionAlertPress) {
-        guard press.isAccepted(
-            at: Date(), presentedAt: presentedAt, doubleClickInterval: NSEvent.doubleClickInterval
-        ) else { return }
+        guard press.isAccepted(at: Date(), presentedAt: presentedAt) else { return }
         guard !isAnswered, Date() < prompt.answerDeadline, noteFits else { return }
         let lasting = lifetime(for: prompt) != .once
         var profileID: UUID?

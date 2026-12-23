@@ -1,0 +1,55 @@
+import Foundation
+
+/// When the latest run of clicks in an alert's window began. macOS counts a
+/// click as part of a run, such as a double-click, when it follows the one
+/// before within a time set in System Settings. That can be seconds.
+public struct ConnectionAlertClickRun: Sendable, Equatable {
+    /// Nil if no run began in this window. A second click can still arrive,
+    /// when the first one was in a window that closed.
+    public private(set) var began: Date?
+
+    public init() {}
+
+    public mutating func mouseDown(count: Int, at date: Date) {
+        if count <= 1 { began = date }
+    }
+}
+
+/// How Block or Allow was pressed.
+public enum ConnectionAlertPress: Sendable, Equatable {
+    case click(Date, runBegan: Date?)
+    /// A key, or an assistive app such as VoiceOver.
+    case other
+
+    /// How long a new alert ignores clicks, which may be meant for what was
+    /// there before.
+    public static let clickDelay: TimeInterval = 0.5
+    /// How long a new alert ignores a run of clicks that began before it. A
+    /// double-click is over by then, and someone who keeps clicking Block has
+    /// to be able to block before time runs out.
+    public static let earlierRunDelay: TimeInterval = 5
+    /// A click longer ago than this isn't what pressed the button.
+    static let maximumClickAge: TimeInterval = 1
+
+    /// - Parameter clickedAt: the time of the app's latest event, or nil when
+    ///   that isn't a click. VoiceOver presses a button without an event, so an
+    ///   old click can still be the latest one.
+    public init(clickedAt: Date?, runBegan: Date?, now: Date) {
+        if let clickedAt, now.timeIntervalSince(clickedAt) < Self.maximumClickAge {
+            self = .click(clickedAt, runBegan: runBegan)
+        } else {
+            self = .other
+        }
+    }
+
+    /// Whether the press answers an alert that appeared at `presentedAt`.
+    public func isAccepted(at now: Date, presentedAt: Date) -> Bool {
+        switch self {
+        case .click(let date, let runBegan):
+            let beganHere = runBegan.map { $0 >= presentedAt } ?? false
+            return date.timeIntervalSince(presentedAt) >= (beganHere ? Self.clickDelay : Self.earlierRunDelay)
+        case .other:
+            return ConnectionAlertKey.isAccepted(at: now, presentedAt: presentedAt)
+        }
+    }
+}

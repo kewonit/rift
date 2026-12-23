@@ -11,6 +11,12 @@ final class ConnectionAlertPanel: NSPanel {
     /// The small panel sits at the right of the screen, so it grows to the left
     /// when a longer question needs the room.
     var growsLeft = false
+    private(set) var clickRun = ConnectionAlertClickRun()
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { clickRun.mouseDown(count: event.clickCount, at: event.date) }
+        super.sendEvent(event)
+    }
 
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         var frame = frameRect
@@ -24,6 +30,10 @@ final class ConnectionAlertPanel: NSPanel {
 
     override func miniaturize(_ sender: Any?) { minimize?() }
     override func performMiniaturize(_ sender: Any?) { minimize?() }
+}
+
+extension NSEvent {
+    var date: Date { Date(timeIntervalSinceNow: timestamp - ProcessInfo.processInfo.systemUptime) }
 }
 
 /// Shows a waiting connection: the oldest, unless another one was chosen. The
@@ -46,6 +56,9 @@ final class PromptPanelController {
     /// Answers Block for a connection nobody answered, when Settings › Alerts
     /// says to and the filter is too old to do it itself.
     private var timeoutAnswers: [UUID: Task<Void, Never>] = [:]
+    private(set) var decisions = UnansweredAlertDecisions()
+    /// The screen the alert is on, which limits its height.
+    var screen: NSScreen? { panel?.screen ?? NSScreen.main }
     /// Connections the person is answering right now, which Rift leaves to
     /// them. An answered alert stays open, so it can't be answered again.
     var answering: Set<UUID> = [] {
@@ -214,19 +227,22 @@ final class PromptPanelController {
             timeoutAnswers.removeValue(forKey: nonce)
         }
         answering.formIntersection(waiting)
+        decisions.keepOnly(waiting)
         for prompt in prompts where timeoutAnswers[prompt.nonce] == nil {
             timeoutAnswers[prompt.nonce] = Task { [weak self, weak controller] in
                 let wait = prompt.deadline.timeIntervalSinceNow - UnansweredAlertOutcome.appBlockLead
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-                guard !Task.isCancelled, ConnectionAlertCountdown.outcome(for: prompt) == .blockedByApp,
-                      prompt.deadline > Date(), let controller,
-                      self?.answering.contains(prompt.nonce) != true else { return }
+                guard !Task.isCancelled, let self else { return }
+                let blocks = ConnectionAlertCountdown.blocksUnanswered && !answering.contains(prompt.nonce)
+                guard decisions.decide(prompt, blocksUnanswered: blocks, now: Date()) == .blockedByApp,
+                      let controller else { return }
                 do {
                     try await controller.answerOnce(prompt, action: .deny)
                 } catch {
                     // Unless the connection was answered meanwhile, say that
                     // it's going to be allowed after all.
                     guard controller.pendingPrompts.contains(where: { $0.nonce == prompt.nonce }) else { return }
+                    decisions.blockFailed(prompt)
                     controller.actionResults.post(
                         String(localized: "Rift couldn’t block a connection you didn’t answer, so it will be allowed."),
                         tone: .failure

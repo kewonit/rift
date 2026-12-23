@@ -54,10 +54,12 @@ Other preview options:
   `unsigned`, `helper` (a signed app with an unsigned helper), `international`,
   `unidentified`, `lookalike` (a long name that starts like another one),
   `long-domain`, `address` (no server name), `incoming`, `system`, `developer` (the developer
-  says what blocking breaks), `developer-long`, `profile` (a profile is active), `same-app` (the
+  says what blocking breaks), `developer-long`, `crowded` (`long-domain` with the longest developer text), `profile` (a profile is active), `same-app` (the
   waiting connections are from one app) and `blocks` (the filter blocks when
   nobody answers).
 - `--ui-fixture-alert-details` opens the alert's Details.
+- `--ui-fixture-alert-screen-height <points>` fits the alert in a screen with
+  that much usable height.
 - `--ui-fixture-alert-minimize` presses the panel's minimize button.
 - `--ui-fixture-alert-answer allow` or `block` presses that button. Rules can't be
   saved in a preview, so the alert shows an error. For an Only This Time answer,
