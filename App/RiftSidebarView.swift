@@ -211,14 +211,14 @@ struct RiftSidebarView: View {
             Spacer(minLength: 4)
             rowCheckbox(
                 isOn: group.isEnabled,
-                label: group.isEnabled ? String(localized: "Disable \(display(group.name))") : String(localized: "Enable \(display(group.name))")
+                label: group.isEnabled ? String(localized: "Turn Off \(display(group.name))") : String(localized: "Turn On \(display(group.name))")
             ) { on in
                 Task { await model.setGroup(group.id, enabled: on) }
             }
         }
         .tag(AppSidebarItem.collection(.group(group.id)))
         .contextMenu {
-            Button(group.isEnabled ? "Disable" : "Enable") {
+            Button(group.isEnabled ? "Turn Off" : "Turn On") {
                 Task { await model.setGroup(group.id, enabled: !group.isEnabled) }
             }
             .disabled(isPreview)
@@ -247,17 +247,17 @@ struct RiftSidebarView: View {
             Text(source.entryCount.formatted())
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .accessibilityLabel(source.entryCount == 1 ? "1 entry" : "\(source.entryCount.formatted()) entries")
+                .accessibilityLabel(source.entryCount == 1 ? "1 server" : "\(source.entryCount.formatted()) servers")
             rowCheckbox(
                 isOn: source.status == .active,
-                label: source.status == .active ? String(localized: "Disable \(display(source.name))") : String(localized: "Enable \(display(source.name))")
+                label: source.status == .active ? String(localized: "Turn Off \(display(source.name))") : String(localized: "Turn On \(display(source.name))")
             ) { on in
                 Task { await model.setBlocklist(source.id, enabled: on) }
             }
         }
         .tag(AppSidebarItem.collection(.blocklist(source.id)))
         .contextMenu {
-            Button(source.status == .active ? "Disable" : "Enable") {
+            Button(source.status == .active ? "Turn Off" : "Turn On") {
                 Task { await model.setBlocklist(source.id, enabled: source.status != .active) }
             }
             .disabled(isPreview)
@@ -293,8 +293,8 @@ struct RiftSidebarView: View {
                     Task { await model.removeGroup(group.id, deletingRules: true) }
                 }
             }
-        case .blocklist(let source, let impact):
-            Button("Remove Blocklist and \(impact.totalRules) Rules", role: .destructive) {
+        case .blocklist(let source, _):
+            Button("Remove Blocklist", role: .destructive) {
                 Task { await model.removeBlocklist(source.id) }
             }
         }
@@ -319,9 +319,8 @@ struct RiftSidebarView: View {
                 kept = String(localized: "Kept rules won’t belong to any group. If this group is off, they’re turned off.")
             }
             return String(localized: "Choose whether to keep or delete its \(impact.totalRules) rules. \(kept) Open connections aren’t affected.")
-        case .blocklist(let source, let impact):
-            let entries = String(localized: "\(source.entryCount) entries")
-            return String(localized: "This removes \(entries) and \(impact.totalRules) rules from this blocklist. Open connections aren’t affected.")
+        case .blocklist:
+            return String(localized: "This removes the blocklist and its rules. Open connections aren’t affected.")
         }
     }
 

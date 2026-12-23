@@ -128,7 +128,7 @@ private func convert(_ json: String, extendedRules: Bool = true) throws -> LSRul
     #expect(result.payload.rules.count == 1)
     #expect(result.payload.rules[0].priority == .high)
     #expect(result.blockedDestinations == 1)
-    #expect(result.notices.contains { $0.contains("Settings › Blocklists") })
+    #expect(result.notices.contains { $0.contains("Settings › Profiles & Blocklists") })
 }
 
 @Test func highPriorityRulesKeepATierOnlyWhenTheFilterHasOne() throws {

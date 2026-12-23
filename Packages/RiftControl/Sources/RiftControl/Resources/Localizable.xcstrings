@@ -779,7 +779,7 @@
         }
       }
     },
-    "%lld high-priority, blocklist-exception or system-process rules are added turned off. Check them, then turn them on in Rules." : {
+    "%lld high-priority, blocklist-exception, or system-process rules are added turned off. Check them, then turn them on in Rules." : {
       "localizations" : {
         "de" : {
           "variations" : {
@@ -805,13 +805,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld high-priority, blocklist-exception or system-process rule is added turned off. Check it, then turn it on in Rules."
+                  "value" : "%lld high-priority, blocklist-exception, or system-process rule is added turned off. Check it, then turn it on in Rules."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld high-priority, blocklist-exception or system-process rules are added turned off. Check them, then turn them on in Rules."
+                  "value" : "%lld high-priority, blocklist-exception, or system-process rules are added turned off. Check them, then turn them on in Rules."
                 }
               }
             }
@@ -1025,7 +1025,7 @@
         }
       }
     },
-    "%lld new allow rules are off until you turn them on" : {
+    "%lld new Allow rules are off until you turn them on" : {
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1051,13 +1051,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld new allow rule is off until you turn it on"
+                  "value" : "%lld new Allow rule is off until you turn it on"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld new allow rules are off until you turn them on"
+                  "value" : "%lld new Allow rules are off until you turn them on"
                 }
               }
             }

@@ -46,7 +46,7 @@ struct ConnectionAlertForm: View {
                     .padding(.leading, labelWidth + RiftDesign.Spacing.s)
             }
             if prompt.needsSystemConfirmation {
-                Toggle("Create a rule for this system process and all users", isOn: $answer.systemConfirmed)
+                Toggle("Create a rule for this system process and every account", isOn: $answer.systemConfirmed)
                     .disabled(answer.isAnswered || ConfigurationLock.shared.isLocked)
             }
             if !sameAppWaiting.isEmpty {

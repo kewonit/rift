@@ -36,7 +36,7 @@ enum ConfigurationMutationResult: Sendable, Equatable {
             base = String(localized: "Saved, but the filter couldn’t apply it. Try again after Rift reconnects.", bundle: RiftLocale.mainBundle)
             backupFailed = failed
         }
-        return backupFailed ? String(localized: "\(base) The automatic backup didn’t complete.", bundle: RiftLocale.mainBundle) : base
+        return backupFailed ? String(localized: "\(base) The automatic backup failed.", bundle: RiftLocale.mainBundle) : base
     }
 
     var requiresAttention: Bool {

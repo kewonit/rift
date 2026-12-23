@@ -104,5 +104,5 @@ private func active(_ mode: OperationMode) -> ProtectionStatus {
         #expect(!text.contains("rule matched"))
     }
     #expect(NotificationCopy.title(action: .deny) == "Rift blocked a connection")
-    #expect(NotificationCopy.body(destination: "example.test") == "Destination: example.test")
+    #expect(NotificationCopy.body(destination: "example.test") == "Server: example.test")
 }

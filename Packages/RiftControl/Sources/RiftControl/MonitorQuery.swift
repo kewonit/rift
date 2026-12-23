@@ -54,23 +54,6 @@ public enum MonitorTimeFilter: String, CaseIterable, Sendable, Identifiable {
     case month = "This Month"
     case thirtyDays = "30 days"
     public var id: String { rawValue }
-
-    /// How a live range reads in a sentence. The calendar ranges run from the
-    /// start of the period, so they never say "last".
-    public var liveLabel: String {
-        switch self {
-        case .all: String(localized: "All saved activity", bundle: .module)
-        case .hour: String(localized: "This hour", bundle: .module)
-        case .day: String(localized: "Today", bundle: .module)
-        case .week: String(localized: "This week", bundle: .module)
-        case .month: String(localized: "This month", bundle: .module)
-        case .twoMinutes: String(localized: "Last 2 minutes", bundle: .module)
-        case .tenMinutes: String(localized: "Last 10 minutes", bundle: .module)
-        case .fiveHours: String(localized: "Last 5 hours", bundle: .module)
-        case .threeDays: String(localized: "Last 3 days", bundle: .module)
-        case .thirtyDays: String(localized: "Last 30 days", bundle: .module)
-        }
-    }
 }
 
 public enum MonitorSort: String, CaseIterable, Sendable, Identifiable {
@@ -269,7 +252,7 @@ public enum MonitorQuery {
         let flow = row.event.flow
         guard flow.metadataConfidence.contains(.observedHostname),
               let hostname = flow.observedHostname else {
-            return String(localized: "Hostname unavailable", bundle: .module)
+            return String(localized: "Unknown server", bundle: .module)
         }
         return hostname.ascii
     }

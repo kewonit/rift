@@ -40,7 +40,8 @@ private struct ConnectionsSelectionView: View {
     var body: some View {
         let details = MonitorConnectionDetails(rows: rows)
         let total = MonitorAggregate(rows: rows)
-        Text("\(RiftFormat.count(details.connections)) Connections Selected")
+        Text(details.connections == 1
+            ? "1 Connection Selected" : "\(RiftFormat.count(details.connections)) Connections Selected")
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: 7) {
@@ -172,8 +173,8 @@ private struct ConnectionDetailsView: View {
             LabeledContent("Country") { Text(country) }
         }
         LabeledContent("Direction") { Text(details.direction) }
-        if node.firstSeen != node.aggregate.lastSeen { time("First Seen", node.firstSeen) }
-        time("Last Seen", node.aggregate.lastSeen)
+        if node.firstSeen != node.aggregate.lastSeen { time("First seen", node.firstSeen) }
+        time("Last seen", node.aggregate.lastSeen)
         LabeledContent("Received") {
             RiftBytesText(bytes: node.aggregate.bytesInbound, partial: node.aggregate.coverage != .complete)
         }
@@ -218,9 +219,7 @@ private struct ConnectionDetailsView: View {
 
     private var ruleText: String {
         let coverage = node.ruleCoverage
-        if monitorCoveragePending(coverage.state) || coverage.state == .historicalRuleMissing {
-            return monitorCoverageLabel(coverage.state)
-        }
+        if let label = monitorCoverageLabel(coverage.state) { return label }
         if let summary = coverage.winningRuleSummary { return summary }
         if let word = node.ruleWord { return word }
         return coverage.ruleIDs.count > 1
@@ -233,7 +232,7 @@ private struct ConnectionDetailsView: View {
     private func processDetails(_ row: MonitorEventRow) -> some View {
         let flow = row.event.flow
         if let identity = flow.sourceProcessIdentity ?? flow.sourceAppIdentity {
-            text(String(localized: "Signed By"), ConnectionAlertFacts.signerLabel(for: identity))
+            text(String(localized: "Signed by"), ConnectionAlertFacts.signerLabel(for: identity))
         }
         // The process ID is the one this connection had. It may belong to
         // another process by now, so it's only shown, never acted on.
@@ -243,7 +242,7 @@ private struct ConnectionDetailsView: View {
         if flow.sourceAppIdentity != nil, let helper = flow.sourceProcessIdentity, helper != flow.sourceAppIdentity {
             text(String(localized: "Helper"), DisplaySanitizer.plainText(MonitorQuery.identityLabel(helper)))
         }
-        LabeledContent("Traffic Counts") {
+        LabeledContent("Traffic counts") {
             Text(node.aggregate.coverage == .complete ? "Complete" : "At least this much")
         }
     }

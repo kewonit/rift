@@ -39,21 +39,13 @@ func monitorCoveragePending(_ state: MonitorRuleCoverageState) -> Bool {
     state.isWaiting
 }
 
-func monitorCoverageLabel(_ state: MonitorRuleCoverageState) -> String {
+/// What happened to the rule behind a row, or nil when the rule can be named.
+func monitorCoverageLabel(_ state: MonitorRuleCoverageState) -> String? {
     switch state {
-    case .exact: String(localized: "Matched by an exact rule")
-    case .broader: String(localized: "Matched by a broader rule")
-    case .narrower: String(localized: "Partly covered by rules")
-    case .mixed: String(localized: "Covered by different rules")
-    case .savedPendingEnforcement: String(localized: "Rule saved, waiting for the filter")
-    case .persistedPendingProvider: String(localized: "Rule saved, waiting for the filter")
+    case .savedPendingEnforcement, .persistedPendingProvider: String(localized: "Rule saved, waiting for the filter")
     case .applyFailed: String(localized: "Rule couldn’t be applied")
-    case .unresolved: String(localized: "No rule decided this")
-    case .policyChanged: String(localized: "Rules changed since this connection")
     case .historicalRuleMissing: String(localized: "The rule that decided this was removed")
-    case .identityChanged: String(localized: "The app’s identity changed")
-    case .hostnameUnavailable: String(localized: "The server’s name wasn’t available")
-    case .noRule: String(localized: "No matching rule")
+    default: nil
     }
 }
 

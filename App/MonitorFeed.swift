@@ -356,7 +356,7 @@ final class MonitorFeed {
         } catch is CancellationError {
         } catch {
             guard windowIsVisible, !Task.isCancelled, requestID == activeQueryRequestID else { return }
-            loadError = String(localized: "Rift couldn’t refresh activity. Showing what it loaded last.")
+            loadError = String(localized: "Rift couldn’t refresh the connections. The list shows the last ones it loaded.")
         }
     }
 

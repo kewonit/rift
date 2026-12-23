@@ -11,39 +11,20 @@ struct DiagnosticsExportOptions: OptionSet, Sendable, Hashable {
     static let appLogExcerpts = DiagnosticsExportOptions(rawValue: 1 << 2)
 }
 
-struct DiagnosticsBundlePreview: Sendable, Hashable {
-    let defaultSections: [String]
-    let optionalSections: [String]
+extension DiagnosticsExportOptions {
+    /// What the file has in it whatever the options are.
+    static var alwaysIncluded: [String] {
+        [
+            String(localized: "Rift, network filter, and macOS versions"),
+            String(localized: "Network filter and rule status"),
+            String(localized: "Storage, history, alert, and missed-connection counts"),
+        ]
+    }
 }
 
 extension ControlPlaneController {
     func redactedDiagnosticsData() async throws -> Data {
         try await diagnosticsBundleData(options: [])
-    }
-
-    func diagnosticsPreview(
-        options: DiagnosticsExportOptions
-    ) async throws -> DiagnosticsBundlePreview {
-        let configuration = try? await repository?.currentConfiguration()
-        let activityCount = (try? await monitorPage(limit: 50).count) ?? 0
-        var optional: [String] = []
-        if options.contains(.recentActivity) {
-            optional.append(String(localized: "Up to \(activityCount) recent connections, masked"))
-        }
-        if options.contains(.ruleSummaries) {
-            optional.append(String(localized: "Up to \(min(configuration?.rules.count ?? 0, 200)) rule summaries, masked"))
-        }
-        if options.contains(.appLogExcerpts) {
-            optional.append(String(localized: "Up to 200 Rift log entries from the last 15 minutes"))
-        }
-        return DiagnosticsBundlePreview(
-            defaultSections: [
-                String(localized: "Rift, network filter, and macOS versions"),
-                String(localized: "Network filter status and whether your rules are in sync"),
-                String(localized: "Storage, history, alert, and missed-activity counts"),
-            ],
-            optionalSections: optional
-        )
     }
 
     func diagnosticsBundleData(options: DiagnosticsExportOptions) async throws -> Data {

@@ -194,11 +194,11 @@ final class RuleGroupSubscriptions {
         if let locked = ConfigurationLock.message(for: error) { return locked }
         switch error {
         case RuleGroupSubscriptionError.onlyBlockedDestinations:
-            return String(localized: "This file only blocks destinations. Subscribe to it in Settings › Blocklists instead.")
+            return String(localized: "This file only blocks servers. Subscribe to it in Settings › Profiles & Blocklists.")
         case RuleGroupSubscriptionError.noUsableRules:
             return String(localized: "None of the file’s rules can apply on this Mac, such as rules for apps that aren’t installed.")
         case BlocklistSubscriptionError.notAList, is LSRulesFileError:
-            return String(localized: "The download isn’t a .lsrules rule group file.")
+            return String(localized: "The download isn’t a .lsrules file.")
         default:
             return BlocklistSubscriptions.message(for: error)
         }

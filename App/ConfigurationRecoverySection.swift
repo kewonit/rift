@@ -52,7 +52,7 @@ struct ConfigurationRecoverySection: View {
             defer { restoring = false }
             do {
                 _ = try await controller.restoreLatestBackup()
-                controller.actionResults.post(String(localized: "Your rules are back."))
+                controller.actionResults.post(String(localized: "The backup was restored."))
             } catch {
                 controller.actionResults.post(
                     String(localized: "Rift couldn’t restore the backup. Try importing a file."),

@@ -187,7 +187,7 @@ private func draft(
     #expect(plan.turnedOff == 1)
     #expect(plan.rules.first { $0.priority == .high }?.isEnabled == false)
     #expect(plan.rules.first { $0.priority == .normal }?.isEnabled == true)
-    #expect(plan.summary.contains("1 high-priority, blocklist-exception or system-process rule is added turned off."))
+    #expect(plan.summary.contains("1 high-priority, blocklist-exception, or system-process rule is added turned off."))
 
     // The rule survives an export and a restore with its tier.
     let exported = try ConfigurationArchiveCodec.export(

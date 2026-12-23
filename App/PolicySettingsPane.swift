@@ -115,13 +115,13 @@ struct PolicySettingsPane: View {
             }
             HStack {
                 Spacer()
-                Button("Add Profile…") { open(.addProfile) }
+                Button("New Profile…") { open(.addProfile) }
             }
         }
     }
 
     private var groupsSection: some View {
-        Section("Rule Groups") {
+        Section("Groups") {
             ForEach(definitions.groups) { group in
                 LabeledContent {
                     actions(for: group.name) {
@@ -143,7 +143,7 @@ struct PolicySettingsPane: View {
             }
             HStack {
                 Spacer()
-                Button("Add Group…") { open(.addGroup) }
+                Button("New Group…") { open(.addGroup) }
             }
         }
     }
@@ -258,13 +258,13 @@ struct PolicySettingsPane: View {
         }
         switch form {
         case .addProfile:
-            perform(String(localized: "Couldn’t add the profile. Try another name.")) { try await controlPlane.createProfile(name: name) }
+            perform(String(localized: "Couldn’t create the profile. Try another name.")) { try await controlPlane.createProfile(name: name) }
         case .renameProfile(let profile):
             perform(String(localized: "Couldn’t rename the profile. Try another name.")) {
                 try await controlPlane.updateProfile(profile.id, name: name)
             }
         case .addGroup:
-            perform(String(localized: "Couldn’t add the group. Try another name.")) { try await controlPlane.createLocalGroup(name: name) }
+            perform(String(localized: "Couldn’t create the group. Try another name.")) { try await controlPlane.createLocalGroup(name: name) }
         case .editGroup(let group):
             let note = note
             perform(String(localized: "Couldn’t change the group. Try another name.")) {
@@ -365,7 +365,7 @@ struct PolicySettingsPane: View {
         Task { @MainActor in
             do {
                 try await loadEntryImpacts()
-                if entryImpact == nil { message = SettingsMessage(String(localized: "None of your blocklists block that server."), isProblem: false) }
+                if entryImpact == nil { message = SettingsMessage(String(localized: "Your blocklists don’t block this server."), isProblem: false) }
             } catch {
                 entryImpact = nil
                 otherImpacts = []
@@ -427,9 +427,9 @@ private enum DefinitionForm {
 
     var title: String {
         switch self {
-        case .addProfile: String(localized: "Add Profile")
+        case .addProfile: String(localized: "New Profile")
         case .renameProfile: String(localized: "Rename Profile")
-        case .addGroup: String(localized: "Add Group")
+        case .addGroup: String(localized: "New Group")
         case .editGroup: String(localized: "Edit Group")
         case .importBlocklist: String(localized: "Import Blocklist")
         case .subscribe: String(localized: "Subscribe to Blocklist")
@@ -438,7 +438,7 @@ private enum DefinitionForm {
 
     var action: String {
         switch self {
-        case .addProfile, .addGroup: String(localized: "Add")
+        case .addProfile, .addGroup: String(localized: "Create")
         case .renameProfile, .editGroup: String(localized: "Save")
         case .importBlocklist: String(localized: "Choose File…")
         case .subscribe: String(localized: "Subscribe")

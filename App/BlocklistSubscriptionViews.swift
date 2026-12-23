@@ -26,7 +26,7 @@ struct BlocklistDetail: View {
 
     private var entries: String {
         source.entryCount == 1
-            ? String(localized: "1 entry") : String(localized: "\(source.entryCount.formatted()) entries")
+            ? String(localized: "1 server") : String(localized: "\(source.entryCount.formatted()) servers")
     }
 
     private func detail(_ item: BlocklistSubscription) -> String {

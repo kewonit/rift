@@ -127,13 +127,6 @@ private func tree(_ rows: [MonitorEventRow], names: [ProcessIdentity: String] = 
     #expect(state.country == nil)
 }
 
-@Test func calendarRangesNeverClaimToBeRolling() {
-    #expect(MonitorTimeFilter.day.liveLabel == "Today")
-    #expect(MonitorTimeFilter.hour.liveLabel == "This hour")
-    #expect(MonitorTimeFilter.tenMinutes.liveLabel == "Last 10 minutes")
-    #expect(MonitorTimeFilter.all.liveLabel == "All saved activity")
-}
-
 @Test func theQueryKnowsWhenItIsShowingThePast() {
     var state = MonitorQueryState(time: .hour)
     #expect(!state.isViewingPast)

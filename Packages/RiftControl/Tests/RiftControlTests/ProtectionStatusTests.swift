@@ -97,7 +97,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
 
 @Test func theDefaultInstallDoesNotClaimToBlock() {
     let status = ProtectionStatus.resolve(healthy(mode: .silentAllow))
-    #expect(status.title == "Allowing connections without a rule")
+    #expect(status.title == "Allowing connections with no rule")
     #expect(status.tone == .neutral)
 }
 
@@ -211,7 +211,7 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
 @Test func everyModeTitleIsAboutConnectionsWithoutARule() {
     for mode: OperationMode in [.alert, .silentAllow, .silentDeny] {
         let title = ProtectionStatus.resolve(healthy(mode: mode)).title
-        #expect(title.contains("connections without a rule"))
+        #expect(title.contains("connections with no rule"))
         #expect(title == ProtectionStatus.title(for: mode))
     }
 }

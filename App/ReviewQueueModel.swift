@@ -176,7 +176,7 @@ final class ReviewQueueModel {
                     results.post(action == .deny ? String(localized: "This is already blocked.") : String(localized: "This is already allowed."), ruleIDs: change.ruleIDs)
                 }
             } catch ControlPlaneController.RuleCommandError.elevatedOverrideRequiresConfirmation {
-                results.post(String(localized: "A blocklist blocks part of this. Allow it from the Map, where Rift can confirm the change."), tone: .failure)
+                results.post(String(localized: "A blocklist blocks part of this. To allow it, use the Map."), tone: .failure)
             } catch ControlPlaneController.RuleCommandError.overriddenByRule(let ruleID) {
                 results.post(
                     String(localized: "Nothing changed, because another rule still decides this connection."),

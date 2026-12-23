@@ -228,7 +228,7 @@ extension ControlPlaneController {
             }
             return transition.detectedRestart
         } catch {
-            recordStartupIssue(String(localized: "Some activity may be missing because Rift couldn’t save it after the filter restarted."))
+            recordStartupIssue(String(localized: "Connection history may be incomplete because Rift couldn’t save it after the filter restarted."))
             return false
         }
     }

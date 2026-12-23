@@ -83,10 +83,10 @@ struct StatusProblemsSection: View {
             rows.append(issue)
         }
         if session.controlPlane.lostEventCount > 0 {
-            rows.append(String(localized: "Some activity wasn’t recorded while Rift was unavailable."))
+            rows.append(String(localized: "Some connections weren’t recorded while Rift was unavailable."))
         }
         if NetworkMapStore.shared.loadFailed {
-            rows.append(String(localized: "The Map can’t show undersea cables, because their data didn’t load."))
+            rows.append(String(localized: "The Map couldn’t load the undersea cables."))
         }
         return rows
     }

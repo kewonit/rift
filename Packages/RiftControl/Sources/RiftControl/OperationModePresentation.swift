@@ -30,13 +30,13 @@ extension OperationMode {
     public var needsConfirmation: Bool { self == .silentDeny || self == .filterOff }
 
     public var confirmationTitle: String {
-        self == .filterOff ? String(localized: "Pause your rules?", bundle: RiftLocale.bundle) : String(localized: "Block everything without an allow rule?", bundle: RiftLocale.bundle)
+        self == .filterOff ? String(localized: "Pause your rules?", bundle: RiftLocale.bundle) : String(localized: "Block everything without an Allow rule?", bundle: RiftLocale.bundle)
     }
 
     public var confirmationMessage: String {
         self == .filterOff
-            ? String(localized: "All connections are allowed until you resume your rules. Rift still shows activity.", bundle: RiftLocale.bundle)
-            : String(localized: "Apps without an allow rule lose network access. Rift filters only TCP and UDP, so other traffic, such as ping, isn’t blocked.", bundle: RiftLocale.bundle)
+            ? String(localized: "All connections are allowed until you resume your rules. Rift still shows connections.", bundle: RiftLocale.bundle)
+            : String(localized: "Apps without an Allow rule lose network access. Rift filters only TCP and UDP, so other traffic, such as ping, isn’t blocked.", bundle: RiftLocale.bundle)
     }
 
     /// Whether quitting needs a confirmation. With rules paused and nothing
@@ -52,11 +52,11 @@ extension OperationMode {
         case .alert:
             String(localized: "Your rules stay in effect, but Rift can’t ask while it’s closed. Connections with no rule are allowed until you open it again.", bundle: RiftLocale.bundle)
         case .silentDeny:
-            String(localized: "Your rules stay in effect, and connections with no rule stay blocked. Activity may have gaps.", bundle: RiftLocale.bundle)
+            String(localized: "Your rules stay in effect, and connections with no rule stay blocked. Connection history may have gaps.", bundle: RiftLocale.bundle)
         case .filterOff:
             String(localized: "Your rules stay paused, and all connections stay allowed.", bundle: RiftLocale.bundle)
         case .silentAllow, .degradedFallback:
-            String(localized: "Your rules stay in effect, and connections with no rule stay allowed. Activity may have gaps.", bundle: RiftLocale.bundle)
+            String(localized: "Your rules stay in effect, and connections with no rule stay allowed. Connection history may have gaps.", bundle: RiftLocale.bundle)
         }
     }
 

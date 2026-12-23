@@ -44,7 +44,7 @@ extension ControlPlaneController {
             }
             // riftctl prints this preview too, so it's in English while RiftLocale.english is set.
             let recovery = String(
-                localized: "Recovery import: \(payload.rules.count) rules, \(payload.profiles.count) profiles, \(payload.localGroups.count) groups, and \(payload.blocklists.count) blocklists. Rift keeps a private copy of the damaged configuration.",
+                localized: "Rules: \(payload.rules.count); profiles: \(payload.profiles.count); groups: \(payload.localGroups.count); blocklists: \(payload.blocklists.count). Rift keeps a private copy of the damaged configuration.",
                 bundle: RiftLocale.mainBundle
             )
             return recovery + preferencesSummary(payload)

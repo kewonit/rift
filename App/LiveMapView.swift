@@ -238,9 +238,7 @@ struct LiveMapView: View {
             Button(action: toggleInspector) {
                 Label(inspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
             }
-            .help(inspectorShown
-                ? "Hide the inspector"
-                : "Show the inspector, with a summary when no connection is selected")
+            .help(inspectorShown ? "Hide the inspector" : "Show the inspector")
         }
     }
 
@@ -269,7 +267,7 @@ struct LiveMapView: View {
         } label: {
             Label("Map", systemImage: "map")
         }
-        .help("Map style, routes and location")
+        .help("Map style, routes, and location")
         .popover(isPresented: $showingMapInformation) { LiveMapInformation() }
     }
 

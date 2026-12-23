@@ -30,19 +30,19 @@ enum LifecycleHealthFailure: Error, Sendable {
         case .activationPreflight(let failure):
             failure.message
         case .invalidEmbeddedExtension:
-            String(localized: "This copy of Rift is missing its network filter, or the filter is the wrong version. Replace this copy of Rift with a complete one.")
+            String(localized: "The network filter in this copy of Rift is missing or the wrong version. Reinstall Rift, then try again.")
         case .ambiguousInstalledExtension:
             String(localized: "macOS found more than one Rift network filter. Remove the extra copy of Rift, then try again.")
         case .installedExtensionMismatch:
             String(localized: "The installed filter doesn’t match this version of Rift. Update or reinstall Rift, then try again.")
         case .installedExtensionOutdated:
-            String(localized: "This version of Rift comes with a newer network filter. Update the filter to keep filtering.")
+            String(localized: "The installed filter is older than this version of Rift. Update the filter.")
         case .providerConfigurationMismatch:
-            String(localized: "The filter settings saved in macOS don’t point to Rift’s filter. Uninstall and reinstall the network filter, then try again.")
+            String(localized: "The filter settings saved in macOS don’t point to Rift’s filter. Uninstall the filter, then install it again.")
         case .socketFilteringDisabled:
-            String(localized: "The filter settings saved in macOS don’t turn on connection filtering. Uninstall and reinstall the network filter, then try again.")
+            String(localized: "The filter settings saved in macOS don’t turn on connection filtering. Uninstall the filter, then install it again.")
         case .packetFilteringClaimed:
-            String(localized: "The filter settings saved in macOS use packet filtering, which Rift doesn’t support. Uninstall and reinstall the network filter, then try again.")
+            String(localized: "The filter settings saved in macOS use packet filtering, which Rift doesn’t support. Uninstall the filter, then install it again.")
         }
     }
 }
@@ -51,13 +51,13 @@ private extension SystemExtensionActivationPreflightFailure {
     var message: String {
         switch self {
         case .invalidHostBundle, .invalidEmbeddedBundle, .versionMismatch:
-            String(localized: "This copy of Rift is missing its network filter, or the filter is the wrong version. Replace this copy of Rift with a complete one, then try again.")
+            String(localized: "The network filter in this copy of Rift is missing or the wrong version. Reinstall Rift, then try again.")
         case .invalidHostSignature, .invalidEmbeddedSignature, .invalidNestedCode,
                 .signingTeamMismatch, .designatedIdentityMismatch,
                 .hostEntitlementsMismatch, .extensionEntitlementsMismatch:
             String(localized: "This copy of Rift isn’t signed the way macOS requires for a network filter, so it can’t filter connections.")
         case .machServiceMismatch:
-            String(localized: "Rift and its network filter aren’t set up to work together. Replace this copy of Rift with a complete one, then try again.")
+            String(localized: "This copy of Rift and its network filter don’t match. Reinstall Rift, then try again.")
         }
     }
 }

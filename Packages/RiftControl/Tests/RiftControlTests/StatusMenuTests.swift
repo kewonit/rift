@@ -46,7 +46,7 @@ private func blocked(_ id: String, app: String = "Slack", server: String = "slac
 @Test func anOrdinaryMenuHasOnlyWhatIsAlwaysThere() {
     let menu = menu(StatusMenu.State(status: healthy(.alert), mode: .alert))
     #expect(menu.titles == [
-        ["Asking about connections without a rule"], ["Mode"], ["Recently Blocked"], ["Open Rift", "Settings…"], ["Quit Rift"],
+        ["Asking about connections with no rule"], ["Mode"], ["Recently Blocked"], ["Open Rift", "Settings…"], ["Quit Rift"],
     ])
     #expect(menu.item("status")?.isEnabled == false)
     #expect(menu.item("blocked")?.isEnabled == false)
@@ -97,7 +97,7 @@ private func blocked(_ id: String, app: String = "Slack", server: String = "slac
 @Test func waitingConnectionsAreMentionedOnce() {
     var state = StatusMenu.State(status: healthy(.alert, waiting: 3), mode: .alert)
     state.waitingConnections = 3
-    #expect(menu(state).titles.first == ["Asking about connections without a rule"])
+    #expect(menu(state).titles.first == ["Asking about connections with no rule"])
     #expect(menu(state).item("waiting")?.title == "Review 3 Waiting Connections")
     #expect(menu(state).item("waiting")?.command == .reviewWaiting)
     state.waitingConnections = 1

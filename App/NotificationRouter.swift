@@ -74,10 +74,6 @@ actor NotificationRouter {
         return endpoint.hostname?.ascii ?? endpoint.address.description
     }
 
-    func healthMessage() -> String? {
-        deliveryFailureCount == 0 ? nil : String(localized: "Some notifications couldn’t be shown.")
-    }
-
     private var notificationsEnabled: Bool {
         UserDefaults.standard.bool(forKey: "notificationsEnabled")
     }

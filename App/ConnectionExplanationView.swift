@@ -43,7 +43,7 @@ struct DeveloperExplanationText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("From the app’s developer").font(.caption).foregroundStyle(.secondary)
-                .help("From the Internet Access Policy the developer ships inside the app. Rift reads it from disk and checks the app’s signature covers it.")
+                .help("From the app’s Internet Access Policy. Rift checks that the app’s signature covers it.")
             if explanation.describesConnection {
                 ForEach(explanation.connections, id: \.self) { connection in
                     Text(DisplaySanitizer.plainText(connection.purpose))
@@ -62,7 +62,7 @@ struct DeveloperExplanationText: View {
                     }
                 }
             } else {
-                Text("The developer’s policy doesn’t mention this connection.")
+                Text("Doesn’t mention this connection.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
