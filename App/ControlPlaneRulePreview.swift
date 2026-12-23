@@ -7,7 +7,7 @@ extension ControlPlaneController {
             if MonitorFixtureData.scenario == .rulesFailure {
                 throw RuleCommandError.missingConfiguration
             }
-            return MonitorFixtureData.ruleWorkspaceSnapshot
+            return FixturePreviewOptions.ruleWorkspaceSnapshot
         }
 #endif
         guard let snapshot = try await repository?.ruleWorkspaceSnapshot() else { return nil }

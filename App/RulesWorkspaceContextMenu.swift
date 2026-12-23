@@ -1,146 +1,150 @@
+import AppKit
 import RiftControl
 import RiftCore
-import AppKit
 import SwiftUI
 
-extension RulesWorkspaceTable {
-    @ViewBuilder
-    func contextMenuItems(_ ids: Set<RuleWorkspaceNodeID>) -> some View {
-        Button("New Rule…") { showingEditor = true }
-            .disabled(isPreview)
-        Divider()
-        if eligibleCount(ids) > 1 {
-            Button("Edit Rules…") {
-                applySelection(ids)
-                model.bulkEditing = true
-            }
-            .disabled(isPreview)
+/// The menu of the rows under the pointer, or of the empty part of the table.
+/// It has only the commands that apply to those rules.
+struct RulesContextMenu: View {
+    let ids: Set<UUID>
+    let model: RulesWorkspaceController
+
+    var body: some View {
+        let rows = model.rows(ids)
+        if rows.isEmpty {
+            Button("Add Rule…") { model.isAdding = true }
+            Button("Import Rules…") { Task { await model.chooseRulesToImport() } }
         } else {
-            Button("Edit") {
-                let selected = applySelection(ids)
-                editingRow = selected.count == 1 ? row(selected.first) : nil
+            changes(rows.filter(\.isEditable))
+            RuleAppCommands(rows: rows, model: model)
+            if let row = rows.only {
+                Button("Copy Details") { model.copyDetails(row) }
             }
-            .disabled(isPreview || !selectionIsEditable(ids))
-        }
-        Button("Duplicate") {
-            applySelection(ids)
-            Task { await model.duplicateSelected() }
-        }
-        .disabled(isPreview || !selectionIsEditable(ids))
-        Button("Enable") {
-            applySelection(ids)
-            Task { await model.setSelectedEnabled(true) }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Button("Disable") {
-            applySelection(ids)
-            Task { await model.setSelectedEnabled(false) }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Button("Mark Reviewed") {
-            applySelection(ids)
-            Task { await model.markSelectedReviewed(true) }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Button("Mark Unreviewed") {
-            applySelection(ids)
-            Task { await model.markSelectedReviewed(false) }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Button("Make Permanent") {
-            applySelection(ids)
-            Task { await model.makeSelectedPermanent() }
-        }
-        .disabled(isPreview || !selectedRows(ids).contains { $0.rule.expiresAt != nil })
-        Menu("Assign to Group") {
-            Button("No Group") {
-                applySelection(ids)
-                Task { await model.assignSelectedToGroup(nil) }
+            if model.canExport(ids) {
+                Divider()
+                RuleExportCommands(ids: ids, model: model)
             }
-            ForEach(model.groups) { group in
-                Button(group.name) {
-                    applySelection(ids)
-                    Task { await model.assignSelectedToGroup(group.id) }
-                }
+            if rows.contains(where: \.isEditable) {
+                Divider()
+                Button("Delete…", role: .destructive) { model.delete(ids) }
             }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Menu("Assign to Profile") {
-            Button("All Profiles") {
-                applySelection(ids)
-                Task { await model.assignSelectedToProfile(nil) }
-            }
-            ForEach(model.profiles) { profile in
-                Button(profile.name) {
-                    applySelection(ids)
-                    Task { await model.assignSelectedToProfile(profile.id) }
-                }
-            }
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        Divider()
-        Button("Show Rules for This App") { focusAffectingRules(ids) }
-            .disabled(selectedApplicationIdentity(ids) == nil)
-        Button("Show on Map") { showOnMap(ids) }
-            .disabled(isPreview || selectedApplicationIdentity(ids) == nil)
-        Button("Show App in Finder") { revealApplication(ids) }
-            .disabled(isPreview || selectedApplicationIdentity(ids) == nil)
-        Button("Copy Details") { copyDetails(ids) }
-            .disabled(isPreview || selectedRows(ids).count != 1)
-        Button("Export…") {
-            applySelection(ids)
-            Task { await model.exportSelected() }
-        }
-        .disabled(isPreview || !selectedRows(ids).contains { ConfigurationArchiveCodec.isShareable($0.rule) })
-        Button("Export as .lsrules…") {
-            applySelection(ids)
-            Task { await model.exportSelectedAsLSRules() }
-        }
-        .disabled(isPreview || !selectedRows(ids).contains { ConfigurationArchiveCodec.isShareable($0.rule) })
-        .help("Saves the rules in the format other Mac firewalls import. Rules the format can’t express are left out.")
-        Divider()
-        Button("Delete…", role: .destructive) {
-            applySelection(ids)
-            showingDeleteConfirmation = true
-        }
-        .disabled(isPreview || eligibleCount(ids) == 0)
-        let skipped = selectedRuleIDs(ids).count - eligibleCount(ids)
-        if skipped > 0 {
-            Text(skipped == 1
-                ? "1 protected or blocklist rule will be skipped."
-                : "\(skipped) protected or blocklist rules will be skipped.")
         }
     }
 
-    /// The row's main menu commands as VoiceOver actions, so a row can be
-    /// edited or deleted without selecting it and opening its menu. They're
-    /// worked out from the row alone, because every visible row asks.
     @ViewBuilder
-    func rowAccessibilityActions(_ node: RuleWorkspaceNode) -> some View {
-        let ids: Set<RuleWorkspaceNodeID> = [node.id]
-        let editable = rows(node).filter {
-            !$0.rule.flags.contains(.protected) && !$0.rule.flags.contains(.sourceManaged)
+    private func changes(_ rows: [RuleListRow]) -> some View {
+        let ids = Set(rows.map(\.id))
+        if !rows.isEmpty {
+            Button(rows.count == 1 ? String(localized: "Edit…") : String(localized: "Edit \(rows.count) Rules…")) {
+                model.edit(ids)
+            }
+            if let row = rows.only {
+                Button("Duplicate") { Task { await model.duplicate(row.id) } }
+            }
+            if rows.contains(where: { !$0.rule.isEnabled }) {
+                Button("Turn On") { model.setEnabled(true, ids) }
+            }
+            if rows.contains(where: \.rule.isEnabled) {
+                Button("Turn Off") { model.setEnabled(false, ids) }
+            }
+            if rows.contains(where: \.canBeMadePermanent) {
+                Button("Make Permanent") {
+                    Task { await model.makePermanent(Set(rows.filter(\.canBeMadePermanent).map(\.id))) }
+                }
+            }
+            if rows.contains(where: { $0.rule.reviewState == .unreviewed }) {
+                Button("Mark as Reviewed") { Task { await model.markReviewed(true, ids) } }
+            } else {
+                Button("Mark as Needs Review") { Task { await model.markReviewed(false, ids) } }
+            }
+            Divider()
+            Menu("Move to Group") {
+                Button("No Group") { Task { await model.move(ids, toGroup: nil) } }
+                Divider()
+                ForEach(model.groups) { group in
+                    Button(DisplaySanitizer.plainText(group.name)) { Task { await model.move(ids, toGroup: group.id) } }
+                }
+            }
+            Menu("Move to Profile") {
+                Button("All Profiles") { Task { await model.move(ids, toProfile: nil) } }
+                Divider()
+                ForEach(model.profiles) { profile in
+                    Button(DisplaySanitizer.plainText(profile.name)) {
+                        Task { await model.move(ids, toProfile: profile.id) }
+                    }
+                }
+            }
+            Divider()
         }
-        let apps = Set(rows(node).compactMap { applicationIdentity($0.rule.process) })
-        if !isPreview, editable.count == 1, rows(node).count == 1 {
-            Button("Edit") { editingRow = row(applySelection(ids).first) }
-        } else if !isPreview, editable.count > 1 {
-            Button("Edit Rules…") {
-                applySelection(ids)
-                model.bulkEditing = true
+    }
+}
+
+struct RuleExportCommands: View {
+    let ids: Set<UUID>
+    let model: RulesWorkspaceController
+
+    var body: some View {
+        Button("Export…") { Task { await model.export(ids) } }
+        Button("Export as .lsrules…") { Task { await model.exportAsLSRules(ids) } }
+            .help("Saves the rules in the format other Mac firewalls import. Rules the format can’t express are left out.")
+    }
+}
+
+/// Commands about the app, when every row is about the same one.
+private struct RuleAppCommands: View {
+    let rows: [RuleListRow]
+    let model: RulesWorkspaceController
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        if let application = Set(rows.map(\.application)).only ?? nil {
+            Button("Show Rules for This App") { model.showRules(for: application) }
+            Button("Show on Map") {
+                let name = MonitorQuery.identityLabel(application).replacingOccurrences(of: "\"", with: "")
+                session.requestedMapSearch = "app:\"\(name)\""
+                session.destination = .liveMap
+            }
+            Button("Show App in Finder") {
+                Task {
+                    guard await !model.artworkStore.revealApplication(for: application) else { return }
+                    model.report(String(localized: "Rift couldn’t find exactly one installed copy of this app."))
+                }
             }
         }
-        if !isPreview, !editable.isEmpty {
-            Button("Delete…") {
-                applySelection(ids)
-                showingDeleteConfirmation = true
-            }
+    }
+}
+
+/// A row's main commands for VoiceOver, so a rule can be changed without
+/// opening its menu.
+struct RuleRowActions: View {
+    let row: RuleListRow
+    let model: RulesWorkspaceController
+
+    var body: some View {
+        if row.isEditable {
+            Button("Edit…") { model.edit([row.id]) }
+            Button("Delete…") { model.delete([row.id]) }
         }
-        if apps.count == 1 {
-            Button("Show Rules for This App") { focusAffectingRules(ids) }
-            if !isPreview {
-                Button("Show on Map") { showOnMap(ids) }
-            }
+        if let application = row.application {
+            Button("Show Rules for This App") { model.showRules(for: application) }
         }
+    }
+}
+
+extension RulesWorkspaceController {
+    func copyDetails(_ row: RuleListRow) {
+        let names = RuleWorkspaceQueryContext(
+            activeProfileID: activeProfileID,
+            enabledLocalGroupIDs: Set(groups.filter(\.isEnabled).map(\.id)),
+            localGroupNames: Dictionary(groups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+            profileNames: Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+            blocklistNames: Dictionary(blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+            now: Date()
+        )
+        NSPasteboard.general.clearContents()
+        guard !NSPasteboard.general.setString(
+            RuleWorkspaceCopyDetails.text(for: row.rule, context: names), forType: .string
+        ) else { return }
+        report(String(localized: "Rift couldn’t copy the rule details. Try again."))
     }
 }

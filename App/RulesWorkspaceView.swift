@@ -2,311 +2,300 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
+/// The Rules page: every rule in a table, and the selected one in the inspector.
 struct RulesWorkspaceView: View {
-    @Binding var requestedSelection: Set<UUID>
-    let artworkStore: ApplicationArtworkStore
-    let isPreview: Bool
-    let setupIncomplete: Bool
-    let openStatus: () -> Void
-    let searchChanged: (String) -> Void
     @Bindable var model: RulesWorkspaceController
-    @State private var showingEditor = false
-    @State private var editingRow: RuleRowViewValue?
-    @State private var showingInspector = true
-    @State private var showingDeleteConfirmation = false
-    @State private var showingSubscribe = false
+    @Environment(AppSession.self) private var session
     @FocusState private var searchFocused: Bool
 
     // The modifiers are split across several properties so each one
     // type-checks quickly; one long chain is too slow for the compiler.
     var body: some View {
         withSheets
-            .confirmationDialog(
-                deleteTitle,
-                isPresented: $showingDeleteConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button(deleteButtonTitle, role: .destructive) {
-                    Task { await model.deleteSelected() }
-                }
+            .confirmationDialog(deleteTitle, isPresented: isDeleting, titleVisibility: .visible) {
+                Button(deleteButtonTitle, role: .destructive) { model.confirmDelete() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(deleteMessage)
+                Text("This only affects new connections and ones waiting for a decision.")
             }
-            .confirmationDialog(importTitle, isPresented: importPresented, titleVisibility: .visible) {
+            .confirmationDialog(importTitle, isPresented: isImporting, titleVisibility: .visible) {
                 Button("Import") { model.confirmImport() }
-                Button("Cancel", role: .cancel) { model.cancelImport() }
+                Button("Cancel", role: .cancel) { model.pendingImport = nil }
             } message: {
                 Text(model.pendingImport?.summary ?? "")
             }
-    }
-
-    private var content: some View {
-        VStack(spacing: 0) {
-            banners
-            if model.errorMessage == nil {
-                RulesWorkspaceTable(
-                    model: model,
-                    artworkStore: artworkStore,
-                    isPreview: isPreview,
-                    editingRow: $editingRow,
-                    showingEditor: $showingEditor,
-                    showingInspector: $showingInspector,
-                    showingDeleteConfirmation: $showingDeleteConfirmation
-                )
-            } else if setupIncomplete {
-                ContentUnavailableView {
-                    Label("Finish Setup First", systemImage: "list.bullet.rectangle")
-                } description: {
-                    Text("You can add rules once the network filter is on.")
-                } actions: {
-                    Button("Show Status", action: openStatus)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ContentUnavailableView(
-                    "Rules aren’t available right now",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
+            .modifier(RuleUndoSupport(isEditingText: searchFocused))
     }
 
     @ViewBuilder
-    private var banners: some View {
-        if let message = model.errorMessage, !setupIncomplete {
-            HStack(spacing: 10) {
-                Label(message, systemImage: "exclamationmark.triangle")
-                Spacer()
-                Button("Try Again") { Task { await model.reload() } }
+    private var content: some View {
+        if model.hasLoaded || !model.loadFailed {
+            VStack(spacing: 0) {
+                RulesMessageBar(model: model)
+                RulesWorkspaceTable(model: model).equatable()
             }
-            .padding(8)
-            .background(.orange.opacity(0.18))
-        }
-        if case .group(let id) = model.sidebarSelection {
-            RuleGroupSubscriptionBanner(
-                groupID: id, generation: model.generation,
-                reload: { await model.reload() }, select: { model.selectRulesImmediately($0) }
-            )
-        }
-        if let notice = model.notice {
-            HStack(spacing: 10) {
-                Label(notice, systemImage: "info.circle")
-                Spacer()
-                Button("Dismiss") { model.dismissNotice() }
-            }
-            .padding(8)
-            .background(.orange.opacity(0.12))
+        } else {
+            RulesUnavailableView(model: model)
         }
     }
 
-    private var inspected: some View {
+    private var page: some View {
         content
-            .onChange(of: model.search) { _, value in searchChanged(value) }
-#if DEBUG
-            .task { if FixturePreviewOptions.opensRuleEditor { showingEditor = true } }
-#endif
-            .onChange(of: model.controlPlane.desiredPolicyTuple) { _, _ in
-                Task { await model.reload() }
-            }
-            .onChange(of: model.controlPlane.activePolicyTuple) { _, _ in
-                Task { await model.reload() }
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .riftPage()
-            .inspector(isPresented: $showingInspector) {
-                inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 360)
+            .inspector(isPresented: $model.showsInspector) {
+                inspector.inspectorColumnWidth(min: 240, ideal: 280, max: 360)
             }
-            .navigationTitle(model.sidebarTitle)
-            .focusedSceneValue(\.findRules) { searchFocused = true }
-            .onDeleteCommand {
-                guard !isPreview, !model.historyCommandIsRunning, model.eligibleSelectionCount > 0 else { return }
-                showingDeleteConfirmation = true
-            }
+            .navigationTitle(model.title)
+            .navigationSubtitle(model.hasLoaded ? model.listed.count : "")
+            .toolbar { RulesToolbar(model: model) }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
             .searchFocused($searchFocused)
-            .focusedSceneValue(\.rulePage, isPreview ? nil : RulePageActions(
-                newRule: { showingEditor = true },
+            .focusedSceneValue(\.findRules) { searchFocused = true }
+            .focusedSceneValue(\.rulePage, RulePageActions(
+                newRule: { model.isAdding = true },
                 importRules: { Task { await model.chooseRulesToImport() } },
-                exportRules: model.exportableSelectionCount == 0 ? nil : { Task { await model.exportSelected() } },
-                subscribe: { showingSubscribe = true }
+                exportRules: model.canExport(model.selection) ? { Task { await model.export(model.selection) } } : nil,
+                subscribe: { model.isSubscribing = true }
             ))
-            .toolbar { toolbarItems }
-    }
-
-    @ViewBuilder
-    private var inspector: some View {
-        if let row = model.selectedRow, model.errorMessage == nil {
-            RuleInspectorView(
-                row: row,
-                groups: model.groups,
-                profiles: model.profiles,
-                blocklists: model.blocklists,
-                artworkStore: artworkStore,
-                actions: inspectorActions(for: row)
-            )
-        } else {
-            ContentUnavailableView("No Rule Selected", systemImage: "list.bullet.rectangle")
-        }
-    }
-
-    private func inspectorActions(for row: RuleRowViewValue) -> RuleInspectorActions? {
-        if isPreview || row.rule.flags.contains(.protected) || row.rule.flags.contains(.sourceManaged) {
-            return nil
-        }
-        return RuleInspectorActions(
-            edit: { editingRow = row },
-            setEnabled: { value in Task { await model.setSelectedEnabled(value) } },
-            makePermanent: { Task { await model.makeSelectedPermanent() } },
-            delete: { showingDeleteConfirmation = true }
-        )
-    }
-
-    @ToolbarContentBuilder
-    private var toolbarItems: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                Picker("Show", selection: $model.actionFilter) {
-                    ForEach(RuleActionFilter.allCases) { filter in
-                        Text(filter.title).tag(filter)
-                    }
-                }
-                Picker("Sort By", selection: $model.sort) {
-                    ForEach(RuleWorkspaceSort.allCases) { sort in
-                        Text(sort.title).tag(sort)
-                    }
-                }
-                Picker("Search In", selection: $model.searchScope) {
-                    ForEach(RuleSearchScope.allCases) { scope in
-                        Text(scope.title).tag(scope)
-                    }
-                }
-            } label: {
-                Label("Filter and Sort", systemImage: filterSymbol)
-            }
-            .help("Filter and sort rules")
-            // The filled symbol says a filter is on; VoiceOver says which.
-            .accessibilityValue(model.actionFilter.showingDescription)
-            Menu {
-                Button("Import Rules…") { Task { await model.chooseRulesToImport() } }
-                Button("Export Selected Rules…") { Task { await model.exportSelected() } }
-                    .disabled(model.exportableSelectionCount == 0)
-                Button("Export Selected as .lsrules…") { Task { await model.exportSelectedAsLSRules() } }
-                    .disabled(model.exportableSelectionCount == 0)
-                Divider()
-                Button("Subscribe to Rule Group…") { showingSubscribe = true }
-            } label: {
-                Label("Import or Export", systemImage: "square.and.arrow.up.on.square")
-            }
-            .disabled(isPreview || model.historyCommandIsRunning)
-            .help("Import rules from a file, or export the selected rules to share them")
-            Button { showingEditor = true } label: { Label("Add Rule", systemImage: "plus") }
-                .disabled(isPreview || model.historyCommandIsRunning)
-                .help("Add a rule")
-            Button { showingInspector.toggle() } label: {
-                Label(showingInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
-            }
-            .help(showingInspector ? "Hide the inspector" : "Show the inspector")
-        }
     }
 
     private var withSheets: some View {
-        inspected
-            .sheet(isPresented: $showingEditor) {
+        page
+            .sheet(isPresented: $model.isAdding) {
                 ManualRuleEditorView(
                     identities: model.identityChoices,
                     groups: model.groups,
                     profiles: model.profiles,
                     previewEnvironment: model.previewEnvironment,
-                    artworkStore: artworkStore
+                    artworkStore: model.artworkStore
                 ) { draft in await model.create(draft) }
             }
-            .sheet(isPresented: $showingSubscribe) {
-                RuleGroupSubscribeSheet { message, groupID in
-                    model.sidebarSelection = .group(groupID)
-                    model.showNotice(message)
-                    Task { await model.reload() }
-                }
-            }
-            .sheet(isPresented: $model.bulkEditing) {
-                RuleBulkEditSheet(rules: model.bulkEditableRules) { edit in
-                    await model.editSelected(edit)
-                }
-            }
-            .sheet(item: $editingRow) { row in
+            .sheet(item: $model.editing) { row in
                 ManualRuleEditorView(
                     initial: row.rule,
                     identities: model.identityChoices,
                     groups: model.groups,
                     profiles: model.profiles,
                     previewEnvironment: model.previewEnvironment,
-                    artworkStore: artworkStore
-                ) { draft in
-                    await model.edit(row.id, draft: draft)
-                }
+                    artworkStore: model.artworkStore
+                ) { draft in await model.edit(row.id, draft: draft) }
             }
-            .environment(\.filterSupportsExtendedRules, isPreview || model.controlPlane.filterSupportsExtendedPolicy)
-            .task {
-                if requestedSelection.isEmpty {
-                    await model.reload()
-                    if isPreview, model.selection.isEmpty, let first = model.rows.first {
-                        model.selection = [first.id]
+            .sheet(isPresented: $model.bulkEditing) {
+                RuleBulkEditSheet(rules: model.bulkEditRules) { edit in await model.saveBulkEdit(edit) }
+            }
+            .sheet(isPresented: $model.isSubscribing) {
+                RuleGroupSubscribeSheet { message, group in
+                    Task {
+                        await model.reload()
+                        model.sidebarSelection = .group(group)
+                        model.controlPlane.actionResults.post(message)
                     }
-                } else {
-                    await acceptRequestedSelection()
                 }
             }
-            .onChange(of: model.sidebarSelection) { _, _ in model.scheduleReload() }
-            .onChange(of: model.search) { _, _ in model.scheduleReload() }
-            .onChange(of: model.searchScope) { _, _ in model.scheduleReload() }
-            .onChange(of: model.actionFilter) { _, _ in model.scheduleReload() }
-            .onChange(of: model.sort) { _, _ in model.scheduleReload() }
-            .onChange(of: requestedSelection) { _, _ in
-                Task { await acceptRequestedSelection() }
+            .environment(\.filterSupportsExtendedRules, session.isUIFixture || model.controlPlane.filterSupportsExtendedPolicy)
+            .task {
+                if session.requestedRuleIDs.isEmpty { await model.pageAppeared() } else { await showRequestedRules() }
+#if DEBUG
+                if session.isUIFixture { model.applyPreviewOptions() }
+#endif
             }
+            .onChange(of: model.search) { _, value in session.savedRulesSearch = value }
+            .onChange(of: model.controlPlane.desiredPolicyTuple) { _, _ in Task { await model.reload() } }
+            .onChange(of: model.controlPlane.activePolicyTuple) { _, _ in Task { await model.reload() } }
+            .onChange(of: session.requestedRuleIDs) { _, _ in Task { await showRequestedRules() } }
     }
 
-    private var filterSymbol: String {
-        model.actionFilter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
+    @ViewBuilder
+    private var inspector: some View {
+        if let row = model.selectedRows.only {
+            RuleInspectorView(
+                row: row.value,
+                groups: model.groups,
+                profiles: model.profiles,
+                blocklists: model.blocklists,
+                artworkStore: model.artworkStore,
+                actions: !row.isEditable ? nil : RuleInspectorActions(
+                    edit: { model.edit([row.id]) },
+                    setEnabled: { model.setEnabled($0, [row.id]) },
+                    makePermanent: { Task { await model.makePermanent([row.id]) } },
+                    delete: { model.delete([row.id]) }
+                )
+            )
+        } else {
+            Text(model.selection.isEmpty
+                ? String(localized: "No Selection") : String(localized: "\(model.selection.count) Rules Selected"))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding(get: { !model.deleting.isEmpty }, set: { if !$0 { model.deleting = [] } })
     }
 
     private var deleteTitle: String {
-        model.eligibleSelectionCount == 1 ? "Delete 1 rule?" : "Delete \(model.eligibleSelectionCount) rules?"
+        model.deleting.count == 1
+            ? String(localized: "Delete 1 rule?") : String(localized: "Delete \(model.deleting.count) rules?")
     }
 
     private var deleteButtonTitle: String {
-        model.eligibleSelectionCount == 1 ? "Delete Rule" : "Delete \(model.eligibleSelectionCount) Rules"
+        model.deleting.count == 1
+            ? String(localized: "Delete Rule") : String(localized: "Delete \(model.deleting.count) Rules")
     }
 
-    private var importPresented: Binding<Bool> {
-        Binding(
-            get: { model.pendingImport != nil },
-            set: { if !$0 { model.cancelImport() } }
-        )
+    private var isImporting: Binding<Bool> {
+        Binding(get: { model.pendingImport != nil }, set: { if !$0 { model.pendingImport = nil } })
     }
 
     private var importTitle: String {
-        let count = model.pendingImport?.plan.rules.count ?? 0
-        return String(localized: "Import \(count) rules?")
+        String(localized: "Import \(model.pendingImport?.plan.rules.count ?? 0) rules?")
     }
 
-    private var deleteMessage: String {
-        let note = String(localized: "This only affects new connections and ones waiting for a decision.")
-        let count = model.skippedSelectionCount
-        guard count > 0 else { return note }
-        return String(localized: "\(count) protected or blocklist rules will be skipped. \(note)")
+    private func showRequestedRules() async {
+        let ids = session.requestedRuleIDs
+        guard !ids.isEmpty else { return }
+        if await model.focusRuleIDsAfterReload(ids) != .loadFailed { session.requestedRuleIDs = [] }
     }
-
-    private func acceptRequestedSelection() async {
-        guard !requestedSelection.isEmpty else { return }
-        let ids = requestedSelection
-        let result: RulesWorkspaceController.RequestedFocusResult
-        if isPreview {
-            result = model.focusRuleIDs(ids)
-        } else {
-            result = await model.focusRuleIDsAfterReload(ids)
-        }
-        if result != .loadFailed { requestedSelection = [] }
-    }
-
 }
+
+/// The page before the rules could be loaded once.
+private struct RulesUnavailableView: View {
+    let model: RulesWorkspaceController
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        if session.protectionStatus.canShowActivity {
+            ContentUnavailableView {
+                Text("Can’t Load Rules")
+            } description: {
+                Text("Try again once Rift reconnects to the filter.")
+            } actions: {
+                Button("Try Again") { Task { await model.reload() } }
+            }
+        } else {
+            ContentUnavailableView {
+                Text("Finish Setup First")
+            } description: {
+                Text("You can add rules once the network filter is on.")
+            } actions: {
+                Button("Show Status") { session.destination = .health }
+            }
+        }
+    }
+}
+
+/// One line above the table, when there's something to do about the rules it
+/// lists. Only the first that applies is shown.
+private struct RulesMessageBar: View {
+    @Bindable var model: RulesWorkspaceController
+
+    var body: some View {
+        if model.loadFailed {
+            RiftMessageBar(message: String(localized: "Couldn’t load the latest rules."), kind: .problem) {
+                Button("Try Again") { Task { await model.reload() } }
+            }
+            Divider()
+        } else if let item = RuleGroupSubscriptionBar.item(for: model.sidebarSelection) {
+            RuleGroupSubscriptionBar(item: item, model: model)
+                .task(id: model.generation) { await RuleGroupSubscriptions.shared.notePendingChanges() }
+            Divider()
+        } else if let application = model.query.application {
+            RiftMessageBar(message: String(localized: "Rules that can apply to \(model.name(of: application))")) {
+                Button("Show All") { model.query.application = nil }
+            }
+            Divider()
+        } else if let summary, !deletable.isEmpty {
+            RiftMessageBar(message: summary) {
+                Button("Delete All…") { model.delete(deletable) }
+            }
+            Divider()
+        }
+    }
+
+    private var deletable: Set<UUID> { Set(model.rows.filter(\.isEditable).map(\.id)) }
+
+    private var summary: String? {
+        let count = deletable.count
+        return switch model.query.filter {
+        case .redundant: String(localized: "\(count) rules change nothing, because other rules already decide everything they match.")
+        case .unused: String(localized: "\(count) rules haven’t matched a connection since history began.")
+        case .expired: String(localized: "\(count) rules expired and no longer apply.")
+        default: nil
+        }
+    }
+}
+
+/// Puts the last rule change in the Edit menu's own Undo and Redo, so Command-Z
+/// works on this page. A text field being edited keeps them for its text.
+private struct RuleUndoSupport: ViewModifier {
+    let isEditingText: Bool
+    @Environment(AppSession.self) private var session
+    @Environment(\.undoManager) private var undoManager
+    @State private var target = Target()
+
+    private final class Target {}
+
+    /// What the menu should offer. Nil when there's nothing to undo here.
+    private struct Offer: Equatable {
+        let name: String
+        let isRedo: Bool
+        let generation: UInt64?
+    }
+
+    private var offer: Offer? {
+        let controller = session.controlPlane
+        guard !isEditingText, controller.canUndoRuleChange else { return nil }
+        return Offer(
+            name: controller.ruleChanges.name, isRedo: controller.ruleChanges.isRedo,
+            generation: controller.ruleChanges.plan?.expectedGeneration
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: offer, initial: true) { _, offer in update(offer) }
+            .onDisappear { undoManager?.removeAllActions(withTarget: target) }
+    }
+
+    private func update(_ offer: Offer?) {
+        guard let undoManager, !undoManager.isUndoing, !undoManager.isRedoing else { return }
+        undoManager.removeAllActions(withTarget: target)
+        guard let offer else { return }
+        let session = session
+        let change: @MainActor (Target) -> Void = { _ in session.undoRuleChange() }
+        if offer.isRedo {
+            // An undo manager takes a redo only while it's undoing something.
+            undoManager.registerUndo(withTarget: target) { [weak undoManager] target in
+                undoManager?.registerUndo(withTarget: target, handler: change)
+                undoManager?.setActionName(offer.name)
+            }
+            undoManager.undo()
+        } else {
+            undoManager.registerUndo(withTarget: target, handler: change)
+            undoManager.setActionName(offer.name)
+        }
+    }
+}
+
+#if DEBUG
+extension RulesWorkspaceController {
+    /// Sets the page up the way the launch options ask.
+    func applyPreviewOptions() {
+        typealias Options = FixturePreviewOptions
+        switch Options.ruleCollection {
+        case "profile": sidebarSelection = profiles.first.map { .profile($0.id) } ?? .all
+        case "group": sidebarSelection = groups.first.map { .group($0.id) } ?? .all
+        case "blocklist": sidebarSelection = blocklists.first.map { .blocklist($0.id) } ?? .all
+        default: break
+        }
+        if let filter = Options.ruleFilter { query.filter = filter }
+        if let search = Options.ruleSearch { self.search = search }
+        if Options.sortsRulesByPrecedence { query.sortsByPrecedence = true }
+        if let app = Options.ruleApp { rows.first { $0.appName.contains(app) }?.application.map(showRules) }
+        selection = Set(rows.prefix(Options.selectedRuleCount).map(\.id))
+        if Options.hidesInspector { showsInspector = false }
+        if Options.opensRuleEditor { isAdding = true }
+    }
+}
+#endif

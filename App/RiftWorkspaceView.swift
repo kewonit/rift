@@ -67,7 +67,7 @@ struct RiftWorkspaceView: View {
 
     init(session: AppSession) {
         self.session = session
-        let model = RulesWorkspaceController(controlPlane: session.controlPlane)
+        let model = RulesWorkspaceController(controlPlane: session.controlPlane, artworkStore: session.applicationArtwork)
         model.search = session.savedRulesSearch
         _rules = State(initialValue: model)
     }
@@ -75,12 +75,12 @@ struct RiftWorkspaceView: View {
     private var sidebarSelection: Binding<AppSidebarItem> {
         Binding {
             guard session.destination == .rules else { return .page(session.destination) }
-            return rules.sidebarSelection.isFilter ? .page(.rules) : .collection(rules.sidebarSelection)
+            return rules.sidebarSelection == .all ? .page(.rules) : .collection(rules.sidebarSelection)
         } set: { item in
             switch item {
             case .page(let page):
                 // Coming from a profile, group or blocklist, Rules shows every rule.
-                if page == .rules, !rules.sidebarSelection.isFilter { rules.sidebarSelection = .filter(.all) }
+                if page == .rules { rules.sidebarSelection = .all }
                 session.destination = page
             case .collection(let selection):
                 rules.sidebarSelection = selection
@@ -143,18 +143,7 @@ struct RiftWorkspaceView: View {
         case .review:
             ReviewView(session: session)
         case .rules:
-            RulesWorkspaceView(
-                requestedSelection: Binding(
-                    get: { session.requestedRuleIDs },
-                    set: { session.requestedRuleIDs = $0 }
-                ),
-                artworkStore: session.applicationArtwork,
-                isPreview: session.isUIFixture,
-                setupIncomplete: !session.protectionStatus.canShowActivity,
-                openStatus: { session.destination = .health },
-                searchChanged: { session.savedRulesSearch = $0 },
-                model: rules
-            )
+            RulesWorkspaceView(model: rules)
         case .health:
             RiftHealthView(session: session)
         }

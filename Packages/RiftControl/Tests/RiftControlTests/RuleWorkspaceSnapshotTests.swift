@@ -30,7 +30,7 @@ import Testing
     let loadedEmptySnapshot = try await repository.ruleWorkspaceSnapshot()
     let emptySnapshot = try #require(loadedEmptySnapshot)
     #expect(emptySnapshot.generation == firstPolicy.tuple.generation)
-    #expect(emptySnapshot.rows(filter: .all, search: "").isEmpty)
+    #expect(RuleList(snapshot: emptySnapshot).rows.isEmpty)
 
     let now = Date(timeIntervalSince1970: 101)
     let firstRule = try Rule(
@@ -53,7 +53,9 @@ import Testing
     let loadedFilteredSnapshot = try await repository.ruleWorkspaceSnapshot()
     let filteredSnapshot = try #require(loadedFilteredSnapshot)
     #expect(filteredSnapshot.generation == secondPolicy.tuple.generation)
-    #expect(filteredSnapshot.rows(filter: .all, search: "does-not-match").isEmpty)
+    var search = RuleListQuery()
+    search.search = "does-not-match"
+    #expect(search.rows(in: RuleList(snapshot: filteredSnapshot)).rows.isEmpty)
 
     let disabled = try RuleMutation.enabled(
         firstRule,

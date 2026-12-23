@@ -16,7 +16,7 @@ public enum RuleWorkspaceCopyDetails {
         ]
         appendProcess(rule.process, to: &lines)
         lines.append(contentsOf: [
-            "Destination: \(destination(rule.destination))",
+            "Server: \(destination(rule.destination))",
             "Protocol: \(transport(rule.transportProtocol))",
             "Port: \(port(rule.port))",
             "Direction: \(direction(rule.direction))",
@@ -140,7 +140,7 @@ public enum RuleWorkspaceCopyDetails {
         case .exactHostnameSet(let values): values.map(\.ascii).joined(separator: ", ")
         case .domainSet(let values): values.map { "*." + $0.ascii }.joined(separator: ", ")
         case .endpointClass(let value): value.rawValue
-        case .anyEndpoint: "Any destination"
+        case .anyEndpoint: "Any server"
         }
     }
 

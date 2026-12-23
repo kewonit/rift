@@ -114,6 +114,53 @@ enum FixturePreviewOptions {
 
 }
 
+/// Options for the Rules page.
+extension FixturePreviewOptions {
+    enum SampleRules: String { case everyday, many, few, none }
+
+    /// Which rules the preview has. `many` is 5,000.
+    static var sampleRules: SampleRules { value(after: "--ui-fixture-rules").flatMap(SampleRules.init) ?? .everyday }
+
+    /// The filter the Rules page starts with, such as `block`.
+    static var ruleFilter: RuleListFilter? { value(after: "--ui-fixture-show").flatMap(RuleListFilter.init) }
+
+    static var ruleSearch: String? { value(after: "--ui-fixture-search") }
+
+    /// Lists the rules that can apply to an app, such as `Slack`.
+    static var ruleApp: String? { value(after: "--ui-fixture-rules-for") }
+
+    /// Selects the first `profile`, `group` or `blocklist` in the sidebar.
+    static var ruleCollection: String? { value(after: "--ui-fixture-collection") }
+
+    static var sortsRulesByPrecedence: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-fixture-precedence")
+    }
+
+    static var hidesInspector: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-hide-inspector") }
+
+    /// How many rules to select, from the top.
+    static var selectedRuleCount: Int { value(after: "--ui-fixture-select-rules").flatMap(Int.init) ?? 0 }
+
+    /// Shows the columns that are hidden at first, or resets them.
+    static var ruleColumns: String? { value(after: "--ui-fixture-columns") }
+
+    static let ruleWorkspaceSnapshot: RuleWorkspaceSnapshot? = {
+        let base = MonitorFixtureData.ruleWorkspaceSnapshot, now = Date()
+        return switch sampleRules {
+        case .few: base
+        case .everyday: try? RuleWorkspaceSamples.everyday(adding: base, now: now)
+        case .many: try? RuleWorkspaceSamples.many(5_000, adding: base, now: now)
+        case .none: RuleWorkspaceSamples.none(from: base)
+        }
+    }()
+
+    private static func value(after option: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: option), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1]
+    }
+}
+
 /// Shows the connection alert in an ordinary window with a sample request.
 struct AlertFixtureHost: View {
     @Bindable var session: AppSession
