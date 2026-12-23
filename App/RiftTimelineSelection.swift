@@ -5,13 +5,16 @@ import SwiftUI
 /// The timeline's chart. Drag across it, click a bar, or use the arrow keys to
 /// show only part of the range.
 struct TimelineChart: View {
-    static let barsHeight: CGFloat = 38
-    static let axisHeight: CGFloat = 16
+    private static let barsHeight: CGFloat = 38
+    private static let textHeight: CGFloat = 15
+    static let height = barsHeight + textHeight * 2
 
     let mode: RiftTimelineMode
     let data: TimelineChartData
     let now: Date
     let isSelectable: Bool
+    /// Esc cancels placing this Mac before anything here.
+    let isPlacingLocation: Bool
     /// What happened in some slots, in words, or nil when nothing did.
     let summary: (ClosedRange<Int>) -> String?
     @Binding var query: MonitorQueryState
@@ -29,7 +32,6 @@ struct TimelineChart: View {
     /// Which end of the selection the arrow keys move.
     @State private var latest: TimelineSelection?
     @State private var hovered: Int?
-    @State private var labelSpan: ClosedRange<CGFloat>?
     @State private var focusCameFromPointer = false
     @FocusState private var isFocused: Bool
 
@@ -42,24 +44,25 @@ struct TimelineChart: View {
         return latest?.slots == chosen.slots ? latest : chosen
     }
 
-    /// The slots the label under the chart describes.
-    private var labeled: ClosedRange<Int>? {
-        if let selection { return selection.slots }
-        guard let hovered, shown.bars.indices.contains(hovered), !shown.bars[hovered].isEmpty else { return nil }
-        return hovered...hovered
+    /// The bar under the pointer, while nothing is selected.
+    private var pointed: Int? {
+        guard selection == nil, let hovered, shown.bars.indices.contains(hovered),
+              !shown.bars[hovered].isEmpty else { return nil }
+        return hovered
     }
+
+    /// The slots that the label describes.
+    private var labeled: ClosedRange<Int>? { selection?.slots ?? pointed.map { $0...$0 } }
 
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                TimelineBars(data: shown, selection: selection?.slots)
+                TimelineBars(data: shown, selection: selection?.slots, hovered: pointed)
                     .frame(height: Self.barsHeight)
-                TimelineAxis(
-                    grid: shown.grid, isLive: query.isLiveTimeRange,
-                    covered: labeled == nil ? nil : labelSpan
-                )
-                .frame(height: Self.axisHeight)
+                TimelineAxis(grid: shown.grid, isLive: query.isLiveTimeRange)
+                    .frame(height: Self.textHeight)
             }
+            .padding(.top, Self.textHeight)
             .contentShape(Rectangle())
             .gesture(dragGesture(width: proxy.size.width), isEnabled: isSelectable)
             .onContinuousHover { phase in
@@ -69,9 +72,9 @@ struct TimelineChart: View {
                 mode: mode, data: shown, value: accessibilityValue, isSelectable: isSelectable,
                 hasSelection: selection != nil, step: step, clear: clear
             ))
-            .overlay(alignment: .bottomLeading) { label(width: proxy.size.width) }
+            .overlay(alignment: .topLeading) { label(width: proxy.size.width) }
         }
-        .frame(height: Self.barsHeight + Self.axisHeight)
+        .frame(height: Self.height)
         .focusable(isSelectable, interactions: .edit)
         .focused($isFocused)
         .focusEffectDisabled(focusCameFromPointer)
@@ -81,15 +84,17 @@ struct TimelineChart: View {
             step(press.key == .leftArrow ? -1 : 1, extending: press.modifiers.contains(.shift))
             return .handled
         }
+        // Anything else to undo is up to the page, which knows the order.
         .onKeyPress(.escape) {
-            guard selection != nil else { return .ignored }
+            guard drag != nil, !isPlacingLocation else { return .ignored }
             clear()
             return .handled
         }
         .onChange(of: mode) { _, _ in hovered = nil }
     }
 
-    /// The times under the selection, or the bar under the pointer.
+    /// The times above the selection, or above the bar under the pointer. The
+    /// times under the bars stay where they are.
     @ViewBuilder
     private func label(width: CGFloat) -> some View {
         if let labeled {
@@ -108,18 +113,11 @@ struct TimelineChart: View {
                 .font(.caption)
                 .lineLimit(1)
                 .fixedSize()
-                .onGeometryChange(for: ClosedRange<CGFloat>.self) {
-                    let frame = $0.frame(in: .named(Self.space))
-                    return frame.minX...max(frame.minX, frame.maxX)
-                } action: { labelSpan = $0 }
             }
-            .frame(width: width, height: Self.axisHeight)
-            .coordinateSpace(.named(Self.space))
+            .frame(width: width, height: Self.textHeight)
             .allowsHitTesting(drag == nil && query.selectedTimeRange != nil)
         }
     }
-
-    private nonisolated static let space = "timeline label"
 
     // MARK: Selecting
 

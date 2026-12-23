@@ -12,6 +12,7 @@ struct LiveMapCanvas: View {
     let selectCountry: (String?) -> Void
     let originController: MapOriginController
     let selectedEventIDs: Set<String>
+    let selectedRowID: String?
     let windowIsVisible: Bool
     let isPreview: Bool
     /// The location prompt waits until the filter is on, so setup comes first.
@@ -22,6 +23,7 @@ struct LiveMapCanvas: View {
     private let store = NetworkMapStore.shared
     @State private var activity: [CountryActivity] = []
     @State private var destinations: [MapDestination] = []
+    @State private var outOfView: [String] = []
     @State private var generation = 0
     /// MapKit holds a few hundred MB of tiles and textures. Keep the map while
     /// the window is only briefly hidden, then release it.
@@ -38,7 +40,7 @@ struct LiveMapCanvas: View {
     var body: some View {
         mapLayer
             .overlay(alignment: .top) { messageBar }
-            .overlay(alignment: .bottomTrailing) { attribution }
+            .overlay(alignment: .bottomTrailing) { notes }
             .onAppear {
                 store.load()
                 onReady()
@@ -48,9 +50,6 @@ struct LiveMapCanvas: View {
             .onChange(of: displayed, initial: true) { _, _ in recompute() }
             .onChange(of: originController.origin) { _, _ in recompute() }
             .onChange(of: store.resources != nil) { _, _ in recompute() }
-            .onExitCommand {
-                if originController.isPlacingManually { originController.cancelPlacement() } else { selectCountry(nil) }
-            }
     }
 
     @ViewBuilder
@@ -83,11 +82,13 @@ struct LiveMapCanvas: View {
             origin: originController.origin,
             isPlacingOrigin: originController.isPlacingManually,
             highlightedCountries: highlighted,
+            selection: selectedCountry ?? selectedRowID,
             style: style,
             reduceMotion: reduceMotion,
             fitRequest: fitRequest,
             placeOrigin: placeOrigin,
-            selectCountry: selectCountry
+            selectCountry: selectCountry,
+            outOfViewChanged: { outOfView = $0 }
         )
         // Only under the toolbar: under the sidebar and inspector, their glass
         // would pick up the color of the map.
@@ -109,15 +110,32 @@ struct LiveMapCanvas: View {
         }
     }
 
-    /// The cable data's license asks for this.
-    private var attribution: some View {
-        Text("© OpenStreetMap")
-            .font(.caption)
-            // Satellite imagery is dark whatever the window's appearance.
-            .foregroundStyle(style == .satellite ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, RiftDesign.Spacing.s)
-            .padding(.vertical, RiftDesign.Spacing.xs)
-            .allowsHitTesting(false)
+    private var notes: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if !outOfView.isEmpty {
+                Text(outOfViewNote)
+                    .font(.subheadline)
+                    .foregroundStyle(style == .satellite ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                    .multilineTextAlignment(.trailing)
+            }
+            // The cable data's license asks for this.
+            Text("© OpenStreetMap")
+                .font(.caption)
+                // Satellite imagery is dark whatever the window's appearance.
+                .foregroundStyle(style == .satellite ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+        }
+        .padding(.horizontal, RiftDesign.Spacing.s)
+        .padding(.vertical, RiftDesign.Spacing.xs)
+        .allowsHitTesting(false)
+    }
+
+    /// Names at most three countries, those with the most connections.
+    private var outOfViewNote: String {
+        let names = outOfView.prefix(3).joined(separator: ", ")
+        let more = outOfView.count - 3
+        return more > 0
+            ? String(localized: "Not in view: \(names) and \(more) more")
+            : String(localized: "Not in view: \(names)")
     }
 
     private func placeOrigin(_ coordinate: CoarseMapCoordinate) {

@@ -130,6 +130,7 @@ struct LiveMapView: View {
             selectCountry: { feed.query.country = $0 },
             originController: originController,
             selectedEventIDs: Set(feed.selectedNode?.eventIDs ?? []),
+            selectedRowID: feed.selectionID,
             windowIsVisible: feed.windowIsVisible,
             isPreview: session.isUIFixture,
             promptsForLocation: session.protectionStatus.canShowActivity,
@@ -148,13 +149,12 @@ struct LiveMapView: View {
                     traffic: feed.traffic,
                     decisions: feed.decisions,
                     now: feed.now,
-                    isMinimal: feed.isMinimal
+                    isMinimal: feed.isMinimal,
+                    isPlacingLocation: originController.isPlacingManually
                 )
                 Divider()
-            } else if let status = feed.query.pausedText(now: feed.now) {
-                RiftMessageBar(message: status) {
-                    Button("Show Live") { feed.query.showNow() }
-                }
+            } else if feed.query.isViewingPast {
+                timeBar
                 Divider()
             }
             ConnectionsPanel(
@@ -163,6 +163,25 @@ struct LiveMapView: View {
                 mapHidden: mapHidden,
                 toggleMap: { mapHidden.toggle() }
             )
+        }
+    }
+
+    /// The time on screen when the timeline, which says it, is hidden.
+    private var timeBar: some View {
+        let selected = feed.query.selectedTimeRange.flatMap { range in
+            feed.traffic.grid.flatMap { grid in
+                TimelineSelection(range, in: grid).map { grid.title(of: $0.slots) }
+            }
+        }
+        return RiftMessageBar(
+            message: [feed.query.pastRangeTitle(now: feed.now), selected].compactMap { $0 }.joined(separator: ", ")
+        ) {
+            if feed.query.selectedTimeRange != nil {
+                Button("Clear") { feed.query.selectTimeRange(nil, now: feed.now) }
+            }
+            if feed.query.isPastRange {
+                Button("Show Live") { feed.query.showNow() }
+            }
         }
     }
 
@@ -260,7 +279,7 @@ struct LiveMapView: View {
                 feed.selectionID = nil
                 mapFitRequest &+= 1
             }
-            .disabled(originController.origin == nil)
+            .disabled(originController.origin == nil || mapHidden)
             Divider()
             Button("Set This Mac’s Location…") {
                 mapHidden = false
@@ -294,13 +313,16 @@ struct LiveMapView: View {
         if !visible { originController.cancelPlacement() }
     }
 
+    /// Undoes one thing at a time. The timeline cancels a drag itself.
     private func escape() {
         if originController.isPlacingManually {
             originController.cancelPlacement()
-        } else if feed.selectionID != nil {
-            feed.selectionID = nil
         } else if feed.query.selectedTimeRange != nil {
             feed.query.selectTimeRange(nil, now: feed.now)
+        } else if feed.selectionID != nil {
+            feed.selectionID = nil
+        } else if feed.query.country != nil, !mapHidden {
+            feed.query.country = nil
         } else if mapHidden {
             mapHidden = false
         }

@@ -20,8 +20,8 @@ public struct MapFrame: Sendable, Hashable {
     }
 }
 
-/// The size of a map in points, and the edges where a marker would be cut off
-/// or covered.
+/// The size of a map in points, without the part under the toolbar, and the
+/// edges where a marker would be cut off or covered.
 public struct MapPane: Sendable, Hashable {
     public let width: Double
     public let height: Double
@@ -50,14 +50,30 @@ public enum MapFraming {
 
     /// The places to frame: the whole routes when they fit, otherwise where
     /// they start and end, otherwise as many of those as fit at once. `anchor`
-    /// is always one of them.
+    /// is always one of them. When several groups are as large, `current`, the
+    /// one on screen, wins, so the map doesn't swing to another ocean.
     public static func places(
-        ends: [GeoPoint], routes: [GeoPoint], keeping anchor: GeoPoint?, in pane: MapPane
+        ends: [GeoPoint], routes: [GeoPoint], keeping anchor: GeoPoint?,
+        preferring current: [GeoPoint] = [], in pane: MapPane
     ) -> [GeoPoint] {
         let ends = (anchor.map { [$0] } ?? []) + ends
         if frame(ends + routes, in: pane) != nil { return ends + routes }
         if frame(ends, in: pane) != nil { return ends }
-        return most(of: ends, keepingFirst: anchor != nil, in: pane)
+        let best = most(of: ends, keepingFirst: anchor != nil, in: pane)
+        let kept = ends.enumerated()
+            .filter { (anchor != nil && $0.offset == 0) || current.contains($0.element) }
+            .map(\.element)
+        return kept.count >= best.count && frame(kept, in: pane) != nil ? kept : best
+    }
+
+    /// Whether the map can stay where it is: it shows `anchor`, and no other
+    /// view would show more places.
+    public static func keeps(
+        _ frame: MapFrame, ends: [GeoPoint], anchor: GeoPoint, in pane: MapPane
+    ) -> Bool {
+        guard shows([anchor], in: frame, pane: pane) else { return false }
+        let shown = ends.filter { shows([$0], in: frame, pane: pane) }.count
+        return shown + 1 >= places(ends: ends, routes: [], keeping: anchor, in: pane).count
     }
 
     /// The closest frame that shows every place, or nil when they're too far

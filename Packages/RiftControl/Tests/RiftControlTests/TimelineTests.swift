@@ -214,3 +214,38 @@ private func grid(_ filter: MonitorTimeFilter, now: Date, calendar: Calendar = u
     #expect(TimelineBarLayout.scale(highest: 10, room: 24, lowest: 1_000, roomBelow: 12) == 12.0 / 1_000)
     #expect(TimelineBarLayout.scale(highest: 0, room: 24, lowest: 0, roomBelow: 12) == 0)
 }
+
+@Test func aPastRangeIsNamedByItsDate() throws {
+    let now = time(13, 16, 10)
+    let locale = Locale(identifier: "en_US")
+    func title(_ filter: MonitorTimeFilter, back steps: Int) -> String? {
+        var query = MonitorQueryState(time: filter)
+        for _ in 0..<steps { query.navigateTime(.previous, now: now, calendar: utc) }
+        // The formatter puts narrow and thin spaces around times and dashes.
+        return query.pastRangeTitle(now: now, calendar: utc, locale: locale)?
+            .replacing(/[\u{2009}\u{202F}]/, with: " ")
+    }
+    #expect(title(.day, back: 0) == nil)
+    #expect(title(.day, back: 1) == "Aug 12")
+    #expect(title(.day, back: 2) == "Aug 11")
+    #expect(title(.hour, back: 1) == "3:00 – 4:00 PM")
+    #expect(title(.tenMinutes, back: 2) == "3:50 – 4:00 PM")
+    #expect(title(.hour, back: 20)?.contains("Aug 12") == true)
+    #expect(title(.month, back: 1) == "Jul 1 – Jul 31")
+    #expect(title(.month, back: 12)?.contains("2025") == true)
+
+    // Selecting part of a live range doesn't make it a past one.
+    var live = MonitorQueryState(time: .tenMinutes)
+    live.selectTimeRange(now.addingTimeInterval(-120)...now, now: now, calendar: utc)
+    #expect(live.pausedAt != nil && !live.isPastRange)
+    #expect(live.pastRangeTitle(now: now, calendar: utc, locale: locale) == nil)
+}
+
+@Test func onlyALiveRangeIsCalledToday() {
+    #expect(MonitorTimeFilter.day.title(isPast: false) == MonitorTimeFilter.day.title)
+    let live = Set(MonitorTimeFilter.allCases.map(\.title))
+    for filter in [MonitorTimeFilter.hour, .day, .week, .month] {
+        #expect(!live.contains(filter.title(isPast: true)))
+    }
+    #expect(MonitorTimeFilter.threeDays.title(isPast: true) == MonitorTimeFilter.threeDays.title)
+}

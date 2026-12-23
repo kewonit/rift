@@ -69,16 +69,17 @@ final class CableNetworkOverlay: MKMultiPolyline {
 /// One leg of a route to a country.
 final class RouteLegPolyline: MKPolyline {
     private(set) var countryCode = ""
-    private(set) var isCable = true
     private(set) var isBlocked = false
 
-    static func make(_ points: [GeoPoint], countryCode: String, isCable: Bool, isBlocked: Bool) -> RouteLegPolyline {
-        let coordinates = points.map(\.mapCoordinate)
-        let polyline = RouteLegPolyline(coordinates: coordinates, count: coordinates.count)
-        polyline.countryCode = countryCode
-        polyline.isCable = isCable
-        polyline.isBlocked = isBlocked
-        return polyline
+    static func legs(to destination: MapDestination) -> [RouteLegPolyline] {
+        guard case .undersea(let legs, _) = destination.route else { return [] }
+        return legs.flatMap { NetworkMapGeometry.splitAtAntimeridian($0.points) }.map { part in
+            let coordinates = RouteSmoothing.smoothed(part).map(\.mapCoordinate)
+            let polyline = RouteLegPolyline(coordinates: coordinates, count: coordinates.count)
+            polyline.countryCode = destination.countryCode
+            polyline.isBlocked = destination.activity.allBlocked
+            return polyline
+        }
     }
 }
 
@@ -119,7 +120,8 @@ enum MapEmphasis {
     case dimmed
 }
 
-/// The map's own colors: gray for allowed and red for blocked.
+/// The map's own colors: gray for allowed and red for blocked. Lines are
+/// lighter than circles, and the selected one is as dark.
 enum NetworkMapPalette {
     /// Satellite imagery is dark whatever the window's appearance.
     static func isOnDark(style: NetworkMapStyle, appearance: NSAppearance) -> Bool {
@@ -149,16 +151,15 @@ enum NetworkMapPalette {
 
     static let cableWidth: CGFloat = 0.5
 
-    /// With Increase Contrast, overland legs and dimmed routes stay easier to
-    /// see. Turning it on changes the map's appearance, which redraws the routes.
+    /// About 4:1 against the sea in light and 6:1 in dark, or as strong as a
+    /// selected route with Increase Contrast. Turning that on changes the map's
+    /// appearance, which redraws the routes.
     static func route(_ leg: RouteLegPolyline, emphasis: MapEmphasis, style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let alpha: CGFloat = switch emphasis {
-        case .strong: 1
-        case .normal: leg.isCable || contrast ? 1 : 0.6
-        case .dimmed: contrast ? 0.4 : 0.2
-        }
-        return mark(blocked: leg.isBlocked, style: style, appearance: appearance).withAlphaComponent(alpha)
+        let color = leg.isBlocked || emphasis == .strong || contrast
+            ? mark(blocked: leg.isBlocked, style: style, appearance: appearance)
+            : NSColor(white: isOnDark(style: style, appearance: appearance) ? 0.65 : 0.42, alpha: 1)
+        return emphasis == .dimmed ? color.withAlphaComponent(contrast ? 0.5 : 0.35) : color
     }
 
     static func routeWidth(_ emphasis: MapEmphasis) -> CGFloat { emphasis == .strong ? 3 : 1.5 }
@@ -189,6 +190,37 @@ enum RouteSmoothing {
             path = next
         }
         return path.map { GeoPoint(latitude: $0.lat, longitude: $0.lon) }
+    }
+}
+
+extension MKMapView {
+    /// The part of the map below the toolbar. It's all that MapKit counts as
+    /// visible, both when it's asked to show something and in what it reports.
+    func pane(top: Double, side: Double, bottom: Double) -> MapPane {
+        MapPane(
+            width: bounds.width, height: bounds.height - safeAreaInsets.top,
+            top: top, side: side, bottom: bottom
+        )
+    }
+
+    /// What the map shows, or is moving to.
+    var shownFrame: MapFrame {
+        let degree = MKMapSize.world.width / 360
+        let visible = visibleMapRect
+        return MapFrame(
+            longitude: NetworkMapGeometry.wrapLongitude(visible.midX / degree - 180),
+            y: 180 - visible.midY / degree, width: visible.width / degree
+        )
+    }
+
+    func show(_ frame: MapFrame, in pane: MapPane, animated: Bool) {
+        let degree = MKMapSize.world.width / 360
+        let width = frame.width * degree
+        let height = width * pane.height / pane.width
+        setVisibleMapRect(MKMapRect(
+            x: (frame.longitude + 180) * degree - width / 2,
+            y: (180 - frame.y) * degree - height / 2, width: width, height: height
+        ), animated: animated)
     }
 }
 

@@ -22,6 +22,7 @@ struct RiftTimeline: View {
     let decisions: DecisionBucketSnapshot
     let now: Date
     let isMinimal: Bool
+    let isPlacingLocation: Bool
 
     static let ranges: [MonitorTimeFilter] = [
         .twoMinutes, .tenMinutes, .hour, .fiveHours, .day,
@@ -130,11 +131,12 @@ struct RiftTimeline: View {
                         : TimelineChartData(decisions: decisions, grid: grid),
                     now: now,
                     isSelectable: !isMinimal,
+                    isPlacingLocation: isPlacingLocation,
                     summary: { summary(of: $0) },
                     query: $query
                 )
             } else {
-                Color.clear.frame(height: TimelineChart.barsHeight + TimelineChart.axisHeight)
+                Color.clear.frame(height: TimelineChart.height)
             }
         }
         .frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity)
@@ -164,7 +166,7 @@ struct RiftTimeline: View {
                     .disabled(!query.canNavigateBackward)
                     .help("Show the previous range")
                     Picker("Time Range", selection: Binding(get: { query.time }, set: { query.selectTimeFilter($0) })) {
-                        ForEach(Self.ranges) { Text($0.title).tag($0) }
+                        ForEach(Self.ranges) { Text($0.title(isPast: query.isPastRange)).tag($0) }
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
@@ -177,27 +179,16 @@ struct RiftTimeline: View {
                 }
                 .labelStyle(.iconOnly)
                 HStack(spacing: RiftDesign.Spacing.s) {
-                    if let status = query.pausedText(now: now) {
-                        Text(status)
+                    if let dates = query.pastRangeTitle(now: now, calendar: calendar) {
+                        Text(dates).monospacedDigit()
                         Button("Show Live") { query.showNow() }.buttonStyle(.link)
                     }
                 }
                 .font(.subheadline)
-                // The row keeps its height when the range stops being live.
+                // The row keeps its height when going back in time.
                 .frame(height: Self.lineHeight)
             }
             .fixedSize()
         }
-    }
-}
-
-extension MonitorQueryState {
-    /// Why nothing new appears, or nil while the range is live.
-    func pausedText(now: Date) -> String? {
-        if let pausedAt {
-            let isToday = Calendar.autoupdatingCurrent.isDate(pausedAt, inSameDayAs: now)
-            return String(localized: "Paused at \(pausedAt.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))")
-        }
-        return isViewingPast ? String(localized: "Past activity") : nil
     }
 }

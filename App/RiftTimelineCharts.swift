@@ -41,10 +41,12 @@ struct TimelineChartData: Hashable {
     }
 }
 
-/// The bars, the line between them and the selected slots.
+/// The bars, the line between them, and a band behind the selected slots or the
+/// one under the pointer.
 struct TimelineBars: View {
     let data: TimelineChartData
     let selection: ClosedRange<Int>?
+    var hovered: Int?
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -58,12 +60,14 @@ struct TimelineBars: View {
                 highest: data.bars.map { $0.above + $0.outlined }.max() ?? 0, room: room.above,
                 lowest: data.bars.map(\.below).max() ?? 0, roomBelow: room.below
             )
-            if let selection {
+            if let slots = selection ?? hovered.map({ $0...$0 }) {
                 let band = CGRect(
-                    x: CGFloat(selection.lowerBound) * slot, y: 0,
-                    width: CGFloat(selection.count) * slot, height: size.height
+                    x: CGFloat(slots.lowerBound) * slot, y: 0,
+                    width: CGFloat(slots.count) * slot, height: size.height
                 )
-                context.fill(Path(band), with: .color(.accentColor.opacity(contrast == .increased ? 0.35 : 0.2)))
+                let color = selection == nil ? Color.primary.opacity(contrast == .increased ? 0.25 : 0.12)
+                    : .accentColor.opacity(contrast == .increased ? 0.35 : 0.2)
+                context.fill(Path(band), with: .color(color))
             }
             for (index, bar) in data.bars.enumerated() where !bar.isEmpty {
                 let x = (CGFloat(index) * slot + (slot - width) / 2).rounded()
@@ -88,12 +92,10 @@ struct TimelineBars: View {
     }
 }
 
-/// Times under the bars. A label that would touch "Now" or `covered`, the
-/// place of the selection's own label, is left out.
+/// Times under the bars. A label that would touch "Now" is left out.
 struct TimelineAxis: View {
     let grid: TimelineGrid
     let isLive: Bool
-    let covered: ClosedRange<CGFloat>?
     @Environment(\.calendar) private var calendar
     private static let labelWidth: CGFloat = 76
 
@@ -104,7 +106,7 @@ struct TimelineAxis: View {
                 let width = label.measure(in: size).width
                 let left = min(max(x - width * anchor.x, 0), size.width - width)
                 let span = (left - 10)...(left + width + 10)
-                guard taken?.overlaps(span) != true, covered?.overlaps(span) != true else { return nil }
+                guard taken?.overlaps(span) != true else { return nil }
                 context.draw(label, at: CGPoint(x: left, y: size.height / 2), anchor: .leading)
                 return span
             }
@@ -174,7 +176,7 @@ struct TimelineChartDescriptor: AXChartDescriptorRepresentable {
     }
 }
 
-/// Sent bytes above a hairline and received bytes below it, for the menu bar
+/// Received bytes above a hairline and sent bytes below it, for the menu bar
 /// panel.
 struct TrafficBars: View {
     let snapshot: LiveTrafficSnapshot

@@ -82,7 +82,8 @@ final class DestinationMarkerView: MKAnnotationView {
     }
 }
 
-/// Where the user placed this Mac: its name, where the routes meet.
+/// Where the user placed this Mac: its name, below the point where the routes
+/// meet, so it doesn't cover the map's own name for the place.
 final class OriginMarkerView: MKAnnotationView {
     static let reuseIdentifier = "origin"
     private static let text = String(localized: "This Mac")
@@ -99,6 +100,7 @@ final class OriginMarkerView: MKAnnotationView {
             x: 0, y: 0,
             width: ceil(size.width) + Self.haloWidth * 2, height: ceil(size.height) + Self.haloWidth * 2
         )
+        centerOffset = CGPoint(x: 0, y: frame.height / 2 + 2)
         canShowCallout = false
         isEnabled = false
         displayPriority = .required

@@ -11,11 +11,16 @@ struct NetworkMapView: NSViewRepresentable {
     let origin: CoarseMapOrigin?
     let isPlacingOrigin: Bool
     let highlightedCountries: Set<String>
+    /// The selected row or country. The map moves for a new selection, not for
+    /// new connections in it.
+    let selection: String?
     let style: NetworkMapStyle
     let reduceMotion: Bool
     let fitRequest: Int
     let placeOrigin: (CoarseMapCoordinate) -> Void
     let selectCountry: (String?) -> Void
+    /// The names of countries that the map leaves out.
+    let outOfViewChanged: ([String]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -82,9 +87,10 @@ struct NetworkMapView: NSViewRepresentable {
         private var originAnnotation: OriginAnnotation?
         private var shownDestinations: [MapDestination] = []
         private var shownHighlight: Set<String> = []
-        /// The highlight when the map last checked what's in view. A selection
-        /// can come before the first routes do.
-        private var framedHighlight: Set<String> = []
+        private var shownSelection: String?
+        /// The selection when the map last checked what's in view. It can come
+        /// before the first routes do.
+        private var framedSelection: String?
         private var shownStyle: NetworkMapStyle?
         private var shownOrigin: CoarseMapOrigin??
         private var shownFitRequest = 0
@@ -92,9 +98,16 @@ struct NetworkMapView: NSViewRepresentable {
         /// What the map is fitted to until the user moves it. Empty means every
         /// route.
         private var fittedCountries: Set<String>?
+        /// The countries in view the last time every route was asked for.
+        private var overview: Set<String> = []
+        private var reportedOutOfView: [String] = []
         /// The selection moved the map away from showing every route.
         private var leftOverview = false
         private var fitting = false
+        private var willMove = false
+        private var needsOverview = false
+        /// The map is around this Mac, before there are routes to show.
+        private var hasRegion = false
         private var resizing = false
         private var refitTask: Task<Void, Never>?
         private var updatingSelection = false
@@ -121,36 +134,68 @@ struct NetworkMapView: NSViewRepresentable {
                 updateOrigin(view.origin, in: mapView)
             }
             let highlightChanged = shownHighlight != view.highlightedCountries
-            if shownDestinations != view.destinations || highlightChanged {
+            if shownDestinations != view.destinations || highlightChanged || shownSelection != view.selection {
                 shownDestinations = view.destinations
                 shownHighlight = view.highlightedCountries
+                shownSelection = view.selection
                 syncRoutes(in: mapView, highlightChanged: highlightChanged)
-                keepRoutesInView(in: mapView)
+                moveSoon()
             }
             if shownFitRequest != view.fitRequest {
                 shownFitRequest = view.fitRequest
-                fit(countries: view.highlightedCountries, in: mapView, animated: true)
+                needsOverview = true
+                moveSoon()
             }
         }
 
-        /// Moves the map only when what it should show is outside it.
+        /// Moves the map once SwiftUI's update is over. MapKit lays out the
+        /// whole window when it moves, and in the middle of an update that can
+        /// go on forever.
+        private func moveSoon() {
+            guard !willMove else { return }
+            willMove = true
+            Task { [weak self] in
+                guard let self else { return }
+                willMove = false
+                guard let mapView else { return }
+                if needsOverview {
+                    needsOverview = false
+                    leftOverview = false
+                    fit(countries: [], in: mapView, animated: true)
+                }
+                keepRoutesInView(in: mapView)
+                reportOutOfView(in: mapView)
+            }
+        }
+
+        /// Moves the map when the person selects something outside it, or when
+        /// another view would show more countries. Once they move it themselves,
+        /// it stays until they select something.
         private func keepRoutesInView(in mapView: MKMapView) {
-            guard let origin = parent?.origin, !shownDestinations.isEmpty else { return }
-            let highlightChanged = framedHighlight != shownHighlight
-            framedHighlight = shownHighlight
+            guard let origin = parent?.origin else { return }
+            guard !shownDestinations.isEmpty else {
+                if fittedOrigin == nil, !hasRegion, let point = originPoint {
+                    hasRegion = true
+                    let y = MapFrame.mercator(point.latitude)
+                    move(mapView, to: MapFrame(longitude: point.longitude, y: y, width: 120), animated: false)
+                }
+                return
+            }
             if fittedOrigin != origin {
                 // The first fit jumps straight there: animating from the world
                 // view loads tiles for every zoom level in between.
                 fittedOrigin = origin
                 fit(countries: [], in: mapView, animated: false)
             }
-            if !shownHighlight.isEmpty {
-                if highlightChanged, !shows(countries: shownHighlight, in: mapView) {
-                    if fittedCountries?.isEmpty == true { leftOverview = true }
-                    fit(countries: shownHighlight, in: mapView, animated: true)
-                }
-            } else if leftOverview || fittedCountries?.isEmpty == true && !shows(countries: [], in: mapView) {
-                // Nothing is selected any more, or a new country is outside.
+            if shownSelection != nil {
+                guard framedSelection != shownSelection, !shownHighlight.isEmpty else { return }
+                framedSelection = shownSelection
+                guard !shows(countries: shownHighlight, in: mapView) else { return }
+                if fittedCountries?.isEmpty == true { leftOverview = true }
+                fit(countries: shownHighlight, in: mapView, animated: true)
+            } else {
+                framedSelection = nil
+                guard leftOverview || fittedCountries?.isEmpty == true && !keepsOverview(in: mapView) else { return }
                 leftOverview = false
                 fit(countries: [], in: mapView, animated: true)
             }
@@ -176,7 +221,6 @@ struct NetworkMapView: NSViewRepresentable {
         }
 
         private func updateOrigin(_ origin: CoarseMapOrigin?, in mapView: MKMapView) {
-            let wasSet = shownOrigin.flatMap { $0 } != nil
             shownOrigin = .some(origin)
             if let originAnnotation { mapView.removeAnnotation(originAnnotation) }
             originAnnotation = nil
@@ -184,13 +228,7 @@ struct NetworkMapView: NSViewRepresentable {
             let annotation = OriginAnnotation(coordinate: origin.mapCoordinate)
             originAnnotation = annotation
             mapView.addAnnotation(annotation)
-            if !wasSet {
-                let region = MKCoordinateRegion(
-                    center: origin.mapCoordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 70, longitudeDelta: 120)
-                )
-                mapView.setRegion(mapView.regionThatFits(region), animated: false)
-            }
+            moveSoon()
         }
 
         /// Adds, removes or replaces only the routes whose geometry changed, and
@@ -213,18 +251,7 @@ struct NetworkMapView: NSViewRepresentable {
             var addedAnnotations: [DestinationAnnotation] = []
             for code in diff.inserted + diff.changed {
                 guard let destination = byCountry[code], let point = destination.route.destination else { continue }
-                var legs: [RouteLegPolyline] = []
-                if case .undersea(let routeLegs, _) = destination.route {
-                    for leg in routeLegs {
-                        let isCable = if case .cable = leg.kind { true } else { false }
-                        for part in NetworkMapGeometry.splitAtAntimeridian(leg.points) {
-                            legs.append(RouteLegPolyline.make(
-                                RouteSmoothing.smoothed(part), countryCode: code,
-                                isCable: isCable, isBlocked: destination.activity.allBlocked
-                            ))
-                        }
-                    }
-                }
+                let legs = RouteLegPolyline.legs(to: destination)
                 let annotation = DestinationAnnotation(destination: destination, point: point)
                 entries[code] = Entry(
                     key: RouteKey(route: destination.route, allBlocked: destination.activity.allBlocked),
@@ -288,72 +315,98 @@ struct NetworkMapView: NSViewRepresentable {
 
         // MARK: Framing
 
-        /// The map's size, less the toolbar and enough room at each edge for a
-        /// whole marker and the words This Mac.
-        private func pane(of mapView: MKMapView) -> MapPane {
-            MapPane(
-                width: mapView.bounds.width, height: mapView.bounds.height,
-                top: mapView.safeAreaInsets.top + 16, side: 36, bottom: 26
-            )
-        }
+        /// The edges leave room for a whole marker, and for the words This Mac
+        /// above the Apple Maps logo.
+        private func pane(of mapView: MKMapView) -> MapPane { mapView.pane(top: 16, side: 36, bottom: 48) }
 
         /// The origin and the routes to some countries, or to all of them.
         private func places(for countries: Set<String>, in pane: MapPane) -> [GeoPoint] {
             let shown = shownDestinations.filter { countries.isEmpty || countries.contains($0.countryCode) }
-            let origin = parent?.origin.map {
-                GeoPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
-            }
             return MapFraming.places(
                 ends: shown.compactMap(\.route.destination),
                 routes: shown.flatMap { destination -> [GeoPoint] in
                     guard case .undersea(let legs, _) = destination.route else { return [] }
                     return legs.flatMap(\.points)
                 },
-                keeping: origin, in: pane
+                keeping: originPoint,
+                preferring: shown.filter { overview.contains($0.countryCode) }.compactMap(\.route.destination),
+                in: pane
             )
+        }
+
+        private var originPoint: GeoPoint? {
+            parent?.origin.map { GeoPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        }
+
+        private func keepsOverview(in mapView: MKMapView) -> Bool {
+            guard let origin = originPoint else { return true }
+            return MapFraming.keeps(
+                mapView.shownFrame, ends: shownDestinations.compactMap(\.route.destination),
+                anchor: origin, in: pane(of: mapView)
+            )
+        }
+
+        /// Says which countries the map leaves out, or which of the selected
+        /// ones while something is selected.
+        private func reportOutOfView(in mapView: MKMapView) {
+            guard !resizing else { return }
+            // Half a marker at the edge still counts as in view.
+            let frame = mapView.shownFrame
+            let edges = mapView.pane(top: 0, side: 0, bottom: 0)
+            guard edges.width > 0, edges.height > 0 else { return }
+            let names = shownDestinations.filter { destination in
+                guard let point = destination.route.destination,
+                      shownHighlight.isEmpty || shownHighlight.contains(destination.countryCode) else { return false }
+                return !MapFraming.shows([point], in: frame, pane: edges)
+            }.map(\.name)
+            guard names != reportedOutOfView else { return }
+            reportedOutOfView = names
+            // This can run while SwiftUI is updating the map.
+            Task { @MainActor [weak self] in self?.parent?.outOfViewChanged(names) }
         }
 
         private func shows(countries: Set<String>, in mapView: MKMapView) -> Bool {
             let pane = pane(of: mapView)
-            let degree = MKMapSize.world.width / 360
-            let visible = mapView.visibleMapRect
-            let frame = MapFrame(
-                longitude: NetworkMapGeometry.wrapLongitude(visible.midX / degree - 180),
-                y: 180 - visible.midY / degree, width: visible.width / degree
-            )
-            return MapFraming.shows(places(for: countries, in: pane), in: frame, pane: pane)
+            return MapFraming.shows(places(for: countries, in: pane), in: mapView.shownFrame, pane: pane)
         }
 
         private func fit(countries: Set<String>, in mapView: MKMapView, animated: Bool) {
             let pane = pane(of: mapView)
-            guard let frame = MapFraming.frame(places(for: countries, in: pane), in: pane) else { return }
-            let degree = MKMapSize.world.width / 360
-            let width = frame.width * degree
-            let height = width * pane.height / pane.width
-            let rect = MKMapRect(
-                x: (frame.longitude + 180) * degree - width / 2,
-                y: (180 - frame.y) * degree - height / 2, width: width, height: height
-            )
+            let places = places(for: countries, in: pane)
             fittedCountries = countries
+            guard let frame = MapFraming.frame(places, in: pane) else { return }
+            if countries.isEmpty {
+                overview = Set(shownDestinations.filter {
+                    $0.route.destination.map(places.contains) ?? false
+                }.map(\.countryCode))
+            }
+            move(mapView, to: frame, animated: animated)
+            reportOutOfView(in: mapView)
+        }
+
+        private func move(_ mapView: MKMapView, to frame: MapFrame, animated: Bool) {
             // MapKit calls regionWillChange before this returns, and not at all
             // if nothing moves.
             fitting = true
-            mapView.setVisibleMapRect(rect, animated: animated && parent?.reduceMotion == false)
+            mapView.show(frame, in: pane(of: mapView), animated: animated && parent?.reduceMotion == false)
             fitting = false
         }
 
         /// Fits again once the pane stops changing size, unless the user has moved
         /// the map.
         func paneWillResize() {
-            guard fittedCountries != nil else { return }
             resizing = true
             refitTask?.cancel()
             refitTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled, let self else { return }
                 self.resizing = false
-                guard let mapView = self.mapView, let countries = self.fittedCountries else { return }
-                self.fit(countries: countries, in: mapView, animated: true)
+                guard let mapView = self.mapView else { return }
+                if let countries = self.fittedCountries {
+                    self.fit(countries: countries, in: mapView, animated: true)
+                } else {
+                    self.reportOutOfView(in: mapView)
+                }
             }
         }
 
@@ -422,6 +475,11 @@ struct NetworkMapView: NSViewRepresentable {
             guard !fitting, !resizing else { return }
             fittedCountries = nil
             leftOverview = false
+            framedSelection = shownSelection
+        }
+
+        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            reportOutOfView(in: mapView)
         }
 
         // MARK: Placing the user's location
