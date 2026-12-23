@@ -35,18 +35,12 @@ private struct RuleCell<Content: View>: View {
 
 extension RulesWorkspaceTable {
     /// Room for the checkbox, or for the title where it's a longer word.
-    private static let onColumnWidth = max(28, width(
-        of: [String(localized: "On")], font: .systemFont(ofSize: 11, weight: .semibold)
+    private static let onColumnWidth = max(28, RiftColumnWidth.fitting(
+        [String(localized: "On")], font: .systemFont(ofSize: 11, weight: .semibold)
     ) + 8)
 
     /// Room for every action in the app's language, so none is cut short.
-    private static let actionColumnWidth = max(48, width(
-        of: RuleRowViewValue.actionLabels, font: .systemFont(ofSize: NSFont.systemFontSize)
-    ) + 4)
-
-    private static func width(of words: [String], font: NSFont) -> CGFloat {
-        words.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
-    }
+    private static let actionColumnWidth = max(48, RiftColumnWidth.fitting(RuleRowViewValue.actionLabels) + 4)
 
     @TableColumnBuilder<RulePlace, RuleColumnSort>
     var mainColumns: some TableColumnContent<RulePlace, RuleColumnSort> {

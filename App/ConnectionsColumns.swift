@@ -9,12 +9,17 @@ enum ConnectionsColumns {
 
     static let firstSeen = "firstSeen"
 
+    /// Room for “United States” in the app's language, the most common long name.
+    private static let countryWidth = max(90, RiftColumnWidth.fitting(
+        [Locale.autoupdatingCurrent.localizedString(forRegionCode: "US") ?? ""]
+    ) + 4)
+
     @TableColumnBuilder<MonitorHierarchyNode, Comparator>
     static func shared(now: Date) -> some TableColumnContent<MonitorHierarchyNode, Comparator> {
         TableColumn("Country", sortUsing: ConnectionsTableSorting.comparator(.country)) { node in
             OptionalText(node.country)
         }
-        .width(min: 90, ideal: 104, max: 160)
+        .width(min: countryWidth, ideal: countryWidth + 14, max: countryWidth + 70)
         .customizationID("country")
         TableColumn("Decision", sortUsing: ConnectionsTableSorting.comparator(.decision)) { node in
             DecisionText(word: node.decisionWord)

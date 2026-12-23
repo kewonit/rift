@@ -63,3 +63,10 @@ extension ProtectionStatus {
         tone == .preview ? symbolName : "\(symbolName).fill"
     }
 }
+
+/// Sizes a table column for words whose length depends on the app's language.
+enum RiftColumnWidth {
+    static func fitting(_ words: [String], font: NSFont = .systemFont(ofSize: NSFont.systemFontSize)) -> CGFloat {
+        words.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
+    }
+}
