@@ -13,6 +13,7 @@ struct LiveMapCanvas: View {
     let originController: MapOriginController
     let selectedEventIDs: Set<String>
     let selectedRowID: String?
+    let position: NetworkMapPosition
     let windowIsVisible: Bool
     let isPreview: Bool
     /// The location prompt waits until the filter is on, so setup comes first.
@@ -83,6 +84,7 @@ struct LiveMapCanvas: View {
             isPlacingOrigin: originController.isPlacingManually,
             highlightedCountries: highlighted,
             selection: selectedCountry ?? selectedRowID,
+            position: position,
             style: style,
             reduceMotion: reduceMotion,
             fitRequest: fitRequest,

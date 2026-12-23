@@ -16,6 +16,7 @@ struct LiveMapView: View {
     @State private var mapHidden = false
     @State private var showingMapInformation = false
     @State private var mapFitRequest = 0
+    @State private var mapPosition = NetworkMapPosition()
     @FocusState private var searchFocused: Bool
 
     init(session: AppSession) {
@@ -131,6 +132,7 @@ struct LiveMapView: View {
             originController: originController,
             selectedEventIDs: Set(feed.selectedNode?.eventIDs ?? []),
             selectedRowID: feed.selectionID,
+            position: mapPosition,
             windowIsVisible: feed.windowIsVisible,
             isPreview: session.isUIFixture,
             promptsForLocation: session.protectionStatus.canShowActivity,

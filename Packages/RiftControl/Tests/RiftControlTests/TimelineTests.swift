@@ -151,7 +151,7 @@ private func grid(_ filter: MonitorTimeFilter, now: Date, calendar: Calendar = u
     query.select(TimelineSelection(slot: 1), in: grid, now: now, calendar: utc)
     query.navigateTime(.previous, now: now.addingTimeInterval(300), calendar: utc)
     #expect(query.pausedAt == nil && query.selectedTimeRange == nil)
-    #expect(query.timeAnchor == now.addingTimeInterval(-600))
+    #expect(query.timeAnchor == now.addingTimeInterval(-1_200))
 }
 
 @Test func timelineLabelsAreRoundTimesThatFit() throws {
@@ -229,7 +229,7 @@ private func grid(_ filter: MonitorTimeFilter, now: Date, calendar: Calendar = u
     #expect(title(.day, back: 1) == "Aug 12")
     #expect(title(.day, back: 2) == "Aug 11")
     #expect(title(.hour, back: 1) == "3:00 – 4:00 PM")
-    #expect(title(.tenMinutes, back: 2) == "3:50 – 4:00 PM")
+    #expect(title(.tenMinutes, back: 1) == "3:50 – 4:00 PM")
     #expect(title(.hour, back: 20)?.contains("Aug 12") == true)
     #expect(title(.month, back: 1) == "Jul 1 – Jul 31")
     #expect(title(.month, back: 12)?.contains("2025") == true)

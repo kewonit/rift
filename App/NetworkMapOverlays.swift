@@ -55,7 +55,11 @@ final class MapMutingOverlay: MKPolygon {
 final class CableNetworkOverlay: MKMultiPolyline {
     private(set) var isEstimated = false
 
-    static func make(paths: [[GeoPoint]], estimated: Bool) -> CableNetworkOverlay {
+    static func all(in resources: NetworkMapResources) -> [CableNetworkOverlay] {
+        [make(paths: resources.estimatedRoutes, estimated: true), make(paths: resources.mappedCables, estimated: false)]
+    }
+
+    private static func make(paths: [[GeoPoint]], estimated: Bool) -> CableNetworkOverlay {
         let polylines = paths.map { path -> MKPolyline in
             let coordinates = path.map(\.mapCoordinate)
             return MKPolyline(coordinates: coordinates, count: coordinates.count)
@@ -64,12 +68,29 @@ final class CableNetworkOverlay: MKMultiPolyline {
         overlay.isEstimated = estimated
         return overlay
     }
+
+    func renderer(style: NetworkMapStyle, appearance: NSAppearance) -> MKOverlayRenderer {
+        let renderer = MKMultiPolylineRenderer(multiPolyline: self)
+        renderer.strokeColor = NetworkMapPalette.cable(estimated: isEstimated, style: style, appearance: appearance)
+        renderer.lineWidth = NetworkMapPalette.cableWidth
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+        return renderer
+    }
 }
 
 /// One leg of a route to a country.
 final class RouteLegPolyline: MKPolyline {
     private(set) var countryCode = ""
     private(set) var isBlocked = false
+
+    func style(_ renderer: MKPolylineRenderer, emphasis: MapEmphasis, style: NetworkMapStyle, appearance: NSAppearance) {
+        renderer.strokeColor = NetworkMapPalette.route(self, emphasis: emphasis, style: style, appearance: appearance)
+        renderer.lineWidth = NetworkMapPalette.routeWidth(emphasis)
+        renderer.lineDashPattern = NetworkMapPalette.routeDashes(blocked: isBlocked)
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+    }
 
     static func legs(to destination: MapDestination) -> [RouteLegPolyline] {
         guard case .undersea(let legs, _) = destination.route else { return [] }
@@ -224,12 +245,25 @@ extension MKMapView {
     }
 }
 
+/// Where the person moved the map. It outlives the map, which is removed while
+/// it's hidden.
+final class NetworkMapPosition {
+    /// Nil while the map follows the routes.
+    var frame: MapFrame?
+}
+
 /// Hosts the map, and shows a crosshair while placing this Mac.
 final class NetworkMapContainerView: NSView {
     let mapView = MKMapView()
     var appearanceChanged: (() -> Void)?
-    /// Called before the map resizes, which it reports as a region change.
-    var sizeWillChange: (() -> Void)?
+    var sizeChanged: (() -> Void)?
+    /// Called when the person scrolls, drags or pinches the map. MapKit's own
+    /// report of that can be lost while the map changes size.
+    var personMoved: (() -> Void)?
+    /// True while the map changes size, which it reports as a region change.
+    private(set) var isResizing = false
+    private var eventMonitor: Any?
+    private var dragStart: NSPoint?
     var showsPlacementCursor = false {
         didSet { if showsPlacementCursor != oldValue { window?.invalidateCursorRects(for: self) } }
     }
@@ -238,6 +272,22 @@ final class NetworkMapContainerView: NSView {
         super.init(frame: frame)
         mapView.frame = bounds
         mapView.autoresizingMask = [.width, .height]
+        mapView.isRotateEnabled = false
+        mapView.isPitchEnabled = false
+        mapView.showsCompass = false
+        mapView.showsZoomControls = false
+        mapView.showsScale = false
+        // Rift never shows buildings; skipping them saves tile data when zoomed in.
+        mapView.showsBuildings = false
+        mapView.register(DestinationMarkerView.self, forAnnotationViewWithReuseIdentifier: DestinationMarkerView.reuseIdentifier)
+        mapView.register(OriginMarkerView.self, forAnnotationViewWithReuseIdentifier: OriginMarkerView.reuseIdentifier)
+        mapView.setAccessibilityLabel(String(localized: "Map of undersea cables and where connections go"))
+        // Until there's something to show, start near the user's time zone.
+        let longitude = Double(TimeZone.current.secondsFromGMT()) / 240
+        mapView.setRegion(mapView.regionThatFits(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 25, longitude: min(max(longitude, -180), 180)),
+            span: MKCoordinateSpan(latitudeDelta: 70, longitudeDelta: 120)
+        )), animated: false)
         addSubview(mapView)
     }
 
@@ -249,8 +299,41 @@ final class NetworkMapContainerView: NSView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        if newSize != frame.size { sizeWillChange?() }
+        guard newSize != frame.size else { return super.setFrameSize(newSize) }
+        isResizing = true
         super.setFrameSize(newSize)
+        isResizing = false
+        sizeChanged?()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+        eventMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(
+            matching: [.scrollWheel, .magnify, .leftMouseDown, .leftMouseDragged]
+        ) { [weak self] event in
+            self?.watch(event)
+            return event
+        }
+    }
+
+    private func watch(_ event: NSEvent) {
+        guard event.window != nil, event.window === window else { return }
+        let point = event.locationInWindow
+        let moves = switch event.type {
+        case .scrollWheel: (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0) && isOnMap(point)
+        case .magnify: event.magnification != 0 && isOnMap(point)
+        // A click can slip a little.
+        case .leftMouseDragged: dragStart.map { hypot(point.x - $0.x, point.y - $0.y) > 4 } ?? false
+        default: false
+        }
+        if event.type == .leftMouseDown { dragStart = isOnMap(point) ? point : nil }
+        if moves { personMoved?() }
+    }
+
+    /// False under the toolbar or a message.
+    private func isOnMap(_ point: NSPoint) -> Bool {
+        window?.contentView?.superview?.hitTest(point)?.isDescendant(of: mapView) == true
     }
 
     override func resetCursorRects() {

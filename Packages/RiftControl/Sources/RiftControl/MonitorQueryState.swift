@@ -123,16 +123,14 @@ public struct MonitorQueryState: Sendable, Hashable {
     ) {
         guard time.supportsNavigation else { return }
         if direction == .next, timeAnchor == nil { return }
-        let reference = timeAnchor ?? pausedAt ?? now
-        guard let displayed = time.interval(containing: reference, calendar: calendar),
+        guard let shown = baseTimeWindow(now: now, calendar: calendar)?.start,
               let targetDate = time.date(
-                byAdding: direction == .previous ? -1 : 1,
-                to: displayed.start,
-                calendar: calendar
+                byAdding: direction == .previous ? -1 : 1, to: shown, calendar: calendar
               ),
               let target = time.interval(containing: targetDate, calendar: calendar),
-              let current = time.interval(containing: now, calendar: calendar) else { return }
-        timeAnchor = target.start >= current.start ? nil : target.start
+              let live = time.window(now: now, calendar: calendar)?.start else { return }
+        // A range that would overlap the live one is the live one.
+        timeAnchor = direction == .next && target.end > live ? nil : target.start
         clearTimeRange()
         if timeAnchor != nil { startsAt = nil }
     }
