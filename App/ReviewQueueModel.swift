@@ -90,8 +90,8 @@ final class ReviewQueueModel {
         }
     }
 
-    /// Not Now: hides an app until it connects to a new server, and a server
-    /// on its own until another of its alerts goes unanswered.
+    /// Not Now: hides an app's row until it connects to a new server, one of
+    /// its servers for good, and an unanswered alert until there's another.
     func dismiss(_ rows: [ReviewRow]) {
         guard !rows.isEmpty else { return }
         let before = rows.map { ($0.dismissalKey, dismissed[$0.dismissalKey]) }

@@ -115,3 +115,14 @@ public enum MonitorDecisionSentence {
         }
     }
 }
+
+/// The result line for Hide Connections Like This, which adds a rule for one
+/// app and one server.
+public enum MonitorHideText {
+    public static func result(application: String, server: String, incoming: Bool) -> String {
+        let hidden = incoming
+            ? String(localized: "Connections from \(server) to \(application) are hidden from the Map and history.", bundle: .module, comment: "An address, then an app")
+            : String(localized: "\(application)’s connections to \(server) are hidden from the Map and history.", bundle: .module, comment: "An app, then a server")
+        return hidden + " " + String(localized: "They’re still filtered by your rules.", bundle: .module)
+    }
+}

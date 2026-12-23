@@ -267,6 +267,7 @@ extension ControlPlaneController {
             before: draft.rules, after: rules,
             generation: desired.tuple.generation, isRedo: recordsRedo
         )
+        defer { ruleChanges.finish(desired.tuple.generation) }
         return await finishConfigurationMutation(
             desired,
             savePlan: savePlan,

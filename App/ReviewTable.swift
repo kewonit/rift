@@ -1,8 +1,7 @@
 import RiftControl
 import SwiftUI
 
-/// The apps and servers left to decide. An app with several servers opens to
-/// show them.
+/// The apps and servers left to decide. An app opens to show its servers.
 struct ReviewTable: View {
     let rows: [ReviewRow]
     let artworkStore: ApplicationArtworkStore
@@ -26,7 +25,7 @@ struct ReviewTable: View {
             }
             .width(min: 126, ideal: 160, max: 260)
             TableColumn("Server", value: \.server) { row in
-                Text(row.server).lineLimit(1).truncationMode(.head).help(row.server)
+                Text(row.server).lineLimit(1).truncationMode(.head).help(row.serverHelp)
             }
             .width(min: 140, ideal: 320)
             TableColumn("What Happened", value: \.outcomeTitle) { row in

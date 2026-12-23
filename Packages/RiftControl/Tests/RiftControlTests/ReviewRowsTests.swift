@@ -21,15 +21,33 @@ private func sample() throws -> [MonitorEventRow] {
 @Test func reviewListsAppsAndUnansweredServersNewestFirst() throws {
     let rows = ReviewRows.build(queue(try sample()), names: [try listApp("Mail"): "Apple Mail"])
     #expect(rows.map(\.app) == ["Apple Mail", "News", "Apple Mail", "Sync"].map { DisplaySanitizer.plainText($0) })
-    #expect(rows.map(\.server) == ["2 servers", "feeds.test", "ads.test", "sync.test"].map { $0.contains(" ") ? $0 : DisplaySanitizer.plainText($0) })
+    // An app shows a count, even for one server, and a server shows its name.
+    #expect(rows.map(\.server) == ["2 servers", "1 server", DisplaySanitizer.plainText("ads.test"), DisplaySanitizer.plainText("sync.test")])
     #expect(rows.map(\.times) == [3, 1, 1, 1])
     #expect(rows.map(\.outcome.title) == [
         "Allowed, no rule", "Allowed, no rule", "Allowed, nobody answered", "Blocked, nobody answered",
     ])
-    // Only an app with several servers opens.
-    #expect(rows.map { $0.children?.count } == [2, nil, nil, nil])
+    // Every app opens to its servers.
+    #expect(rows.map { $0.children?.count } == [2, 1, nil, nil])
+    #expect(rows[1].children?.first?.server == DisplaySanitizer.plainText("feeds.test"))
     #expect(rows[0].children?.first?.times == 2)
-    #expect(Set(rows.flatMap { [$0.id] + ($0.children ?? []).map(\.id) }).count == 6)
+    #expect(Set(rows.flatMap { [$0.id] + ($0.children ?? []).map(\.id) }).count == 7)
+}
+
+@Test func theCountsTooltipNamesTheServers() throws {
+    let rows = ReviewRows.build(queue(try sample()))
+    let servers = try #require(rows[0].children)
+    #expect(rows[0].serverHelp == servers.map(\.server).joined(separator: "\n"))
+    #expect(rows[1].serverHelp == DisplaySanitizer.plainText("feeds.test"))
+    #expect(rows[2].serverHelp == rows[2].server)
+    let many = ReviewRows.build(queue(try (0..<25).map {
+        try listRow("Mail", "s\($0).test", age: Double($0), reason: .unmatchedModeFallback)
+    }))
+    #expect(many[0].serverHelp.split(separator: "\n").count == 21)
+    #expect(many[0].serverHelp.hasSuffix("\nand 5 more"))
+    // Copying an app copies its servers, not the count.
+    #expect(ReviewRows.copyText([rows[1], rows[2]])
+        == "\(rows[1].app) → \(rows[1].serverHelp)\n\(rows[2].app) → \(rows[2].server)")
 }
 
 @Test func theNextRowIsSelectedAfterADecision() throws {
@@ -70,13 +88,65 @@ private func sample() throws -> [MonitorEventRow] {
     let rows = ReviewRows.build(queue(connections))
     let server = try #require(rows[0].children?.last)
     let left = ReviewRows.build(queue(connections, dismissed: [server.dismissalKey: listNow]))
-    #expect(left[0].children == nil)
-    #expect(left[0].server == DisplaySanitizer.plainText("imap.test"))
+    #expect(left[0].children?.map(\.server) == [DisplaySanitizer.plainText("imap.test")])
+    #expect(left[0].server == "1 server")
     // An unanswered alert comes back once it goes unanswered again.
     let alert = try #require(rows.last)
     #expect(queue(connections, dismissed: [alert.dismissalKey: listNow]).unanswered.count == 1)
     let again = connections + [try listRow("Sync", "sync.test", age: -5, action: .deny, reason: .promptDeadlineFallback)]
     #expect(queue(again, dismissed: [alert.dismissalKey: listNow]).unanswered.count == 2)
+}
+
+@Test func hidingAnUnansweredAlertLeavesTheServerListed() throws {
+    let connections = [
+        try listRow("Mail", "imap.test", age: 10, reason: .unmatchedModeFallback),
+        try listRow("Mail", "imap.test", age: 20, reason: .promptDeadlineFallback),
+    ]
+    let rows = ReviewRows.build(queue(connections))
+    #expect(rows.map(\.kind) == [.app, .unanswered])
+    let withoutAlert = queue(connections, dismissed: [rows[1].dismissalKey: listNow])
+    #expect(withoutAlert.apps.count == 1 && withoutAlert.unanswered.isEmpty)
+    // Hiding the server hides both.
+    let server = try #require(rows[0].children?.first)
+    #expect(queue(connections, dismissed: [server.dismissalKey: listNow]).isEmpty)
+    // Hiding the app leaves its alert, as the result line says.
+    let withoutApp = queue(connections, dismissed: [rows[0].dismissalKey: listNow])
+    #expect(withoutApp.apps.isEmpty && withoutApp.unanswered.count == 1)
+}
+
+/// Three servers with a domain and one without.
+private let suffixes = PublicSuffixList("com\n")
+
+private func domainSample() throws -> [ReviewRow] {
+    ReviewRows.build(queue([
+        try listRow("News", "www.nikkei.com", reason: .promptDeadlineFallback),
+        try listRow("Mail", "imap.example.com", age: 1, reason: .promptDeadlineFallback),
+        try listRow("Mail", "smtp.example.com", age: 2, reason: .promptDeadlineFallback),
+        try listRow("Sync", nil, age: 3, reason: .promptDeadlineFallback),
+        try listRow("Slack", "wss.slack.com", age: 4, reason: .unmatchedModeFallback),
+    ]))
+}
+
+@Test func theQuestionSaysAServerIsDecidedWithItsWholeDomain() throws {
+    let rows = try domainSample()
+    func message(_ action: FilterAction, _ rows: [ReviewRow]) throws -> String {
+        try #require(ReviewRows.decision(action, for: rows, suffixes: suffixes)).message
+    }
+    #expect(try message(.deny, [rows[0], rows[1]])
+        == "Each selected server is blocked with its whole domain, such as nikkei.com, and only for the app that used it.")
+    #expect(try message(.allow, [rows[1], rows[0]])
+        == "Each selected server is allowed with its whole domain, such as example.com, and only for the app that used it.")
+    #expect(try message(.deny, [rows[1], rows[2]])
+        == "Each selected server is blocked with its whole domain, such as example.com, and only for \(rows[1].app).")
+    // An app and a server: one sentence for each.
+    #expect(try message(.deny, [rows[4], rows[0]])
+        == "Selected apps are blocked from every server. Each selected server is blocked with its whole domain, "
+        + "such as nikkei.com, and only for \(rows[0].app).")
+    #expect(try message(.allow, [rows[4], rows[0]]).hasPrefix("Selected apps are allowed to connect to every server. Each selected server is allowed"))
+    // An address has no domain.
+    #expect(try message(.deny, [rows[0], rows[1], rows[3]])
+        == "Rift blocks 2 of 3 servers with the whole domain, such as nikkei.com. Rift blocks 1 of 3 servers on any port. "
+        + "Each one is blocked only for the app that used it.")
 }
 
 @Test func serversOfOneDomainCountAsTheRowsSelected() throws {
@@ -92,14 +162,14 @@ private func sample() throws -> [MonitorEventRow] {
 @Test func notNowSaysWhatBringsEachRowBack() throws {
     let rows = ReviewRows.build(queue(try sample()))
     let app = rows[0], alert = rows[2], server = try #require(rows[0].children?.first)
-    #expect(ReviewNotNow.message(for: [app]) == "\(app.app) is hidden until it connects to a new server.")
+    #expect(ReviewNotNow.message(for: [app]) == "\(app.app)’s connections with no rule are hidden until it connects to a new server.")
     #expect(ReviewNotNow.message(for: [server]) == "\(server.server) is hidden from Review for \(server.app).")
-    #expect(ReviewNotNow.message(for: [alert]) == "\(alert.server) is hidden until another alert for it goes unanswered.")
-    #expect(ReviewNotNow.message(for: [app, rows[1]]) == "2 apps are hidden until they connect to a new server.")
-    #expect(ReviewNotNow.message(for: [app, alert, rows[3]]) == "1 app and 2 servers are hidden from Review.")
-    #expect(ReviewNotNow.help(for: [app]) == "Hide this app until it connects to a new server (N)")
+    #expect(ReviewNotNow.message(for: [alert]) == "\(alert.app)’s unanswered alerts for \(alert.server) are hidden until there’s a new one.")
+    #expect(ReviewNotNow.message(for: [app, rows[1]]) == "2 rows are hidden from Review.")
+    #expect(ReviewNotNow.message(for: [app, alert, rows[3]]) == "3 rows are hidden from Review.")
+    #expect(ReviewNotNow.help(for: [app]) == "Hide this row until the app connects to a new server (N)")
     #expect(ReviewNotNow.help(for: [server]) == "Stop listing this server for this app (N)")
-    #expect(ReviewNotNow.help(for: [alert]) == "Hide this server until another alert for it goes unanswered (N)")
+    #expect(ReviewNotNow.help(for: [alert]) == "Hide this row until another alert for the server goes unanswered (N)")
     #expect(ReviewNotNow.help(for: [app, alert]) == "Hide the selected rows (N)")
     #expect(ReviewNotNow.help(for: []) == "Hide the selected rows (N)")
 }

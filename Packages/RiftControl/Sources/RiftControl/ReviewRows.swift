@@ -2,7 +2,8 @@ import Foundation
 import RiftCore
 
 /// One line on the Review page: an app with no rule, one of its servers, or a
-/// server whose alert nobody answered.
+/// server whose alert nobody answered. An app always shows a count and opens
+/// to its servers, so it never looks like a server.
 public struct ReviewRow: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable, Hashable { case app, server, unanswered }
 
@@ -35,10 +36,19 @@ public struct ReviewRow: Sendable, Hashable, Identifiable {
 
     /// Sorts by the word shown.
     public var outcomeTitle: String { outcome.title }
+
+    /// The tooltip for the server: its full name, or the names behind a count.
+    public var serverHelp: String {
+        guard let children else { return server }
+        let names = children.prefix(20).map(\.server)
+        let rest = children.count - names.count
+        let more = rest > 0 ? [String(localized: "and \(rest) more", bundle: .module, comment: "Ends a list of servers")] : []
+        return (names + more).joined(separator: "\n")
+    }
 }
 
 public enum ReviewRows {
-    /// Newest first. An app's servers are listed under it when it has several.
+    /// Newest first, with an app's servers listed under it.
     /// - Parameter names: app names on screen, by identity.
     public static func build(
         _ queue: ReviewQueue,
@@ -54,15 +64,15 @@ public enum ReviewRows {
                     app: name(app.identity), server: DisplaySanitizer.plainText(destination.host),
                     outcome: .allowedNoRule, times: destination.count, lastSeen: destination.lastSeen,
                     connections: [destination.row], children: nil,
-                    dismissalKey: app.id + "\n" + destination.host
+                    dismissalKey: ReviewQueue.serverKey(app: app.id, host: destination.host)
                 )
             }
             return ReviewRow(
                 id: "app:" + app.id, kind: .app, identity: app.identity, app: name(app.identity),
-                server: servers.count == 1 ? servers[0].server
+                server: servers.count == 1 ? String(localized: "1 server", bundle: .module)
                     : String(localized: "\(servers.count) servers", bundle: .module),
                 outcome: .allowedNoRule, times: servers.reduce(0) { $0 + $1.times }, lastSeen: app.lastSeen,
-                connections: app.destinations.map(\.row), children: servers.count > 1 ? servers : nil,
+                connections: app.destinations.map(\.row), children: servers,
                 dismissalKey: app.id
             )
         }
@@ -85,6 +95,11 @@ public enum ReviewRows {
             if ids.contains(row.id) { return [row] }
             return (row.children ?? []).filter { ids.contains($0.id) }
         }
+    }
+
+    /// One line for each server, for the clipboard.
+    public static func copyText(_ rows: [ReviewRow]) -> String {
+        rows.flatMap { $0.children ?? [$0] }.map { "\($0.app) → \($0.server)" }.joined(separator: "\n")
     }
 
     /// The row to select once `ids` have been decided: the next one down, or
@@ -133,7 +148,7 @@ public enum ReviewRows {
                 leftOut += 1
                 return nil
             }
-            return MonitorBulkDecision.Item(row: connection, breadth: breadth, server: row.server)
+            return MonitorBulkDecision.Item(row: connection, breadth: breadth, server: row.server, suffixes: suffixes)
         }
         return MonitorBulkDecision(action: action, items: items, leftOut: leftOut) { row in
             let flow = row.event.flow

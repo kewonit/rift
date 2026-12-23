@@ -155,7 +155,7 @@ struct ReviewView: View {
             }
             Button("Copy") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(rows.map { "\($0.app) → \($0.server)" }.joined(separator: "\n"), forType: .string)
+                NSPasteboard.general.setString(ReviewRows.copyText(rows), forType: .string)
             }
         }
     }

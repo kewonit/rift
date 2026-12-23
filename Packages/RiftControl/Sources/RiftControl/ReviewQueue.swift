@@ -56,6 +56,10 @@ public struct ReviewQueue: Sendable, Hashable {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The key for Not Now on one of an app's servers. An unanswered alert has
+    /// its own, its `id`, so hiding the alert leaves the server listed.
+    static func serverKey(app: String, host: String) -> String { app + "\n" + host + "\nserver" }
+
     /// The connections worth checking against the current rules: the latest
     /// one for each app and destination that went undecided.
     public static func candidates(in rows: [MonitorEventRow]) -> [MonitorEventRow] {
@@ -78,9 +82,9 @@ public struct ReviewQueue: Sendable, Hashable {
     /// - Parameters:
     ///   - stillUndecided: the candidate rows no rule decides today, from
     ///     `candidates(in:)`. Anything a rule now covers is left out.
-    ///   - dismissed: when the person chose Not Now, by app or by app and
-    ///     server. An app comes back once it contacts a server it hadn't
-    ///     before, and an unanswered alert once it goes unanswered again.
+    ///   - dismissed: when the person chose Not Now, by app, server or
+    ///     unanswered alert. An app comes back once it contacts a server it
+    ///     hadn't before, and an unanswered alert once another one does.
     public static func build(
         rows: [MonitorEventRow],
         stillUndecided: Set<String>,
@@ -107,8 +111,8 @@ public struct ReviewQueue: Sendable, Hashable {
             guard let identity = identities[app] else { return nil }
             let destinations = hosts.compactMap { host, rows -> Destination? in
                 let sorted = rows.sorted { $0.event.occurredAt > $1.event.occurredAt }
-                let key = app + "\n" + host
-                guard let latest = sorted.first, !decidedHosts.contains(key), dismissed[key] == nil else { return nil }
+                guard let latest = sorted.first, !decidedHosts.contains(app + "\n" + host),
+                      dismissed[serverKey(app: app, host: host)] == nil else { return nil }
                 return Destination(
                     host: host, firstSeen: sorted.last?.event.occurredAt ?? latest.event.occurredAt,
                     lastSeen: latest.event.occurredAt, count: rows.count, row: latest
@@ -126,7 +130,8 @@ public struct ReviewQueue: Sendable, Hashable {
                       let latest = rows.max(by: { $0.event.occurredAt < $1.event.occurredAt }),
                       !decidedHosts.contains(app + "\n" + host) else { return nil }
                 let id = app + "\n" + host
-                if let since = dismissed[id], latest.event.occurredAt <= since { return nil }
+                let since = [dismissed[id], dismissed[serverKey(app: app, host: host)]].compactMap { $0 }.max()
+                if let since, latest.event.occurredAt <= since { return nil }
                 return Unanswered(
                     id: id, identity: identity, host: host,
                     lastSeen: latest.event.occurredAt, count: rows.count, row: latest

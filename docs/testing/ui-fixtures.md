@@ -65,7 +65,7 @@ Other preview options:
 - `--ui-fixture-decide ask` opens the confirmation for blocking the selected
   rows, and `apply` blocks them. On Review, `not-now` hides them. Use it with
   `--ui-fixture-select-count`.
-- `--ui-fixture-expand` opens the apps with several servers on the Review page.
+- `--ui-fixture-expand` opens every app on the Review page.
 - `--ui-fixture-past` starts the Map on the previous time range.
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-status <state>` shows one status on Status, the menu-bar panel

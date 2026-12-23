@@ -63,6 +63,7 @@ extension ControlPlaneController {
             before: draft.rules, after: updated.rules,
             generation: desired.tuple.generation, isRedo: false
         )
+        defer { ruleChanges.finish(desired.tuple.generation) }
         return await finishSavedMutation(
             desired, lineageID: draft.lineageID, backupTime: now
         )

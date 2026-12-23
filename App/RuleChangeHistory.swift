@@ -9,13 +9,18 @@ import RiftCore
 @MainActor
 @Observable
 final class RuleChangeHistory {
-    private(set) var plan: RuleWorkspaceUndoPlan?
+    private var log = RuleChangeLog()
     private(set) var name = ""
-    private(set) var isRedo = false
     /// Changes when rules change, so views showing rule state can refresh.
     private(set) var revision = 0
     var isRunning = false
     @ObservationIgnored var nextChangeName: String?
+
+    var plan: RuleWorkspaceUndoPlan? { log.plan }
+    var isRedo: Bool { log.isRedo }
+    /// The change a result line posted now is about.
+    var finished: UInt64? { log.finished }
+    func isNewest(_ generation: UInt64?) -> Bool { log.isNewest(generation) }
 
     var title: String { isRedo ? String(localized: "Redo \(name)") : String(localized: "Undo \(name)") }
 
@@ -23,24 +28,19 @@ final class RuleChangeHistory {
         revision += 1
         let changeName = nextChangeName ?? String(localized: "Rule Change")
         nextChangeName = nil
-        guard let plan = try? RuleWorkspaceUndoPlan(
-            beforeMutation: before,
-            afterMutation: after,
-            expectedGeneration: generation
-        ) else {
-            clear()
-            return
-        }
-        self.plan = plan
-        name = changeName
-        self.isRedo = isRedo
+        log.record(before: before, after: after, generation: generation, isRedo: isRedo)
+        name = log.plan == nil ? "" : changeName
     }
 
-    func clear() {
-        plan = nil
-        name = ""
-        isRedo = false
-    }
+    /// Call when a recorded change is done and its result line can be posted.
+    func finish(_ generation: UInt64) { log.finish(generation) }
 
-    func noteChange() { revision += 1 }
+#if DEBUG
+    /// Previews save no rules, so their changes have made-up generations.
+    func noteChange() {
+        let generation = (log.newest ?? 0) + 1
+        record(before: [], after: [], generation: generation, isRedo: false)
+        finish(generation)
+    }
+#endif
 }

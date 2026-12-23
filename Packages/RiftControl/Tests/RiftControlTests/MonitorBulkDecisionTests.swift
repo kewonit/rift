@@ -24,7 +24,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     #expect(value.items.count == 4)
     // Five connections, but four rows are selected and four servers blocked.
     #expect(value.title == "Block 4 servers for 3 apps?")
-    #expect(value.message == "Each app will be blocked from the servers you selected.")
+    #expect(value.message == "Each selected server is blocked on any port, and only for the app that used it.")
     #expect(value.items.allSatisfy { $0.breadth == .thisHost })
     let allow = try #require(decision(.allow, servers(listNodes(rows)), rows))
     #expect(allow.title == "Allow 4 servers for 3 apps?")
@@ -43,7 +43,6 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let value = try #require(decision(.deny, listNodes(rows), rows))
     #expect(value.title == "Block 2 apps?")
     #expect(value.message == "Slack and Mail won’t be able to connect to any server.")
-    #expect(value.isAppWide)
     let many = try ["a", "b", "c", "d"].map { try listRow($0, "a.test") }
     #expect(decision(.allow, listNodes(many), many)?.message == "These apps will be able to connect to any server.")
 }
@@ -52,7 +51,7 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let rows = [try listRow("Slack", "a.test"), try listRow("Slack", "b.test")]
     let value = try #require(decision(.deny, servers(listNodes(rows)), rows))
     #expect(value.title == "Block 2 servers for Slack?")
-    #expect(value.message == "Slack will be blocked from the servers you selected.")
+    #expect(value.message == "Each selected server is blocked on any port, and only for Slack.")
 }
 
 @Test func appsAndServersTogetherSayWhatEachCovers() throws {
@@ -62,7 +61,39 @@ private func servers(_ nodes: [MonitorHierarchyNode]) -> [MonitorHierarchyNode] 
     let mail = try #require(nodes.first { $0.eventIDs.count == 2 }?.children?.first)
     let value = try #require(decision(.deny, [slack, mail], rows))
     #expect(value.title == "Block 1 app and 1 server?")
-    #expect(value.message.hasPrefix("Selected apps are blocked from every server."))
+    #expect(value.message == "Selected apps are blocked from every server. "
+        + "Each selected server is blocked on any port, and only for Mail.")
+}
+
+/// The Map's rows cover different amounts, so the question names each.
+@Test func theQuestionSaysWhatEachKindOfRowCovers() throws {
+    let suffixes = PublicSuffixList("com\n")
+    let rows = [
+        try listRow("Slack", "wss.slack.com"), try listRow("Slack", "www.example.com", age: 1),
+        try listRow("Mail", "imap.example.com", age: 2),
+    ]
+    func question(_ lens: MonitorLens, _ action: FilterAction = .deny) throws -> MonitorBulkDecision {
+        try #require(MonitorBulkDecision(
+            action: action, nodes: listNodes(rows, lens: lens), rows: { listMembers($0, rows) },
+            name: listAppName, suffixes: suffixes
+        ))
+    }
+    // A server's own row covers that name, not its domain.
+    let servers = try question(.hostname)
+    #expect(servers.items.allSatisfy { $0.breadth == .thisHost })
+    #expect(servers.message == "Each selected server is blocked on any port, and only for the app that used it.")
+    // One connection covers its port too.
+    let connections = try question(.ungrouped, .allow)
+    #expect(connections.items.allSatisfy { $0.breadth == .exactConnection })
+    #expect(connections.message
+        == "Each selected server is allowed only on the port that was used, and only for the app that used it.")
+    let domains = MonitorBulkDecision(
+        action: .deny, items: MonitorBulkDecision.items(kind: .domain, rows: Array(rows.suffix(2)), suffixes: suffixes),
+        name: listAppName
+    )
+    #expect(domains?.items.map(\.domain) == ["example.com", "example.com"])
+    #expect(domains?.message
+        == "Each selected server is blocked with its whole domain, such as example.com, and only for the apps that used it.")
 }
 
 @Test func rowsWithNoRuleAreLeftOutAndCounted() throws {
@@ -167,7 +198,10 @@ private func byCountry(_ rows: [MonitorEventRow]) -> [MonitorHierarchyNode] {
     let mixed = try #require(decision(.allow, [slack, mail], rows))
     #expect(mixed.title == "Allow 1 app and 1 server?")
     #expect(message([.changed, .onBlocklist], mixed)
-        == "1 of 1 apps and 0 of 1 servers are now allowed. A blocklist blocks 1 server. To allow it, select only that row.")
+        == "1 app is now allowed. A blocklist blocks 1 server. To allow it, select only that row.")
+    #expect(message([.onBlocklist, .changed], mixed)
+        == "1 server is now allowed. A blocklist blocks 1 app. To allow it, select only that row.")
+    #expect(message([.overridden, .overridden], mixed) == "Nothing changed. Another rule still decides 1 app and 1 server.")
 }
 
 @Test func aServerCountsOnceAndOnlyWhenEveryAppIsDecided() throws {
@@ -176,7 +210,18 @@ private func byCountry(_ rows: [MonitorEventRow]) -> [MonitorHierarchyNode] {
     #expect(block.items.count == 3)
     #expect(block.title == "Block 2 servers for 2 apps?")
     #expect(MonitorBulkResult(outcomes: [.changed, .overridden, .changed]).message(for: block)
-        == "1 of 2 servers are now blocked. Another rule still decides 1 server.")
+        == "1 of 2 servers is now blocked. Another rule still decides 1 server.")
+    // Blocked for one of its apps, so the server itself isn't blocked yet.
+    let shared = try #require(decision(.deny, listNodes(Array(rows.prefix(2)), lens: .hostname), rows))
+    #expect(MonitorBulkResult(outcomes: [.changed, .overridden]).message(for: shared)
+        == "Only part of this is now blocked. Another rule still decides 1 server.")
+}
+
+@Test func hidingConnectionsNamesTheAppAndServer() {
+    #expect(MonitorHideText.result(application: "Slack", server: "wss.slack.com", incoming: false)
+        == "Slack’s connections to wss.slack.com are hidden from the Map and history. They’re still filtered by your rules.")
+    #expect(MonitorHideText.result(application: "Slack", server: "203.0.113.10", incoming: true)
+        == "Connections from 203.0.113.10 to Slack are hidden from the Map and history. They’re still filtered by your rules.")
 }
 
 // MARK: Making the rules
@@ -247,5 +292,5 @@ private func plan(
     #expect(result.rules.count == 2)
     #expect(result.rules.contains(listed))
     #expect(result.result.message(for: allow)
-        == "1 of 2 servers are now allowed. A blocklist blocks 1 server. To allow it, select only that row.")
+        == "1 of 2 servers is now allowed. A blocklist blocks 1 server. To allow it, select only that row.")
 }

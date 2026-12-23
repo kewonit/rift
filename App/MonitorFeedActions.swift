@@ -271,6 +271,7 @@ extension MonitorFeed {
             note: "Added with Hide Connections on the Map."
         )
         Task {
+            let application = await applicationName(for: row)
             do {
                 controlPlane.ruleChanges.nextChangeName = String(localized: "Hide Connections")
                 defer { controlPlane.ruleChanges.nextChangeName = nil }
@@ -278,7 +279,10 @@ extension MonitorFeed {
                     draft, expectedGeneration: controlPlane.desiredPolicyTuple?.generation ?? 0
                 )
                 results.post(
-                    String(localized: "Connections like this are hidden from the Map and history. They’re still filtered by your rules."),
+                    MonitorHideText.result(
+                        application: application, server: ReviewQueue.destinationLabel(row),
+                        incoming: row.event.flow.direction == .incoming
+                    ),
                     ruleIDs: controlPlane.ruleChanges.plan?.affectedRuleIDs ?? [],
                     offersUndo: true
                 )
