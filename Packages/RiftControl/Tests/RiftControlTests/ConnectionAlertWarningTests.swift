@@ -61,10 +61,27 @@ private let hash20 = try! CodeDigest(hex: String(repeating: "cd", count: 20), ex
     #expect(ConnectionAlertWarnings.warnings(for: try prompt(app: signed, host: nil)).isEmpty)
 }
 
-@Test func anyWarningMakesAllowDeliberate() throws {
-    #expect(!ConnectionAlertWarnings.requiresDeliberateAllow(for: try prompt(app: signed)))
+@Test func anyWarningMakesAnAlertWarned() throws {
+    #expect(!(try prompt(app: signed)).isWarned)
     let unsigned = ProcessIdentity.unsigned(normalizedPath: "/usr/local/bin/tool", fileHash: hash32)
-    #expect(ConnectionAlertWarnings.requiresDeliberateAllow(for: try prompt(app: unsigned)))
-    #expect(ConnectionAlertWarnings.requiresDeliberateAllow(for: try prompt(app: .adHoc(cdHash: hash20))))
-    #expect(ConnectionAlertWarnings.requiresDeliberateAllow(for: try prompt(app: signed, host: "xn--pple-43d.com")))
+    #expect((try prompt(app: unsigned)).isWarned)
+    #expect((try prompt(app: .adHoc(cdHash: hash20))).isWarned)
+    #expect((try prompt(app: signed, host: "xn--pple-43d.com")).isWarned)
+}
+
+@Test func anAppRiftCantIdentifyIsFlagged() throws {
+    #expect(ConnectionAlertWarnings.warnings(for: try prompt(app: nil)) == [.unidentified])
+}
+
+@Test func eachWarningIsOneSentence() {
+    let all: [ConnectionAlertWarning] = [
+        .unidentified, .unsigned(helper: false), .unsigned(helper: true), .selfSigned(helper: false),
+        .selfSigned(helper: true), .unrecognizedCertificate(helper: false), .unrecognizedCertificate(helper: true),
+        .translocated, .internationalName,
+    ]
+    #expect(Set(all.map(\.message)).count == all.count)
+    for warning in all {
+        #expect(warning.message.hasSuffix("."))
+        #expect(!warning.message.dropLast().contains(". "))
+    }
 }

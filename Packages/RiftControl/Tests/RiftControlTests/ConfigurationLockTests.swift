@@ -48,5 +48,5 @@ import Testing
     ))
     #expect(ConnectionAlertPresentation.lastingChoiceHint(
         hasIdentity: true, hasEndpoint: true, configurationLocked: true
-    ) == "Rift’s configuration is locked, so you can only answer once.")
+    ) == "Rift can’t remember your answer while it’s locked.")
 }

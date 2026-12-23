@@ -111,10 +111,12 @@ struct ConnectionAlertView: View {
                 Text(warning.message).accessibilityLabel("Warning: \(warning.message)")
             }
             // On one line if they fit, without breaking inside a sentence.
-            ViewThatFits(in: .horizontal) {
-                Text(identitySentences.joined(separator: " ")).lineLimit(1)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(identitySentences, id: \.self) { Text($0) }
+            if !identitySentences.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    Text(identitySentences.joined(separator: " ")).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(identitySentences, id: \.self) { Text($0) }
+                    }
                 }
             }
         }

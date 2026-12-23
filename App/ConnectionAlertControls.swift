@@ -57,7 +57,11 @@ struct ConnectionAlertButtons: View {
     }
 
     private func press(_ button: ConnectionAlertButton) {
-        answer(button, NSApp.currentEvent?.type == .keyDown)
+        let isClick = switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp: true
+        default: false
+        }
+        answer(button, !isClick)
     }
 
     /// Return on the button it presses, which makes that the default button.

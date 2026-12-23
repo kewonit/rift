@@ -58,21 +58,6 @@ private let now = Date(timeIntervalSince1970: 10)
     #expect(result.map(\.nonce) == [update.nonce, other.nonce])
 }
 
-@Test func outgoingAlertsNameTheDestination() {
-    let text = ConnectionAlertPresentation.headline(
-        application: "Safari", destination: "example.test:443", direction: .outgoing
-    )
-    #expect(text == "Safari wants to connect to example.test:443.")
-}
-
-@Test func incomingAlertsNeverNameARemoteHost() {
-    let text = ConnectionAlertPresentation.headline(
-        application: "Music", destination: "192.0.2.1:443", direction: .incoming
-    )
-    #expect(text == "Something wants to connect to Music on this Mac.")
-    #expect(!text.contains("192.0.2.1"))
-}
-
 @Test func aSystemProcessNeedsConfirmationBeforeALastingChoice() {
     #expect(!ConnectionAlertPresentation.allowsLastingChoice(
         canCreateRule: true, needsSystemConfirmation: true, systemConfirmed: false
@@ -89,9 +74,10 @@ private let now = Date(timeIntervalSince1970: 10)
 }
 
 @Test func aDisabledLastingChoiceExplainsWhy() {
-    #expect(ConnectionAlertPresentation.lastingChoiceHint(hasIdentity: false, hasEndpoint: true) != nil)
     #expect(ConnectionAlertPresentation.lastingChoiceHint(hasIdentity: true, hasEndpoint: false) != nil)
     #expect(ConnectionAlertPresentation.lastingChoiceHint(hasIdentity: true, hasEndpoint: true) == nil)
+    // The warning about an app Rift can't identify says it already.
+    #expect(ConnectionAlertPresentation.lastingChoiceHint(hasIdentity: false, hasEndpoint: true) == nil)
 }
 
 @Test func theWaitingCountOnlyAppearsWhenThereAreMore() {

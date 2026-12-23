@@ -83,17 +83,24 @@ private func draft(
 @Test func theCountdownSaysWhatWillHappenAndWhen() {
     let deadline = Date(timeIntervalSince1970: 1_000)
     let waiting = prompt(unansweredAction: .deny, deadline: deadline)
-    let blocked = UnansweredAlertOutcome.blockedByFilter
-    #expect(blocked.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-95)) == "Blocking in 1:35")
-    #expect(blocked.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-9.2)) == "Blocking in 10s")
-    #expect(blocked.countdownLabel(for: waiting, now: deadline) == "Not answered — connection blocked")
-    let allowed = UnansweredAlertOutcome.allowedByFilter
-    #expect(allowed.countdownLabel(for: waiting, now: deadline.addingTimeInterval(-5)) == "Allowing in 5s")
-    #expect(allowed.countdownLabel(for: waiting, now: deadline) == "Timed out — connection allowed")
+    func label(_ outcome: UnansweredAlertOutcome, before seconds: TimeInterval) -> String {
+        outcome.countdownLabel(remaining: outcome.secondsRemaining(
+            for: waiting, now: deadline.addingTimeInterval(-seconds)
+        ))
+    }
+    #expect(label(.blockedByFilter, before: 95) == "Blocks in 1:35")
+    #expect(label(.blockedByFilter, before: 60) == "Blocks in 1:00")
+    #expect(label(.blockedByFilter, before: 24.2) == "Blocks in 25 seconds")
+    #expect(label(.blockedByFilter, before: 1) == "Blocks in 1 second")
+    #expect(label(.blockedByFilter, before: 0) == "Time’s up. Blocked.")
+    #expect(label(.allowedByFilter, before: 5) == "Allows in 5 seconds")
+    #expect(label(.allowedByFilter, before: -3) == "Time’s up. Allowed.")
     // The app's own Block lands before the filter's deadline.
-    #expect(UnansweredAlertOutcome.blockedByApp
-        .countdownLabel(for: waiting, now: deadline.addingTimeInterval(-1.5))
-        == "Not answered — connection blocked")
+    #expect(label(.blockedByApp, before: 10) == "Blocks in 9 seconds")
+    #expect(label(.blockedByApp, before: 1.5) == "Time’s up. Blocked.")
+    // VoiceOver hears a time over a minute in words.
+    #expect(UnansweredAlertOutcome.allowedByFilter.countdownLabel(remaining: 95, spokenTime: "1 minute, 35 seconds")
+        == "Allows in 1 minute, 35 seconds")
 }
 
 @Test func theStoredUnansweredPolicyIsCompiledIntoEverySaveUntilItIsChanged() async throws {

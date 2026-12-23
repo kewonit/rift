@@ -13,9 +13,11 @@ extension PromptRequest {
 
     /// The domain the server's name was registered under, like `example.co.uk`
     /// for `www.example.co.uk`.
-    public var registeredDomain: DomainName? {
+    public var registeredDomain: DomainName? { registeredDomain(suffixes: .shared) }
+
+    func registeredDomain(suffixes: PublicSuffixList) -> DomainName? {
         guard direction == .outgoing, let host = endpoint?.hostname else { return nil }
-        return PublicSuffixList.shared.registrableDomain(of: host)
+        return suffixes.registrableDomain(of: host)
     }
 
     /// The name "First connection to …" uses.
