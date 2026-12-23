@@ -11,7 +11,6 @@ struct RuleWorkspaceDragPayload: Hashable, Sendable {
     func itemProvider() -> NSItemProvider {
         let provider = NSItemProvider()
         let data = Data(token.uuidString.utf8)
-        provider.suggestedName = token.uuidString
         provider.registerDataRepresentation(
             forTypeIdentifier: UTType.riftRuleWorkspaceDragToken.identifier,
             visibility: .ownProcess
@@ -20,6 +19,19 @@ struct RuleWorkspaceDragPayload: Hashable, Sendable {
             return nil
         }
         return provider
+    }
+
+    /// Reads the token of a drag. Every row of one drag carries the same
+    /// token, so the first item says which rules are being dragged.
+    @MainActor
+    static func load(from providers: [NSItemProvider], then use: @escaping @MainActor (Self?) -> Void) -> Bool {
+        let type = UTType.riftRuleWorkspaceDragToken.identifier
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) }) else { return false }
+        _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+            let token = data.flatMap { String(data: $0, encoding: .utf8) }.flatMap(UUID.init(uuidString:))
+            Task { @MainActor in use(token.map(Self.init(token:))) }
+        }
+        return true
     }
 }
 
@@ -33,11 +45,18 @@ final class RuleWorkspaceDragRegistry {
 
     static let shared = RuleWorkspaceDragRegistry()
     private var entries: [UUID: Entry] = [:]
+    private var latest: UUID?
     private let lifetime: TimeInterval = 120
     private let maximumEntries = 32
 
+    /// A token for the rules being dragged. The table asks once for each row
+    /// of a drag, and they all get the same token.
     func issue(ruleIDs: Set<UUID>, generation: UInt64, now: Date = Date())
         -> RuleWorkspaceDragPayload {
+        if let latest, let entry = entries[latest], entry.expiresAt > now,
+           entry.generation == generation, entry.ruleIDs == ruleIDs {
+            return RuleWorkspaceDragPayload(token: latest)
+        }
         purge(now: now)
         if entries.count >= maximumEntries,
            let oldest = entries.min(by: { $0.value.expiresAt < $1.value.expiresAt })?.key {
@@ -49,25 +68,15 @@ final class RuleWorkspaceDragRegistry {
             generation: generation,
             expiresAt: now.addingTimeInterval(lifetime)
         )
+        latest = token
         return RuleWorkspaceDragPayload(token: token)
     }
 
-    func consume(
-        _ payloads: [RuleWorkspaceDragPayload],
-        generation: UInt64,
-        now: Date = Date()
-    ) -> Set<UUID>? {
+    func consume(_ payload: RuleWorkspaceDragPayload, generation: UInt64, now: Date = Date()) -> Set<UUID>? {
         purge(now: now)
-        let tokens = payloads.map(\.token)
-        guard !tokens.isEmpty, Set(tokens).count == tokens.count else { return nil }
-        let selected = tokens.compactMap { entries[$0] }
-        guard selected.count == tokens.count,
-              selected.allSatisfy({ $0.generation == generation }) else { return nil }
-        var result: Set<UUID> = []
-        selected.forEach { result.formUnion($0.ruleIDs) }
-        guard !result.isEmpty else { return nil }
-        tokens.forEach { entries.removeValue(forKey: $0) }
-        return result
+        guard let entry = entries.removeValue(forKey: payload.token), entry.generation == generation,
+              !entry.ruleIDs.isEmpty else { return nil }
+        return entry.ruleIDs
     }
 
     private func purge(now: Date) {
@@ -131,6 +140,77 @@ struct RuleWorkspaceDropRequest: Identifiable {
     }
 }
 
+extension RulesWorkspaceController {
+    /// What dragging `row` carries: the selection when the row is part of it.
+    /// Nil when none of those rules can be moved.
+    func dragItem(for row: RuleListRow) -> NSItemProvider? {
+        let isSelected = selection.contains(row.id)
+        guard row.isEditable || isSelected && selectedRows.contains(where: \.isEditable) else { return nil }
+        return RuleWorkspaceDragRegistry.shared
+            .issue(ruleIDs: isSelected ? selection : [row.id], generation: generation)
+            .itemProvider()
+    }
+
+    /// What to ask before moving or copying dropped rules, or nil after
+    /// saying why they can't be.
+    func prepareRuleDrop(
+        _ payload: RuleWorkspaceDragPayload?,
+        target: RuleWorkspaceDropTarget,
+        operation: RuleWorkspaceDropOperation
+    ) -> RuleWorkspaceDropRequest? {
+        guard let payload,
+              let ruleIDs = RuleWorkspaceDragRegistry.shared.consume(payload, generation: generation) else {
+            report(String(localized: "The selected rules changed. Try dragging them again."))
+            return nil
+        }
+        do {
+            let plan = try RuleWorkspaceDropPlan(
+                rules: allRules, selectedRuleIDs: ruleIDs, target: target, operation: operation
+            )
+            return RuleWorkspaceDropRequest(
+                ruleIDs: ruleIDs,
+                target: target,
+                targetName: name(of: target),
+                operation: operation,
+                affectedCount: plan.affectedRuleIDs.count,
+                skippedCount: plan.skippedRuleIDs.count,
+                unchangedCount: plan.unchangedRuleIDs.count,
+                newRuleIDs: operation == .copy ? plan.affectedRuleIDs.map { _ in UUID() } : []
+            )
+        } catch RuleWorkspaceDropError.noEligibleRules {
+            report(String(localized: "Protected and blocklist rules can’t be moved."))
+        } catch RuleWorkspaceDropError.noChanges {
+            report(String(localized: "These rules are already there."))
+        } catch {
+            report(String(localized: "The selected rules changed. Try dragging them again."))
+        }
+        return nil
+    }
+
+    func performRuleDrop(_ request: RuleWorkspaceDropRequest) async {
+        let name = switch (request.operation == .copy, request.target.isGroup) {
+        case (true, true): String(localized: "Copy Rules to Group")
+        case (true, false): String(localized: "Copy Rules to Profile")
+        case (false, true): String(localized: "Move Rules to Group")
+        case (false, false): String(localized: "Move Rules to Profile")
+        }
+        let succeeded = await ruleCommand(name) {
+            try await $0.applyRuleWorkspaceDrop(
+                request.ruleIDs, target: request.target, operation: request.operation,
+                newRuleIDs: request.newRuleIDs, expectedGeneration: $1
+            )
+        }
+        if succeeded { selection = request.resultRuleIDs.intersection(rows.map(\.id)) }
+    }
+
+    private func name(of target: RuleWorkspaceDropTarget) -> String {
+        switch target {
+        case .localGroup(let id): groups.first { $0.id == id }?.name ?? String(localized: "Group")
+        case .profile(let id): profiles.first { $0.id == id }?.name ?? String(localized: "Profile")
+        }
+    }
+}
+
 extension RuleWorkspaceDropTarget {
     var isGroup: Bool {
         if case .localGroup = self { return true }
@@ -174,32 +254,11 @@ private struct RuleWorkspaceDropTargetModifier: ViewModifier {
                 of: [.riftRuleWorkspaceDragToken],
                 isTargeted: isTargeted
             ) { providers in
-                guard providers.count == 1,
-                      providers[0].hasItemConformingToTypeIdentifier(
-                          UTType.riftRuleWorkspaceDragToken.identifier
-                      ),
-                      let tokenValue = providers[0].suggestedName,
-                      let token = UUID(uuidString: tokenValue) else {
-                    return false
+                // Read now: Option can be up again by the time the drag's data arrives.
+                let operation: RuleWorkspaceDropOperation = NSEvent.modifierFlags.contains(.option) ? .copy : .move
+                return RuleWorkspaceDragPayload.load(from: providers) { payload in
+                    pendingDrop = model.prepareRuleDrop(payload, target: target, operation: operation)
                 }
-                guard let ruleIDs = RuleWorkspaceDragRegistry.shared.consume(
-                    [RuleWorkspaceDragPayload(token: token)],
-                    generation: model.generation
-                ) else {
-                    return false
-                }
-                let operation: RuleWorkspaceDropOperation = NSEvent.modifierFlags.contains(.option)
-                    ? .copy
-                    : .move
-                guard let request = model.prepareRuleDrop(
-                    ruleIDs: ruleIDs,
-                    target: target,
-                    operation: operation
-                ) else {
-                    return false
-                }
-                pendingDrop = request
-                return true
             }
     }
 }

@@ -3,24 +3,15 @@ import RiftCore
 import SwiftUI
 
 enum RulesSidebarSelection: Hashable {
-    case filter(RuleListFilter)
+    /// Rules itself, which holds every rule.
+    case all
     case profile(UUID)
     case group(UUID)
     case blocklist(UUID)
 
-    var isFilter: Bool {
-        if case .filter = self { return true }
-        return false
-    }
-
-    var listFilter: RuleListFilter {
-        if case .filter(let filter) = self { return filter }
-        return .all
-    }
-
     var collectionFilter: RuleCollectionFilter {
         switch self {
-        case .filter:
+        case .all:
             .all
         case .profile(let id):
             .profile(id)
@@ -33,7 +24,7 @@ enum RulesSidebarSelection: Hashable {
 
     func includes(_ rule: Rule) -> Bool {
         switch self {
-        case .filter:
+        case .all:
             false
         case .profile(let id):
             rule.profileID == id

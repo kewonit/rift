@@ -147,10 +147,6 @@ enum MonitorFixtureData {
         )
     }()
 
-    static func ruleRows(filter: RuleListFilter, search: String) -> [RuleRowViewValue] {
-        ruleWorkspaceSnapshot.rows(filter: filter, search: search)
-    }
-
     static func decisionBuckets(
         from start: Date,
         to end: Date,

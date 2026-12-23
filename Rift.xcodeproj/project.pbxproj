@@ -59,7 +59,6 @@
 		10000000000000000000010D /* NotificationActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000010D /* NotificationActions.swift */; };
 		10000000000000000000010E /* FilterLivenessMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000010E /* FilterLivenessMonitor.swift */; };
 		10000000000000000000010F /* ConnectionsTableSorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000010F /* ConnectionsTableSorting.swift */; };
-		100000000000000000000110 /* RuleMaintenanceBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000110 /* RuleMaintenanceBar.swift */; };
 		100000000000000000000111 /* QuickAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000111 /* QuickAccess.swift */; };
 		100000000000000000000028 /* ControlPlaneArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000002C /* ControlPlaneArchive.swift */; };
 		100000000000000000000104 /* BlocklistSubscriptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000104 /* BlocklistSubscriptions.swift */; };
@@ -183,6 +182,8 @@
 		1000000000000000000000D3 /* ConnectionsTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D3 /* ConnectionsTable.swift */; };
 		1000000000000000000000FE /* ConnectionLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000FE /* ConnectionLogView.swift */; };
 		1000000000000000000000D4 /* MonitorSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D4 /* MonitorSupport.swift */; };
+		10000000000000000000F100 /* AlertFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000F100 /* AlertFixture.swift */; };
+		10000000000000000000F101 /* RuleFixtureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000F101 /* RuleFixtureHost.swift */; };
 		1000000000000000000000D7 /* FixturePreviewHosts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D7 /* FixturePreviewHosts.swift */; };
 		1000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */; };
 /* End PBXBuildFile section */
@@ -286,7 +287,6 @@
 		20000000000000000000010D /* NotificationActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationActions.swift; sourceTree = "<group>"; };
 		20000000000000000000010E /* FilterLivenessMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterLivenessMonitor.swift; sourceTree = "<group>"; };
 		20000000000000000000010F /* ConnectionsTableSorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsTableSorting.swift; sourceTree = "<group>"; };
-		200000000000000000000110 /* RuleMaintenanceBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleMaintenanceBar.swift; sourceTree = "<group>"; };
 		200000000000000000000111 /* QuickAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickAccess.swift; sourceTree = "<group>"; };
 		20000000000000000000002C /* ControlPlaneArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneArchive.swift; sourceTree = "<group>"; };
 		200000000000000000000104 /* BlocklistSubscriptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlocklistSubscriptions.swift; sourceTree = "<group>"; };
@@ -407,6 +407,8 @@
 		2000000000000000000000D3 /* ConnectionsTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsTable.swift; sourceTree = "<group>"; };
 		2000000000000000000000FE /* ConnectionLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLogView.swift; sourceTree = "<group>"; };
 		2000000000000000000000D4 /* MonitorSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorSupport.swift; sourceTree = "<group>"; };
+		20000000000000000000F100 /* AlertFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertFixture.swift; sourceTree = "<group>"; };
+		20000000000000000000F101 /* RuleFixtureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleFixtureHost.swift; sourceTree = "<group>"; };
 		2000000000000000000000D7 /* FixturePreviewHosts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixturePreviewHosts.swift; sourceTree = "<group>"; };
 		2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneDatabaseOpening.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -524,7 +526,6 @@
 				20000000000000000000010D /* NotificationActions.swift */,
 				20000000000000000000010E /* FilterLivenessMonitor.swift */,
 				20000000000000000000010F /* ConnectionsTableSorting.swift */,
-				200000000000000000000110 /* RuleMaintenanceBar.swift */,
 				200000000000000000000111 /* QuickAccess.swift */,
 				20000000000000000000002C /* ControlPlaneArchive.swift */,
 				200000000000000000000104 /* BlocklistSubscriptions.swift */,
@@ -596,6 +597,8 @@
 				2000000000000000000000D3 /* ConnectionsTable.swift */,
 				2000000000000000000000FE /* ConnectionLogView.swift */,
 				2000000000000000000000D4 /* MonitorSupport.swift */,
+				20000000000000000000F100 /* AlertFixture.swift */,
+				20000000000000000000F101 /* RuleFixtureHost.swift */,
 				2000000000000000000000D7 /* FixturePreviewHosts.swift */,
 				2000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift */,
 			);
@@ -888,7 +891,6 @@
 				10000000000000000000010D /* NotificationActions.swift in Sources */,
 				10000000000000000000010E /* FilterLivenessMonitor.swift in Sources */,
 				10000000000000000000010F /* ConnectionsTableSorting.swift in Sources */,
-				100000000000000000000110 /* RuleMaintenanceBar.swift in Sources */,
 				100000000000000000000111 /* QuickAccess.swift in Sources */,
 				100000000000000000000028 /* ControlPlaneArchive.swift in Sources */,
 				100000000000000000000104 /* BlocklistSubscriptions.swift in Sources */,
@@ -959,6 +961,8 @@
 				1000000000000000000000D3 /* ConnectionsTable.swift in Sources */,
 				1000000000000000000000FE /* ConnectionLogView.swift in Sources */,
 				1000000000000000000000D4 /* MonitorSupport.swift in Sources */,
+				10000000000000000000F100 /* AlertFixture.swift in Sources */,
+				10000000000000000000F101 /* RuleFixtureHost.swift in Sources */,
 				1000000000000000000000D7 /* FixturePreviewHosts.swift in Sources */,
 				1000000000000000000000D8 /* ControlPlaneDatabaseOpening.swift in Sources */,
 			);

@@ -47,7 +47,7 @@ import Testing
     #expect(text.contains("Application identity: Developer ID"))
     #expect(text.contains("Application team identifier: \(DisplaySanitizer.plainText("TEAM000001"))"))
     #expect(text.contains("Helper public-key SHA-256: \(String(repeating: "11", count: 32))"))
-    #expect(text.contains("Destination: example.com"))
+    #expect(text.contains("Server: example.com"))
     #expect(text.contains("Profile ID: \(profileID.uuidString.lowercased())"))
     #expect(text.contains("Group: \(DisplaySanitizer.plainText("Work\nGroup"))"))
     #expect(text.contains("Note: \(DisplaySanitizer.plainText("first\nsecond\u{202E}", maximumScalars: PolicyLimits.maximumNotesScalars))"))

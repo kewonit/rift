@@ -96,7 +96,7 @@ struct RuleInspectorView: View {
         }
         if let source { LabeledContent("Source", value: source) }
         if rule.reviewState != .reviewed { LabeledContent("Review", value: String(localized: "Needs review")) }
-        LabeledContent("Times Used", value: timesUsed)
+        LabeledContent("Times Used", value: row.usage.inWords)
         if let lastUsed { LabeledContent("Last Used", value: lastUsed) }
         if !rule.notes.isEmpty {
             VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
@@ -128,11 +128,6 @@ struct RuleInspectorView: View {
                     .popover(isPresented: $showingServers, arrowEdge: .leading) { RuleServerList(names: names) }
             }
         }
-    }
-
-    private var timesUsed: String {
-        let count = row.usage.lowerBoundCount.formatted()
-        return row.usage.coverage == .complete ? count : String(localized: "At least \(count)")
     }
 
     private var lastUsed: String? {
@@ -307,6 +302,15 @@ struct RuleInspectorPlaceholder: View {
             selectedCount > 1 ? String(localized: "\(selectedCount) Rules Selected") : String(localized: "No Rule Selected"),
             systemImage: "list.bullet.rectangle"
         )
+    }
+}
+
+extension RuleUsageValue {
+    /// "12", or "At least 12" when some history is missing.
+    var inWords: String {
+        let count = lowerBoundCount.formatted()
+        if coverage == .complete { return count }
+        return lowerBoundCount == 0 ? String(localized: "Unknown") : String(localized: "At least \(count)")
     }
 }
 

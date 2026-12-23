@@ -2,103 +2,152 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
-extension RulesWorkspaceTable {
-    func rows(_ node: RuleWorkspaceNode) -> [RuleRowViewValue] {
-        if let row = node.row { return [row] }
-        return node.children?.compactMap(\.row) ?? []
+/// Turns a rule on or off. In a selected row it does the same for the whole
+/// selection.
+struct RuleEnabledCell: View {
+    let row: RuleListRow
+    let model: RulesWorkspaceController
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { model.isEnabled(row) },
+            set: { model.setEnabled($0, model.target(row)) }
+        )) {
+            Text("On")
+        }
+        .labelsHidden()
+        .toggleStyle(.checkbox)
+        // The rules can load again while the mouse button is down. A new
+        // checkbox for another rule can't take the click meant for this one.
+        .id(row.id)
+        .disabled(!row.isEditable)
+        .help(help)
+        .accessibilityLabel("On")
     }
 
-    func canToggle(_ node: RuleWorkspaceNode) -> Bool {
-        let values = rows(node)
-        return !isPreview && !values.isEmpty && values.allSatisfy {
-            !$0.rule.flags.contains(.protected) && !$0.rule.flags.contains(.sourceManaged)
+    private var help: String {
+        if row.isEditable { return "" }
+        if case .blocklist = row.rule.source { return String(localized: "Turn this blocklist on or off in the sidebar.") }
+        return String(localized: "This rule is protected and can’t be turned off.")
+    }
+}
+
+struct RuleAppCell: View {
+    let row: RuleListRow
+    let model: RulesWorkspaceController
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let application = row.application {
+                ApplicationIdentityIcon(
+                    identity: application, fallbackSystemName: "app.dashed", size: 16, artworkStore: model.artworkStore
+                )
+                // A cell shows another app after sorting. A new icon starts
+                // with the cached picture instead of the last app's.
+                .id(application)
+            } else {
+                Image(systemName: "square.grid.2x2")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+            }
+            Text(row.appName).lineLimit(1)
+        }
+        .help(row.appDetail.map { "\(row.appName)\n\($0)" } ?? row.appName)
+        .accessibilityElement(children: .combine)
+        .accessibilityActions { RuleRowActions(row: row, model: model) }
+    }
+}
+
+struct RuleServerCell: View {
+    let row: RuleListRow
+
+    var body: some View {
+        Group {
+            if row.blocklistServers != nil, row.serverNameLength > 0 {
+                // Half a number would be wrong, so the count shows whole or not at all.
+                ViewThatFits(in: .horizontal) {
+                    Text(row.server)
+                    Text(row.server.prefix(row.serverNameLength))
+                }
+            } else {
+                rule
+            }
+        }
+        .lineLimit(1)
+        .help(row.serverDetail)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.server)
+    }
+
+    /// The registered domain is at the end of a name, so a name is cut at the
+    /// start. What follows it, like “and subdomains”, gives way first.
+    private var rule: some View {
+        HStack(spacing: 0) {
+            if row.serverNameLength > 0 {
+                Text(row.server.prefix(row.serverNameLength)).truncationMode(.head).layoutPriority(1)
+            }
+            if row.serverNameLength < row.server.count {
+                // Wide enough for “…”, so it never ends in half a letter.
+                Text(row.server.dropFirst(row.serverNameLength)).truncationMode(.tail).frame(minWidth: 14, alignment: .leading)
+            }
         }
     }
+}
 
-    func enabledSymbol(_ node: RuleWorkspaceNode) -> String {
-        let values = rows(node).map(\.rule.isEnabled)
-        if values.allSatisfy({ $0 }) { return "checkmark" }
-        if values.allSatisfy({ !$0 }) { return "xmark" }
-        return "minus"
-    }
+/// Reads the clock only for a rule that ends, so other rows never update.
+struct RuleStatusCell: View {
+    let row: RuleListRow
+    let model: RulesWorkspaceController
 
-    func enabledColor(_ node: RuleWorkspaceNode) -> Color {
-        switch enabledSymbol(node) {
-        case "checkmark", "xmark": .secondary
-        default: Color(nsColor: .systemOrange)
+    var body: some View {
+        if let end = row.rule.expiresAt {
+            Text(RulePlainLanguage.status(row, now: model.now))
+                .lineLimit(1)
+                .help(end.formatted(date: .complete, time: .shortened))
+        } else {
+            Text(row.value.effectiveState.label).lineLimit(1)
         }
     }
+}
 
-    func enabledLabel(_ node: RuleWorkspaceNode) -> String {
-        switch enabledSymbol(node) {
-        case "checkmark": String(localized: "On")
-        case "xmark": String(localized: "Off")
-        default: String(localized: "Some on")
+/// A date, such as “Yesterday”, or the time if it's today.
+struct RuleDateCell: View {
+    let date: Date?
+    /// What to show without a date. Nil when it isn't known.
+    let missing: String?
+
+    @MainActor private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+
+    var body: some View {
+        if let date {
+            Text(Calendar.current.isDateInToday(date)
+                ? date.formatted(date: .omitted, time: .shortened) : Self.formatter.string(from: date))
+                .lineLimit(1)
+                .help(date.formatted(date: .complete, time: .shortened))
+        } else {
+            RuleOptionalText(text: missing, missing: String(localized: "Unknown"))
         }
     }
+}
 
-    func action(_ node: RuleWorkspaceNode) -> String {
-        node.row?.actionLabel ?? ruleCountLabel(node.ruleIDs.count)
-    }
+/// A dash when there's nothing to show, with words for VoiceOver.
+struct RuleOptionalText: View {
+    let text: String?
+    let missing: String
 
-    func scope(_ node: RuleWorkspaceNode) -> String {
-        uniform(rows(node).map(scope))
-    }
-
-    func scope(_ row: RuleRowViewValue) -> String {
-        let profile = row.rule.profileID.flatMap { id in
-            model.profiles.first { $0.id == id }?.name
-        } ?? String(localized: "All profiles")
-        let group = row.rule.localGroupID.flatMap { id in
-            model.groups.first { $0.id == id }?.name
+    var body: some View {
+        if let text {
+            Text(text).lineLimit(1)
+        } else {
+            Text("—").foregroundStyle(.secondary).accessibilityLabel(missing)
         }
-        return DisplaySanitizer.plainText(group.map { "\(profile) • \($0)" } ?? profile)
-    }
-
-    func source(_ node: RuleWorkspaceNode) -> String {
-        uniform(rows(node).map(source))
-    }
-
-    func source(_ row: RuleRowViewValue) -> String {
-        if row.rule.flags.contains(.protected) { return String(localized: "Protected") }
-        switch row.rule.priority {
-        case .elevatedUser: return String(localized: "Exception")
-        case .blocklistDeny: return String(localized: "Blocklist")
-        case .high: return String(localized: "High priority")
-        case .normal: return String(localized: "Manual")
-        }
-    }
-
-    func usage(_ node: RuleWorkspaceNode) -> String {
-        let values = rows(node)
-        var total = 0
-        for row in values {
-            let next = total.addingReportingOverflow(row.usage.lowerBoundCount)
-            guard !next.overflow else { return "—" }
-            total = next.partialValue
-        }
-        return values.allSatisfy { $0.usage.coverage == .complete } ? String(total) : "≥\(total)"
-    }
-
-    func usageHelp(_ node: RuleWorkspaceNode) -> String {
-        let values = rows(node)
-        if values.allSatisfy({ $0.usage.coverage == .complete }) {
-            return String(localized: "How many times this rule was used in saved history.")
-        }
-        return String(localized: "At least this many. Some history is missing.")
-    }
-
-    func state(_ node: RuleWorkspaceNode) -> String {
-        uniform(rows(node).map(\.effectiveState.label))
-    }
-
-    func ruleCountLabel(_ count: Int) -> String {
-        String(localized: "\(count) rules")
-    }
-
-    func uniform(_ values: [String]) -> String {
-        guard let first = values.first else { return "—" }
-        return values.dropFirst().allSatisfy { $0 == first } ? first : String(localized: "Mixed")
     }
 }
 

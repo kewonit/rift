@@ -433,24 +433,6 @@ final class ControlPlaneController {
     }
     func recordActivePolicy(_ tuple: PolicyTuple) { activePolicyTuple = tuple }
 
-    func ruleRows(filter: RuleListFilter, search: String) async throws -> [RuleRowViewValue] {
-#if DEBUG
-        if isUIFixture { return MonitorFixtureData.ruleRows(filter: filter, search: search) }
-#endif
-        guard let repository,
-              let draft = try await repository.currentConfiguration(),
-              let desired = try await repository.newestDesiredPolicy() else { return [] }
-        let usage = try await repository.ruleUsage(ruleIDs: Set(draft.rules.map(\.id)))
-        return RuleWorkspaceQuery.rows(
-            rules: draft.rules,
-            state: desired.state,
-            generation: desired.tuple.generation,
-            filter: filter,
-            search: search,
-            usage: usage
-        )
-    }
-
     func markFailed() { state = .failed }
     func recordStartupIssue(_ message: String) { startupIssue = message }
     func recordHistoryRecovery(_ recovery: HistoryDatabaseRecovery?) { historyRecovery = recovery }

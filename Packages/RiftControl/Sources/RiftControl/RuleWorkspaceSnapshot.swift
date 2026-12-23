@@ -32,30 +32,6 @@ public struct RuleWorkspaceSnapshot: Sendable {
             usage: usage
         )
     }
-
-    public func rows(
-        filter: RuleListFilter,
-        search: String,
-        searchScope: RuleSearchScope = .all,
-        actionFilter: RuleActionFilter = .all,
-        collection: RuleCollectionFilter = .all,
-        sort: RuleWorkspaceSort = .automatic,
-        now: Date = Date()
-    ) -> [RuleRowViewValue] {
-        RuleWorkspaceQuery.rows(
-            rules: configuration.rules,
-            state: enforcementState,
-            generation: generation,
-            filter: filter,
-            search: search,
-            searchScope: searchScope,
-            actionFilter: actionFilter,
-            collection: collection,
-            sort: sort,
-            context: RuleWorkspaceQueryContext(configuration: configuration, now: now),
-            usage: usage
-        )
-    }
 }
 
 public extension PolicyRepository {

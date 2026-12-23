@@ -56,7 +56,7 @@ Other preview options:
 - `--ui-fixture-monitor` opens preview windows on the external display instead
   of the main one. With `--ui-fixture-float`, they float there, and without an
   external display they don't float at all.
-- `--ui-fixture-min-size` shrinks floating preview windows to the minimum size.
+- `--ui-fixture-min-size` shrinks preview windows to the minimum size.
 - `--ui-fixture-hide` hides the app a few seconds after launch, to measure
   background cost.
 - `--ui-fixture-alert-panel` shows the real alert panel with a 30 second
@@ -113,6 +113,51 @@ Other preview options:
   `problem`, `connecting`, `unreachable`, `allowing`, `at-risk`, `not-current`,
   `silent`, `waiting`, `watch`, `ask`, `block`, `paused` and `setup-question`,
   which also shows the last step of setup.
+
+## Rules page
+
+These options work with `--ui-fixture-page rules`:
+
+- `--ui-fixture-rules <set>` chooses the rules. `everyday` is the default and has
+  a rule in every state and a blocklist with 1,240 servers, `many` has 5,000
+  rules, `few` has only the rules the other previews use, and `none` has no
+  rules.
+- `--ui-fixture-show <filter>` starts with a filter. The filters are `allow`,
+  `block`, `temporary`, `needsReview`, `active`, `expired`, `incoming`, `ask`,
+  `notify`, `hide`, `recentlyChanged`, `recentlyUsed`, `unused` and `redundant`.
+- `--ui-fixture-search <text>` starts with a search.
+- `--ui-fixture-rules-for <app>` lists the rules that can apply to an app, such
+  as `Slack`.
+- `--ui-fixture-collection <kind>` selects the first `profile`, `group` or
+  `blocklist` in the sidebar.
+- `--ui-fixture-precedence` sorts by precedence.
+- `--ui-fixture-select-rules <count>` selects the first rules in the list.
+- `--ui-fixture-delete-rules` asks whether to delete the selected rules.
+- `--ui-fixture-columns all` shows every column, and `default` goes back to the
+  columns shown at first. The choice stays for the next launch.
+- `--ui-fixture-hide-inspector` hides the inspector.
+
+Commands that change rules do nothing in the preview.
+
+To check that a long list stays fast, open 5,000 rules, sort, filter and scroll:
+
+```sh
+open -n .build/DerivedData/Build/Products/Debug/Rift.app --args \
+  --ui-fixture-page rules --ui-fixture-rules many --ui-fixture
+```
+
+The app logs how long it takes to load the rules, and to work out the rows each
+time you sort, filter or search. Read the times with:
+
+```sh
+/usr/bin/log show --last 5m --info --predicate 'category == "rules-table"'
+```
+
+A Debug build on an Apple silicon Mac loads 5,000 rules in about 0.3 seconds,
+off the main thread. It works out the rows in under 30 ms, and shows them in
+about 0.1 seconds.
+
+## Launch arguments
 
 macOS reads launch arguments as `-key value` pairs, and treats a leftover word
 as a document to open, which stops the window from appearing. Put options that
