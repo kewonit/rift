@@ -19,7 +19,7 @@ enum ConnectionsColumns {
         TableColumn("Decision", sortUsing: ConnectionsTableSorting.comparator(.decision)) { node in
             DecisionText(word: node.decisionWord)
         }
-        .width(min: 100, ideal: 104, max: 130)
+        .width(min: 108, ideal: 112, max: 130)
         .customizationID("decision")
         TableColumn("Received", sortUsing: ConnectionsTableSorting.comparator(.received)) { node in
             RiftBytesText(bytes: node.aggregate.bytesInbound, partial: node.aggregate.coverage != .complete)

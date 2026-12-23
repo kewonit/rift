@@ -135,6 +135,20 @@ import Testing
         == "You allowed it when Rift asked. A rule blocks it from now on.")
 }
 
+@Test func aRuleForAPartlyBlockedAppSaysWhatHappensFromNowOn() throws {
+    let rows = [try listRow("one", "a.test"), try listRow("one", "b.test", action: .deny)]
+    let aggregate = MonitorAggregate(rows: rows)
+    func word(_ action: FilterAction?) -> MonitorDecisionWord {
+        MonitorDecisionWord(aggregate: aggregate, coverage: MonitorRuleCoverage(state: .exact, currentAction: action))
+    }
+    #expect(word(.deny) == .nowBlocked)
+    #expect(word(.allow) == .nowAllowed)
+    #expect(word(nil) == .someBlocked)
+    let coverage = MonitorRuleCoverage(state: .exact, currentAction: .deny)
+    #expect(MonitorDecisionSentence.text(rows: rows, aggregate: aggregate, coverage: coverage)
+        == "1 of 2 connections were blocked. A rule blocks them from now on.")
+}
+
 @Test func theInspectorSentenceCoversOneOrMany() throws {
     let rows = [try listRow("one", "a.test"), try listRow("one", "b.test", action: .deny)]
     let none = MonitorRuleCoverage(state: .noRule)

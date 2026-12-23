@@ -28,7 +28,7 @@ public enum MonitorDecisionWord: Sendable, Hashable, CaseIterable {
     var severity: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 
     public init(aggregate: MonitorAggregate, coverage: MonitorRuleCoverage) {
-        if coverage.currentAction == .deny, aggregate.denied == 0 { self = .nowBlocked; return }
+        if coverage.currentAction == .deny, aggregate.denied < aggregate.flowCount { self = .nowBlocked; return }
         if coverage.currentAction == .allow, aggregate.denied > 0 { self = .nowAllowed; return }
         if aggregate.denied > 0 {
             self = aggregate.denied == aggregate.flowCount ? .blocked : .someBlocked
@@ -67,7 +67,10 @@ public enum MonitorDecisionSentence {
         coverage: MonitorRuleCoverage
     ) -> String {
         let past = past(rows: rows, aggregate: aggregate, coverage: coverage)
-        guard let future = future(aggregate: aggregate, coverage: coverage) else { return past }
+        // The first sentence is about "it" when every connection has the same
+        // reason, and counts them otherwise.
+        let isPlural = Set(rows.map(\.event.causeSentence)).count > 1
+        guard let future = future(aggregate: aggregate, coverage: coverage, isPlural: isPlural) else { return past }
         return "\(past) \(future)"
     }
 
@@ -96,12 +99,18 @@ public enum MonitorDecisionSentence {
         return String(localized: "All \(total) connections were allowed.", bundle: .module)
     }
 
-    private static func future(aggregate: MonitorAggregate, coverage: MonitorRuleCoverage) -> String? {
+    private static func future(
+        aggregate: MonitorAggregate,
+        coverage: MonitorRuleCoverage,
+        isPlural: Bool
+    ) -> String? {
         switch coverage.currentAction {
-        case .deny where aggregate.denied == 0:
-            String(localized: "A rule blocks it from now on.", bundle: .module)
+        case .deny where aggregate.denied < aggregate.flowCount:
+            isPlural ? String(localized: "A rule blocks them from now on.", bundle: .module)
+                : String(localized: "A rule blocks it from now on.", bundle: .module)
         case .allow where aggregate.denied > 0:
-            String(localized: "A rule allows it from now on.", bundle: .module)
+            isPlural ? String(localized: "A rule allows them from now on.", bundle: .module)
+                : String(localized: "A rule allows it from now on.", bundle: .module)
         default: nil
         }
     }
