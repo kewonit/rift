@@ -24,7 +24,6 @@ final class ReviewQueueModel {
     private(set) var queue = ReviewQueue(apps: [], unanswered: [])
     private(set) var loaded = false
     private(set) var applying: Set<String> = []
-    var isPresented = false
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var dismissed: [String: Date]
@@ -42,9 +41,6 @@ final class ReviewQueueModel {
     func start(session: AppSession) {
         self.session = session
         guard loop == nil else { return }
-#if DEBUG
-        if session.isUIFixture, FixturePreviewOptions.opensReview { isPresented = true }
-#endif
         loop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(session.isUIFixture ? 1 : 20))
             while !Task.isCancelled {

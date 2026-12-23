@@ -138,11 +138,12 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
     #expect(status.detail == message)
 }
 
-@Test func theMapOnlyInterruptsForThingsThatNeedAttention() {
+@Test func everyPageShowsProblemsAndPausedRulesAndNothingElse() {
     #expect(ProtectionStatus.resolve(ProtectionInputs(lifecycle: .notInstalled)).showsBanner)
     #expect(ProtectionStatus.resolve(ProtectionInputs(lifecycle: .disabled)).showsBanner)
     #expect(!ProtectionStatus.resolve(healthy()).showsBanner)
     #expect(!ProtectionStatus.resolve(healthy(waiting: 1)).showsBanner)
+    #expect(ProtectionStatus.resolve(healthy(mode: .filterOff)).showsBanner)
     #expect(!ProtectionStatus.resolve(ProtectionInputs(isPreview: true)).showsBanner)
 }
 

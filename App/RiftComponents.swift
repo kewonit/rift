@@ -1,5 +1,21 @@
 import AppKit
+import RiftCore
 import SwiftUI
+
+/// Allow and Block for the selected rows, in the toolbar of the pages that
+/// list connections.
+struct RiftDecisionButtons: View {
+    /// Nil when nothing that can be decided is selected.
+    let decide: ((FilterAction) -> Void)?
+
+    var body: some View {
+        ControlGroup {
+            Button("Block") { decide?(.deny) }.help("Block the selected rows")
+            Button("Allow") { decide?(.allow) }.help("Allow the selected rows")
+        }
+        .disabled(decide == nil)
+    }
+}
 
 /// Number formatting shared by every surface.
 enum RiftFormat {
@@ -140,7 +156,7 @@ struct RiftVerticalSplit<Top: View, Bottom: View>: View {
     let minBottom: CGFloat
     @ViewBuilder var top: Top
     @ViewBuilder var bottom: Bottom
-    @AppStorage("riftSplitTopFraction") private var topFraction = 0.5
+    @AppStorage("riftSplitMapFraction") private var topFraction = 0.36
     /// The divider's position during a drag, saved once when it ends.
     @State private var dragFraction: Double?
 

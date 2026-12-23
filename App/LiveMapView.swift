@@ -27,11 +27,12 @@ struct LiveMapView: View {
     }
 
     var body: some View {
-        RiftVerticalSplit(topHidden: mapHidden, minTop: 220, minBottom: 240) {
+        RiftVerticalSplit(topHidden: mapHidden, minTop: 180, minBottom: 260) {
             map
         } bottom: {
             connections
         }
+        .riftPage()
         .inspector(isPresented: inspectorShown) {
             inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
         }
@@ -44,26 +45,6 @@ struct LiveMapView: View {
             } cancel: {
                 feed.pendingRuleRequest = nil
             }
-        }
-        .sheet(isPresented: Binding(
-            get: { session.review.isPresented }, set: { session.review.isPresented = $0 }
-        )) {
-            ReviewView(
-                model: session.review,
-                mode: session.controlPlane.currentMode,
-                keepsHistory: session.controlPlane.persistentHistoryEnabled,
-                artworkStore: session.applicationArtwork,
-                showOnMap: { app in
-                    session.review.isPresented = false
-                    let name = MonitorQuery.identityLabel(app.identity).replacingOccurrences(of: "\"", with: "")
-                    feed.query.search = "app:\"\(name)\""
-                    feed.query.decision = .unresolved
-                },
-                switchToAskMe: {
-                    session.review.isPresented = false
-                    Task { _ = try? await session.controlPlane.setEffectiveMode(.alert) }
-                }
-            )
         }
         .onChange(of: session.controlPlane.ruleChanges.revision) { _, _ in
             feed.requestPresentationRefresh()
@@ -98,8 +79,9 @@ struct LiveMapView: View {
         }
 #endif
         .animation(reduceMotion ? nil : RiftDesign.Motion.enter(), value: showingTimeline)
+        .searchable(text: $feed.query.search, placement: .toolbar, prompt: "Search")
+        .searchFocused($searchFocused)
         .toolbar { toolbar }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .task { start() }
         .modifier(ActivityRefreshSignal(controller: session.controlPlane, changed: { feed.scheduleReload() }))
         .onChange(of: session.controlPlane.persistentHistoryEnabled) { _, _ in feed.historyPreferenceChanged() }
@@ -149,7 +131,6 @@ struct LiveMapView: View {
             fitRequest: mapFitRequest,
             onReady: signalFixtureReadiness
         )
-        .overlay(alignment: .top) { attentionBanner }
     }
 
     private var connections: some View {
@@ -170,8 +151,7 @@ struct LiveMapView: View {
                 feed: feed,
                 artworkStore: session.applicationArtwork,
                 mapHidden: mapHidden,
-                toggleMap: { mapHidden.toggle() },
-                searchFocus: $searchFocused
+                toggleMap: { mapHidden.toggle() }
             )
         }
     }
@@ -215,50 +195,6 @@ struct LiveMapView: View {
         }
     }
 
-    private var attentionBanner: some View {
-        VStack(spacing: RiftDesign.Spacing.s) {
-            statusBanner
-            reviewBanner
-        }
-    }
-
-    /// Offers the Review sheet while something is left to decide.
-    @ViewBuilder
-    private var reviewBanner: some View {
-        let review = session.review
-        if review.count > 0, !review.isPresented {
-            RiftBanner(message: ReviewBannerCopy.message(review.queue), detail: nil, tone: .info) {
-                Button("Review") { review.isPresented = true }
-                    .controlSize(.small)
-            }
-            .frame(maxWidth: 480)
-            .riftPanel(cornerRadius: RiftDesign.Radius.card)
-            .padding(.top, session.protectionStatus.showsBanner ? 0 : RiftDesign.Spacing.m)
-            .transition(RiftDesign.Motion.slide(fromY: -RiftDesign.Motion.travel, reduceMotion: reduceMotion))
-        }
-    }
-
-    @ViewBuilder
-    private var statusBanner: some View {
-        let status = session.protectionStatus
-        if status.showsBanner {
-            RiftBanner(
-                message: status.title,
-                detail: status.detail,
-                tone: status.tone == .attention ? .warning : .info
-            ) {
-                if let action = status.action {
-                    Button(action.title) { perform(action) }
-                        .controlSize(.small)
-                }
-            }
-            .frame(maxWidth: 480)
-            .riftPanel(cornerRadius: RiftDesign.Radius.card)
-            .padding(.top, RiftDesign.Spacing.m)
-            .transition(RiftDesign.Motion.slide(fromY: -RiftDesign.Motion.travel, reduceMotion: reduceMotion))
-        }
-    }
-
     private var mapCommands: MapCommandActions {
         let selected = feed.selectedNode
         return MapCommandActions(
@@ -279,18 +215,15 @@ struct LiveMapView: View {
         )
     }
 
-    private func perform(_ action: ProtectionStatus.Action) {
-        switch action {
-        case .openSystemSettings: session.lifecycle?.openSystemSettings()
-        case .resumeRules: session.resumeRules()
-        case .setUp, .showStatus, .reviewWaiting: session.destination = .health
-        }
-    }
-
     // MARK: Toolbar
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            RiftDecisionButtons(decide: feed.selectedNode.flatMap { node in
+                feed.canDecide(node) ? { feed.requestRule($0, for: node) } : nil
+            })
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
                 Picker("Map Style", selection: $mapStyle) {

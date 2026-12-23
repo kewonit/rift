@@ -21,6 +21,7 @@ struct RiftApp: App {
         .commands {
             if let session = startup.session {
                 RiftNavigationCommands(session: session)
+                RuleFileCommands()
                 RuleWorkspaceCommands(session: session)
             }
             MapCommands()

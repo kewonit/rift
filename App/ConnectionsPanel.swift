@@ -9,7 +9,6 @@ struct ConnectionsPanel: View {
     let artworkStore: ApplicationArtworkStore
     let mapHidden: Bool
     let toggleMap: () -> Void
-    var searchFocus: FocusState<Bool>.Binding
     @AppStorage("connectionsLogShown") private var showsLog = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -48,8 +47,6 @@ struct ConnectionsPanel: View {
                 .accessibilityAddTraits(.isHeader)
                 ConnectionFilterBar(feed: feed, showsLog: showsLog)
                 if feed.loading { ProgressView().controlSize(.small) }
-                RiftSearchField(prompt: "Search apps and destinations", text: $feed.query.search, focus: searchFocus)
-                    .help("Narrow with app:, host:, domain:, ip:, port:, proto:, country:, decision: (allowed, blocked, timedout), or direction:")
                 Button { showsLog.toggle() } label: {
                     Label(
                         showsLog ? "Show Groups" : "Show Log",

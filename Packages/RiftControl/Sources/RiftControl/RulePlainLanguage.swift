@@ -3,6 +3,27 @@ import RiftCore
 
 /// Describes rule changes in the words someone would use themselves.
 public enum RulePlainLanguage {
+    /// What a rule covers, for a table cell or a sentence: “slack.com and
+    /// subdomains”, “198.51.100.7” or “Any server”.
+    public static func server(_ rule: Rule) -> String {
+        if case .blocklist = rule.source { return String(localized: "Servers in the blocklist", bundle: .module) }
+        return server(rule.destination)
+    }
+
+    public static func server(_ destination: DestinationCondition) -> String {
+        switch destination {
+        case .ipSet(let values):
+            values.map(\.description).joined(separator: ", ")
+        case .exactHostnameSet(let values):
+            values.map(\.ascii).joined(separator: ", ")
+        case .domainSet(let values):
+            String(localized: "\(values.map(\.ascii).joined(separator: ", ")) and subdomains", bundle: .module,
+                   comment: "A domain and every name under it, such as “slack.com and subdomains”")
+        case .endpointClass(let value): RuleWorkspacePresentation.endpointClass(value)
+        case .anyEndpoint: String(localized: "Any server", bundle: .module)
+        }
+    }
+
     public static func change(
         action: FilterAction,
         application: String,

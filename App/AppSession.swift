@@ -143,16 +143,23 @@ final class AppSession {
         }
     }
 
-    func resumeRules() {
+    func resumeRules() { setMode(PausedModeMemory.resumeMode) }
+
+    /// Changes the mode from any page, and says so only when it doesn't work
+    /// or needs attention. The mode button already shows a change that did.
+    func setMode(_ mode: OperationMode) {
         guard !isUIFixture else { return }
         let results = controlPlane.actionResults
-        let mode = PausedModeMemory.resumeMode
+        if mode == .filterOff { PausedModeMemory.remember(controlPlane.currentMode) }
         Task { @MainActor in
             do {
-                _ = try await controlPlane.setEffectiveMode(mode)
-                results.post(String(localized: "Rules are back on, using \(mode.displayName)."))
+                let result = try await controlPlane.setEffectiveMode(mode)
+                if result.requiresAttention { results.post(result.message, tone: .pending) }
             } catch {
-                results.post(String(localized: "Couldn’t turn rules back on. Try again."), tone: .failure)
+                results.post(
+                    ConfigurationLock.message(for: error) ?? String(localized: "Couldn’t change the mode. Try again."),
+                    tone: .failure
+                )
             }
         }
     }

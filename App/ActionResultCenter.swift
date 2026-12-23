@@ -52,48 +52,29 @@ final class ActionResultCenter {
     }
 }
 
-/// Shows the last action's result above everything else in the main window.
-struct ActionResultBanner: View {
+/// Shows the last action's result in one line at the bottom of the window.
+struct ActionResultBar: View {
     @Bindable var session: AppSession
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var controller: ControlPlaneController { session.controlPlane }
     private var center: ActionResultCenter { controller.actionResults }
 
     var body: some View {
-        ZStack {
-            if let result = center.current {
-                RiftBanner(message: result.message, tone: tone(result)) {
-                    if result.offersUndo, controller.canUndoRuleChange {
-                        Button(controller.ruleChanges.isRedo ? "Redo" : "Undo") { session.undoRuleChange() }
-                            .controlSize(.small)
-                    }
-                    if !result.ruleIDs.isEmpty {
-                        Button("View Rule") { viewRules(result.ruleIDs) }
-                            .controlSize(.small)
-                    }
-                    Button { center.dismiss() } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Dismiss")
+        if let result = center.current {
+            Divider()
+            RiftMessageBar(message: result.message, kind: result.tone == .success ? .information : .problem) {
+                if result.offersUndo, controller.canUndoRuleChange {
+                    Button(controller.ruleChanges.isRedo ? "Redo" : "Undo") { session.undoRuleChange() }
                 }
-                .frame(maxWidth: 560)
-                .riftPanel(cornerRadius: RiftDesign.Radius.card)
-                .padding(.bottom, RiftDesign.Spacing.l)
-                .transition(RiftDesign.Motion.slide(fromY: RiftDesign.Motion.travel, reduceMotion: reduceMotion))
-                .id(result.id)
+                if !result.ruleIDs.isEmpty {
+                    Button("Show Rule") { showRules(result.ruleIDs) }
+                }
+                Button("Dismiss", action: center.dismiss)
             }
         }
     }
 
-    private func tone(_ result: ActionResultCenter.Result) -> RiftBannerTone {
-        switch result.tone {
-        case .success: .info
-        case .pending: .warning
-        case .failure: .error
-        }
-    }
-
-    private func viewRules(_ ids: Set<UUID>) {
+    private func showRules(_ ids: Set<UUID>) {
         session.requestedRuleIDs = ids
         session.destination = .rules
         center.dismiss()

@@ -67,6 +67,7 @@ struct RiftHealthView: View {
             }
         }
         .formStyle(.grouped)
+        .riftPage()
         .navigationTitle("Status")
         .animation(reduceMotion ? nil : RiftDesign.Motion.enter(), value: showsSetupChoice)
         .task(id: session.controlPlane.ruleChanges.revision) {

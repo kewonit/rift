@@ -18,6 +18,10 @@ public enum DisplaySanitizer {
         if body.count >= 2, body.first == isolateStart, body.last == isolateEnd {
             body = body.dropFirst().dropLast()
         }
+        // Some apps, such as WhatsApp, start their name with an invisible
+        // direction mark. At either end it changes nothing, so drop it.
+        while let first = body.first, isDirectionMark(first) { body = body.dropFirst() }
+        while let last = body.last, isDirectionMark(last) { body = body.dropLast() }
         for scalar in body {
             guard count < limit else { break }
             if scalar.properties.isBidiControl || scalar.value < 0x20 || scalar.value == 0x7F {
@@ -29,5 +33,11 @@ public enum DisplaySanitizer {
         }
         scalars.append(isolateEnd)
         return String(scalars)
+    }
+
+    /// The marks that only hint at direction. The controls that reorder text,
+    /// such as overrides and embeddings, are never dropped quietly.
+    private static func isDirectionMark(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value == 0x200E || scalar.value == 0x200F || scalar.value == 0x061C
     }
 }

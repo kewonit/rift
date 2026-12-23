@@ -3,6 +3,7 @@ import SwiftUI
 
 enum AppDestination: String, CaseIterable, Identifiable, Hashable {
     case liveMap
+    case review
     case rules
     case health
 
@@ -11,6 +12,7 @@ enum AppDestination: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .liveMap: String(localized: "Map")
+        case .review: String(localized: "Review")
         case .rules: String(localized: "Rules")
         case .health: String(localized: "Status")
         }
@@ -18,9 +20,10 @@ enum AppDestination: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
-        case .liveMap: "globe.americas.fill"
-        case .rules: "list.bullet.rectangle"
-        case .health: "checkmark.shield"
+        case .liveMap: "map"
+        case .review: "tray"
+        case .rules: "list.bullet"
+        case .health: "shield"
         }
     }
 
@@ -30,6 +33,7 @@ enum AppDestination: String, CaseIterable, Identifiable, Hashable {
         switch value {
         // Activity now lives in the Map page's connection table.
         case "map", "live-map", "activity": self = .liveMap
+        case "review": self = .review
         case "rules": self = .rules
         case "health", "status": self = .health
         default: return nil
@@ -70,16 +74,15 @@ struct RiftWorkspaceView: View {
 
     private var sidebarSelection: Binding<AppSidebarItem> {
         Binding {
-            switch session.destination {
-            case .liveMap: .map
-            case .health: .status
-            case .rules: .rules(rules.sidebarSelection)
-            }
+            guard session.destination == .rules else { return .page(session.destination) }
+            return rules.sidebarSelection.isFilter ? .page(.rules) : .collection(rules.sidebarSelection)
         } set: { item in
             switch item {
-            case .map: session.destination = .liveMap
-            case .status: session.destination = .health
-            case .rules(let selection):
+            case .page(let page):
+                // Coming from a profile, group or blocklist, Rules shows every rule.
+                if page == .rules, !rules.sidebarSelection.isFilter { rules.sidebarSelection = .filter(.all) }
+                session.destination = page
+            case .collection(let selection):
                 rules.sidebarSelection = selection
                 session.destination = .rules
             }
@@ -88,14 +91,20 @@ struct RiftWorkspaceView: View {
 
     var body: some View {
         NavigationSplitView {
-            RiftSidebarView(model: rules, selection: sidebarSelection, isPreview: session.isUIFixture)
-                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
+            RiftSidebarView(
+                model: rules, reviewCount: session.review.count,
+                selection: sidebarSelection, isPreview: session.isUIFixture
+            )
+            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
         } detail: {
             destinationView
-                .overlay(alignment: .bottom) { ActionResultBanner(session: session) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { ModePicker(session: session) }
+                }
+                .environment(session)
         }
-        // Wide enough for both tables' columns with the sidebar and inspector open.
-        .frame(minWidth: 1_160, minHeight: 600)
+        .frame(minWidth: 1_000, minHeight: 600)
         .onOpenURL { url in
             let target = (url.host ?? url.pathComponents.dropFirst().first)?.lowercased()
             if url.scheme?.lowercased() == "rift", target == "settings" {
@@ -131,6 +140,8 @@ struct RiftWorkspaceView: View {
         switch session.destination {
         case .liveMap:
             LiveMapView(session: session)
+        case .review:
+            ReviewView(session: session)
         case .rules:
             RulesWorkspaceView(
                 requestedSelection: Binding(

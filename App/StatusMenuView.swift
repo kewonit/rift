@@ -342,8 +342,7 @@ struct StatusMenuView: View {
     }
 
     private func openReview() {
-        session.destination = .liveMap
-        session.review.isPresented = true
+        session.destination = .review
         showMainWindow()
     }
 

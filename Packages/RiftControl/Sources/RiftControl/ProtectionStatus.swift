@@ -66,7 +66,7 @@ public struct ProtectionInputs: Sendable, Equatable {
 }
 
 /// The single answer to "what is Rift doing right now?", shared by the Status
-/// page, the menu-bar panel and the Map banner so they can't disagree.
+/// page, the menu bar and the main window so they can't disagree.
 /// `riftctl status` prints it too, so its words come from `RiftLocale.bundle`.
 public struct ProtectionStatus: Sendable, Equatable {
     public enum State: Sendable, Equatable {
@@ -131,10 +131,11 @@ public struct ProtectionStatus: Sendable, Equatable {
     public let action: Action?
     public let symbolName: String
 
-    /// Whether the Map should show this state, because it needs a decision or
-    /// changes what the person can rely on.
+    /// Whether every page should show this state, because something is wrong
+    /// or the person's rules aren't being used.
     public var showsBanner: Bool {
         switch state {
+        case .active(.filterOff): true
         case .preview, .checking, .settingUp, .connecting, .waiting, .active: false
         default: true
         }

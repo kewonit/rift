@@ -43,8 +43,6 @@ struct RulesWorkspaceView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            bar
-            Divider()
             banners
             if model.errorMessage == nil {
                 RulesWorkspaceTable(
@@ -86,7 +84,6 @@ struct RulesWorkspaceView: View {
             .padding(8)
             .background(.orange.opacity(0.18))
         }
-        ConfigurationLockBanner()
         if case .group(let id) = model.sidebarSelection {
             RuleGroupSubscriptionBanner(
                 groupID: id, generation: model.generation,
@@ -116,7 +113,7 @@ struct RulesWorkspaceView: View {
             .onChange(of: model.controlPlane.activePolicyTuple) { _, _ in
                 Task { await model.reload() }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .riftPage()
             .inspector(isPresented: $showingInspector) {
                 inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 360)
             }
@@ -126,6 +123,14 @@ struct RulesWorkspaceView: View {
                 guard !isPreview, !model.historyCommandIsRunning, model.eligibleSelectionCount > 0 else { return }
                 showingDeleteConfirmation = true
             }
+            .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
+            .searchFocused($searchFocused)
+            .focusedSceneValue(\.rulePage, isPreview ? nil : RulePageActions(
+                newRule: { showingEditor = true },
+                importRules: { Task { await model.chooseRulesToImport() } },
+                exportRules: model.exportableSelectionCount == 0 ? nil : { Task { await model.exportSelected() } },
+                subscribe: { showingSubscribe = true }
+            ))
             .toolbar { toolbarItems }
     }
 
@@ -283,23 +288,6 @@ struct RulesWorkspaceView: View {
     private var importTitle: String {
         let count = model.pendingImport?.plan.rules.count ?? 0
         return String(localized: "Import \(count) rules?")
-    }
-
-    private var bar: some View {
-        HStack(spacing: RiftDesign.Spacing.m) {
-            HStack(alignment: .firstTextBaseline, spacing: RiftDesign.Spacing.xs + 2) {
-                Text("Rules").font(.headline)
-                if !model.rows.isEmpty {
-                    Text(RiftFormat.count(model.rows.count))
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 0)
-            RiftSearchField(prompt: "Search rules", text: $model.search, focus: $searchFocused)
-        }
-        .padding(.horizontal, RiftDesign.Spacing.m)
-        .padding(.vertical, RiftDesign.Spacing.s)
     }
 
     private var deleteMessage: String {

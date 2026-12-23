@@ -17,9 +17,8 @@ enum QuickAccess {
         menu.addItem(DockMenuItem(String(localized: "Map")) { open("map") })
         menu.addItem(DockMenuItem(String(localized: "Rules")) { open("rules") })
         let count = review.count
-        menu.addItem(DockMenuItem(count > 0 ? String(localized: "Review (\(count))…") : String(localized: "Review…")) {
-            review.isPresented = true
-            open("map")
+        menu.addItem(DockMenuItem(count > 0 ? String(localized: "Review (\(count))") : String(localized: "Review")) {
+            open("review")
         })
         menu.addItem(.separator())
         menu.addItem(DockMenuItem(String(localized: "Settings…")) { open("settings") })

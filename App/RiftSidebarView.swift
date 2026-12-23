@@ -8,6 +8,11 @@ enum RulesSidebarSelection: Hashable {
     case group(UUID)
     case blocklist(UUID)
 
+    var isFilter: Bool {
+        if case .filter = self { return true }
+        return false
+    }
+
     var listFilter: RuleListFilter {
         if case .filter(let filter) = self { return filter }
         return .all
@@ -42,14 +47,15 @@ enum RulesSidebarSelection: Hashable {
 
 /// One row of the app sidebar.
 enum AppSidebarItem: Hashable {
-    case map
-    case status
-    case rules(RulesSidebarSelection)
+    case page(AppDestination)
+    /// The rules in one profile, group or blocklist.
+    case collection(RulesSidebarSelection)
 }
 
-/// The app sidebar: the pages, then rules and what they're organized into.
+/// The app sidebar: the pages, then what rules are organized into.
 struct RiftSidebarView: View {
     @Bindable var model: RulesWorkspaceController
+    let reviewCount: Int
     @Binding var selection: AppSidebarItem
     let isPreview: Bool
     @State private var editor: RuleDefinitionEditor?
@@ -58,81 +64,43 @@ struct RiftSidebarView: View {
     @State private var activeDropTarget: RulesSidebarSelection?
     @State private var showingBlocklistImport = false
 
-    private func emptyHint(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .selectionDisabled()
-    }
-
     var body: some View {
         List(selection: $selection) {
             Section {
-                Label(AppDestination.liveMap.title, systemImage: "map").tag(AppSidebarItem.map)
-                Label(AppDestination.health.title, systemImage: "shield").tag(AppSidebarItem.status)
-            }
-            .listItemTint(.monochrome)
-            Section("Rules") {
-                ForEach(RuleListFilter.allCases) { filter in
-                    Label(filter.title, systemImage: symbol(filter))
-                        .tag(AppSidebarItem.rules(.filter(filter)))
+                ForEach(AppDestination.allCases) { page in
+                    Label(page.title, systemImage: page.symbol)
+                        .badge(page == .review ? reviewCount : 0)
+                        .tag(AppSidebarItem.page(page))
                 }
             }
-            .listItemTint(.monochrome)
             // These sections wait for the first load. Filling them while the
             // sidebar does its first layout made AppKit warn about reentrancy.
             if model.hasLoaded {
-                Section("Profiles") {
+                Section {
                     ForEach(model.profiles) { profile in profileRow(profile) }
-                    if model.profiles.isEmpty {
-                        emptyHint("Rule sets, like Home and Work.")
-                    }
+                } header: {
+                    header("Profiles", add: "New Profile") { editor = .newProfile }
                 }
-                .listItemTint(.monochrome)
-                Section("Groups") {
+                Section {
                     ForEach(model.groups) { group in groupRow(group) }
-                    if model.groups.isEmpty {
-                        emptyHint("Turn rules on and off together.")
-                    }
+                } header: {
+                    header("Groups", add: "New Group") { editor = .newGroup }
                 }
-                .listItemTint(.monochrome)
-                Section("Blocklists") {
+                Section {
                     ForEach(model.blocklists) { source in blocklistRow(source) }
-                    if model.blocklists.isEmpty {
-                        emptyHint("Block many sites from a file.")
-                    }
+                } header: {
+                    header("Blocklists", add: "Import Blocklist") { showingBlocklistImport = true }
                 }
-                .listItemTint(.monochrome)
             }
         }
         .listStyle(.sidebar)
         .task { await model.reload() }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 8) {
-                Menu {
-                    Button("New Profile…") { editor = .newProfile }
-                    Button("New Group…") { editor = .newGroup }
-                    Button("Add macOS Services Group") { Task { await model.addMacOSServicesGroup() } }
-                        .help("Adds a group that lets Apple’s own system services reach Apple’s servers, so Ask and Block Unless Allowed don’t interrupt iCloud, updates or certificate checks")
-                    Divider()
-                    Button("Import Blocklist…") { showingBlocklistImport = true }
-                } label: {
-                    Label("Add", systemImage: "plus")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .disabled(isPreview)
-                Spacer()
-                Label(policyState, systemImage: policyStateSymbol)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("Whether the filter is using your latest rules")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(.bar)
-        }
+        .focusedSceneValue(\.organizeRules, isPreview ? nil : RuleOrganizationActions(
+            newProfile: { editor = .newProfile },
+            newGroup: { editor = .newGroup },
+            addMacOSServicesGroup: { Task { await model.addMacOSServicesGroup() } },
+            importBlocklist: { showingBlocklistImport = true }
+        ))
         .sheet(item: $editor) { value in
             RuleDefinitionEditorSheet(editor: value) { name, note, mode in
                 switch value {
@@ -187,6 +155,20 @@ struct RiftSidebarView: View {
         }
     }
 
+    private func header(
+        _ title: LocalizedStringKey, add label: LocalizedStringKey, action: @escaping () -> Void
+    ) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Button(label, systemImage: "plus", action: action)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(label)
+                .disabled(isPreview)
+        }
+    }
+
     private func rowCheckbox(isOn: Bool, label: String, set: @escaping (Bool) -> Void) -> some View {
         Toggle(label, isOn: Binding(get: { isOn }, set: set))
             .labelsHidden()
@@ -208,7 +190,7 @@ struct RiftSidebarView: View {
                 Task { await model.activateProfile(on ? profile.id : nil) }
             }
         }
-        .tag(AppSidebarItem.rules(.profile(profile.id)))
+        .tag(AppSidebarItem.collection(.profile(profile.id)))
         .contextMenu {
             Button(model.activeProfileID == profile.id ? "Deactivate" : "Activate") {
                 Task { await model.activateProfile(model.activeProfileID == profile.id ? nil : profile.id) }
@@ -243,7 +225,7 @@ struct RiftSidebarView: View {
                 Task { await model.setGroup(group.id, enabled: on) }
             }
         }
-        .tag(AppSidebarItem.rules(.group(group.id)))
+        .tag(AppSidebarItem.collection(.group(group.id)))
         .contextMenu {
             Button(group.isEnabled ? "Disable" : "Enable") {
                 Task { await model.setGroup(group.id, enabled: !group.isEnabled) }
@@ -282,7 +264,7 @@ struct RiftSidebarView: View {
                 Task { await model.setBlocklist(source.id, enabled: on) }
             }
         }
-        .tag(AppSidebarItem.rules(.blocklist(source.id)))
+        .tag(AppSidebarItem.collection(.blocklist(source.id)))
         .contextMenu {
             Button(source.status == .active ? "Disable" : "Enable") {
                 Task { await model.setBlocklist(source.id, enabled: source.status != .active) }
@@ -352,38 +334,7 @@ struct RiftSidebarView: View {
         }
     }
 
-    private var policyState: String {
-        switch model.enforcementState {
-        case .savedPendingEnforcement: String(localized: "Rules pending")
-        case .persistedPendingProvider: String(localized: "Rules pending")
-        case .enforced: String(localized: "Rules active")
-        case .applyFailed: String(localized: "Rules not applied")
-        }
-    }
-
-    private var policyStateSymbol: String {
-        model.enforcementState == .enforced ? "checkmark.shield" : "exclamationmark.shield"
-    }
-
-    private func symbol(_ filter: RuleListFilter) -> String {
-        switch filter {
-        case .all: "list.bullet"
-        case .active: "checkmark"
-        case .denied: "hand.raised"
-        case .recentlyModified: "pencil"
-        case .recentlyUsed: "clock"
-        case .temporary: "hourglass"
-        case .expired: "hourglass.bottomhalf.filled"
-        case .incoming: "arrow.down.left"
-        case .unused: "moon.zzz"
-        case .redundant: "square.on.square"
-        case .unreviewed: "tray"
-        }
-    }
-
     private func display(_ value: String) -> String { DisplaySanitizer.plainText(value) }
-
-
 }
 
 enum RuleDefinitionEditor: Identifiable {

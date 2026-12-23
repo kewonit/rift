@@ -138,6 +138,20 @@
 		1000000000000000000000C8 /* MonitorFixtureStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C8 /* MonitorFixtureStream.swift */; };
 		100000000000000000000400 /* RiftAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000400 /* RiftAccessibility.swift */; };
 		100000000000000000000401 /* ConnectionAlertAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000401 /* ConnectionAlertAccessibility.swift */; };
+		100000000000000000000A00 /* RiftMessageBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A00 /* RiftMessageBar.swift */; };
+		100000000000000000000A01 /* ModePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A01 /* ModePicker.swift */; };
+		100000000000000000000A02 /* ConnectionAlertAnswer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A02 /* ConnectionAlertAnswer.swift */; };
+		100000000000000000000A03 /* ConnectionAlertControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A03 /* ConnectionAlertControls.swift */; };
+		100000000000000000000A04 /* RulesWorkspaceColumns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A04 /* RulesWorkspaceColumns.swift */; };
+		100000000000000000000A05 /* RulesWorkspaceToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A05 /* RulesWorkspaceToolbar.swift */; };
+		100000000000000000000A06 /* RuleEditorForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A06 /* RuleEditorForm.swift */; };
+		100000000000000000000A07 /* RuleEditorSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A07 /* RuleEditorSummary.swift */; };
+		100000000000000000000A08 /* RiftTimelineSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A08 /* RiftTimelineSelection.swift */; };
+		100000000000000000000A09 /* ConnectionsColumns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A09 /* ConnectionsColumns.swift */; };
+		100000000000000000000A0A /* ReviewTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A0A /* ReviewTable.swift */; };
+		100000000000000000000A0B /* StatusMenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A0B /* StatusMenuModel.swift */; };
+		100000000000000000000A0C /* StatusMenuActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A0C /* StatusMenuActions.swift */; };
+		100000000000000000000A0D /* StatusFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000A0D /* StatusFacts.swift */; };
 		1000000000000000000000C9 /* RiftComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000C9 /* RiftComponents.swift */; };
 		1000000000000000000000CA /* MonitorFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CA /* MonitorFeed.swift */; };
 		1000000000000000000000EC /* MapCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000EC /* MapCommands.swift */; };
@@ -356,6 +370,20 @@
 		2000000000000000000000C8 /* MonitorFixtureStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorFixtureStream.swift; sourceTree = "<group>"; };
 		200000000000000000000400 /* RiftAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiftAccessibility.swift; sourceTree = "<group>"; };
 		200000000000000000000401 /* ConnectionAlertAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertAccessibility.swift; sourceTree = "<group>"; };
+		200000000000000000000A00 /* RiftMessageBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiftMessageBar.swift; sourceTree = "<group>"; };
+		200000000000000000000A01 /* ModePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModePicker.swift; sourceTree = "<group>"; };
+		200000000000000000000A02 /* ConnectionAlertAnswer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertAnswer.swift; sourceTree = "<group>"; };
+		200000000000000000000A03 /* ConnectionAlertControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAlertControls.swift; sourceTree = "<group>"; };
+		200000000000000000000A04 /* RulesWorkspaceColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWorkspaceColumns.swift; sourceTree = "<group>"; };
+		200000000000000000000A05 /* RulesWorkspaceToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWorkspaceToolbar.swift; sourceTree = "<group>"; };
+		200000000000000000000A06 /* RuleEditorForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEditorForm.swift; sourceTree = "<group>"; };
+		200000000000000000000A07 /* RuleEditorSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEditorSummary.swift; sourceTree = "<group>"; };
+		200000000000000000000A08 /* RiftTimelineSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiftTimelineSelection.swift; sourceTree = "<group>"; };
+		200000000000000000000A09 /* ConnectionsColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsColumns.swift; sourceTree = "<group>"; };
+		200000000000000000000A0A /* ReviewTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTable.swift; sourceTree = "<group>"; };
+		200000000000000000000A0B /* StatusMenuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuModel.swift; sourceTree = "<group>"; };
+		200000000000000000000A0C /* StatusMenuActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuActions.swift; sourceTree = "<group>"; };
+		200000000000000000000A0D /* StatusFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusFacts.swift; sourceTree = "<group>"; };
 		2000000000000000000000C9 /* RiftComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiftComponents.swift; sourceTree = "<group>"; };
 		2000000000000000000000CA /* MonitorFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorFeed.swift; sourceTree = "<group>"; };
 		2000000000000000000000EC /* MapCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCommands.swift; sourceTree = "<group>"; };
@@ -539,6 +567,20 @@
 				2000000000000000000000C8 /* MonitorFixtureStream.swift */,
 				200000000000000000000400 /* RiftAccessibility.swift */,
 				200000000000000000000401 /* ConnectionAlertAccessibility.swift */,
+				200000000000000000000A00 /* RiftMessageBar.swift */,
+				200000000000000000000A01 /* ModePicker.swift */,
+				200000000000000000000A02 /* ConnectionAlertAnswer.swift */,
+				200000000000000000000A03 /* ConnectionAlertControls.swift */,
+				200000000000000000000A04 /* RulesWorkspaceColumns.swift */,
+				200000000000000000000A05 /* RulesWorkspaceToolbar.swift */,
+				200000000000000000000A06 /* RuleEditorForm.swift */,
+				200000000000000000000A07 /* RuleEditorSummary.swift */,
+				200000000000000000000A08 /* RiftTimelineSelection.swift */,
+				200000000000000000000A09 /* ConnectionsColumns.swift */,
+				200000000000000000000A0A /* ReviewTable.swift */,
+				200000000000000000000A0B /* StatusMenuModel.swift */,
+				200000000000000000000A0C /* StatusMenuActions.swift */,
+				200000000000000000000A0D /* StatusFacts.swift */,
 				2000000000000000000000C9 /* RiftComponents.swift */,
 				2000000000000000000000CA /* MonitorFeed.swift */,
 				2000000000000000000000EC /* MapCommands.swift */,
@@ -897,6 +939,20 @@
 				1000000000000000000000C8 /* MonitorFixtureStream.swift in Sources */,
 				100000000000000000000400 /* RiftAccessibility.swift in Sources */,
 				100000000000000000000401 /* ConnectionAlertAccessibility.swift in Sources */,
+				100000000000000000000A00 /* RiftMessageBar.swift in Sources */,
+				100000000000000000000A01 /* ModePicker.swift in Sources */,
+				100000000000000000000A02 /* ConnectionAlertAnswer.swift in Sources */,
+				100000000000000000000A03 /* ConnectionAlertControls.swift in Sources */,
+				100000000000000000000A04 /* RulesWorkspaceColumns.swift in Sources */,
+				100000000000000000000A05 /* RulesWorkspaceToolbar.swift in Sources */,
+				100000000000000000000A06 /* RuleEditorForm.swift in Sources */,
+				100000000000000000000A07 /* RuleEditorSummary.swift in Sources */,
+				100000000000000000000A08 /* RiftTimelineSelection.swift in Sources */,
+				100000000000000000000A09 /* ConnectionsColumns.swift in Sources */,
+				100000000000000000000A0A /* ReviewTable.swift in Sources */,
+				100000000000000000000A0B /* StatusMenuModel.swift in Sources */,
+				100000000000000000000A0C /* StatusMenuActions.swift in Sources */,
+				100000000000000000000A0D /* StatusFacts.swift in Sources */,
 				1000000000000000000000C9 /* RiftComponents.swift in Sources */,
 				1000000000000000000000CA /* MonitorFeed.swift in Sources */,
 				1000000000000000000000EC /* MapCommands.swift in Sources */,

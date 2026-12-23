@@ -5,38 +5,27 @@ import SwiftUI
 /// Apps that connected with no rule, and alerts nobody answered, each with
 /// one-click Allow and Block.
 struct ReviewView: View {
-    @Bindable var model: ReviewQueueModel
-    let mode: OperationMode
-    let keepsHistory: Bool
-    let artworkStore: ApplicationArtworkStore
-    let showOnMap: (ReviewQueue.App) -> Void
-    let switchToAskMe: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Bindable var session: AppSession
+
+    private var model: ReviewQueueModel { session.review }
+    private var mode: OperationMode { session.controlPlane.currentMode }
+    private var artworkStore: ApplicationArtworkStore { session.applicationArtwork }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
-                Text("Review").font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(keepsHistory
-                    ? "Connections from the last 7 days that no rule decides yet."
-                    : "Recent connections that no rule decides yet. Turn on history in Settings › History to review the last 7 days.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(RiftDesign.Spacing.l)
-            Divider()
-            content
-            Divider()
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            .padding(RiftDesign.Spacing.m)
-        }
-        .frame(width: 560, height: 540)
-        .task { await model.refresh() }
+        content
+            .riftPage()
+            .navigationTitle("Review")
+            .task { await model.refresh() }
     }
+
+    /// Opens the Map searched to this app.
+    private func showOnMap(_ app: ReviewQueue.App) {
+        let name = MonitorQuery.identityLabel(app.identity).replacingOccurrences(of: "\"", with: "")
+        session.requestedMapSearch = "app:\"\(name)\""
+        session.destination = .liveMap
+    }
+
+    private func switchToAskMe() { session.setMode(.alert) }
 
     @ViewBuilder
     private var content: some View {

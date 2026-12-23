@@ -10,10 +10,12 @@ import SwiftUI
 enum FixturePreviewOptions {
     static var initialPage: AppDestination? {
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-fixture-review") { return .review }
         guard let flag = arguments.firstIndex(of: "--ui-fixture-page"),
               arguments.indices.contains(flag + 1) else { return nil }
         switch arguments[flag + 1].lowercased() {
         case "rules": return .rules
+        case "review": return .review
         case "status", "health": return .health
         case "map": return .liveMap
         default: return nil
@@ -35,7 +37,6 @@ enum FixturePreviewOptions {
     }
     static var opensSettings: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-settings") }
     static var showsAlert: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert") }
-    static var opensReview: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-review") }
     static var alertHasWarning: Bool { ProcessInfo.processInfo.arguments.contains("--ui-fixture-alert-warning") }
 
     /// Blocks the first connection through the real action path, and undoes it

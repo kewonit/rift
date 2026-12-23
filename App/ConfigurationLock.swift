@@ -101,11 +101,7 @@ struct ConfigurationLockBanner: View {
 
     var body: some View {
         if lock.isLocked {
-            HStack(spacing: RiftDesign.Spacing.s) {
-                Label(ConfigurationLockCopy.banner, systemImage: "lock.fill")
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: RiftDesign.Spacing.s)
+            RiftMessageBar(message: ConfigurationLockCopy.banner) {
                 Menu("Unlock…") {
                     Button("Unlock") { Task { await lock.unlock(untilQuit: false) } }
                     Button("Unlock Until Quit") { Task { await lock.unlock(untilQuit: true) } }
@@ -116,9 +112,7 @@ struct ConfigurationLockBanner: View {
                 .disabled(lock.isUnlocking)
                 .help("Unlock with Touch ID or your login password")
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.accentColor.opacity(0.1))
+            Divider()
         }
     }
 }
