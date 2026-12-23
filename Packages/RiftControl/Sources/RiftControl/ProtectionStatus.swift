@@ -274,7 +274,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         ProtectionStatus(
             state: .cannotFilter,
             title: String(localized: "This copy of Rift can’t filter", bundle: RiftLocale.bundle),
-            detail: String(localized: "This copy can’t see or block connections. To filter them, install a signed copy of Rift.", bundle: RiftLocale.bundle),
+            detail: String(localized: "To filter connections, install a signed copy of Rift.", bundle: RiftLocale.bundle),
             tone: .attention, traffic: .unknown, action: .showStatus, symbolName: "shield.slash"
         )
     }
@@ -442,7 +442,7 @@ public struct ProtectionStatus: Sendable, Equatable {
         switch mode {
         case .alert:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Asking about connections without a rule", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Asking about connections with no rule", bundle: RiftLocale.bundle),
                 detail: blocksUnanswered
                     ? String(localized: "If you don’t answer in time, the connection is blocked.", bundle: RiftLocale.bundle)
                     : String(localized: "If you don’t answer in time, the connection is allowed.", bundle: RiftLocale.bundle),
@@ -450,13 +450,13 @@ public struct ProtectionStatus: Sendable, Equatable {
             )
         case .silentAllow:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Allowing connections without a rule", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Allowing connections with no rule", bundle: RiftLocale.bundle),
                 detail: String(localized: "Connections are allowed unless a rule blocks them.", bundle: RiftLocale.bundle),
                 tone: .neutral, traffic: .rulesApply, action: nil, symbolName: "eye"
             )
         case .silentDeny:
             ProtectionStatus(
-                state: .active(mode), title: String(localized: "Blocking connections without a rule", bundle: RiftLocale.bundle),
+                state: .active(mode), title: String(localized: "Blocking connections with no rule", bundle: RiftLocale.bundle),
                 detail: String(localized: "Connections are blocked unless a rule allows them.", bundle: RiftLocale.bundle),
                 tone: .good, traffic: .rulesApply, action: nil, symbolName: "xmark.shield"
             )

@@ -33,7 +33,7 @@ struct MonitorSummaryView: View {
             count("Apps", summary.apps)
             count("Servers", summary.hostnames)
             count("Blocked", summary.blocked)
-            count("No Rule", summary.undecided)
+            count("No rule", summary.undecided)
             if summary.incoming > 0 { count("Incoming", summary.incoming) }
             LabeledContent("Received") { RiftBytesText(bytes: summary.bytesInbound) }
             LabeledContent("Sent") { RiftBytesText(bytes: summary.bytesOutbound) }

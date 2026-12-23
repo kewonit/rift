@@ -35,8 +35,8 @@ struct ConnectionsPanel: View {
 
     private static var searchHelp: String {
         String(localized: """
-        Search by app, server, country or address. To search one field, use \
-        app:, process:, host:, domain:, ip:, port:, proto:, country:, decision: or direction:. \
+        Search by app, server, country, or address. To search one field, use \
+        app:, process:, host:, domain:, ip:, port:, proto:, country:, decision:, or direction:. \
         For example, app:Safari port:443
         """)
     }
@@ -148,7 +148,6 @@ private struct ConnectionsFilterMenu: View {
             }
         }
         .fixedSize()
-        .help("Filter connections")
     }
 }
 
@@ -173,8 +172,6 @@ struct ConnectionsEmptyState: View {
         } else if isFiltered {
             ContentUnavailableView {
                 Label("No Matches", systemImage: "magnifyingglass")
-            } description: {
-                Text("No connections match your search and filters.")
             } actions: {
                 Button("Clear Search and Filters") { feed.query.clearExcludingFilters() }
             }

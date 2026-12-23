@@ -57,13 +57,13 @@ enum ArchiveFileAccess {
         case .nonLocalFile:
             return String(localized: "Choose a file stored on this Mac. Network and cloud-only files aren’t supported.")
         case .wrongOwner, .notRegularFile, .symbolicLink:
-            return String(localized: "Choose a regular file that belongs to your Mac account. Links to other files aren’t supported.")
+            return String(localized: "Choose a file that belongs to your Mac account, not a link to one.")
         case .oversized:
-            return String(localized: "This file is too large for Rift to import. Nothing was changed.")
+            return String(localized: "This file is too large to import.")
         case .fileChangedWhileReading:
-            return String(localized: "The file changed while Rift was reading it. Nothing was changed. Try again.")
+            return String(localized: "The file changed while Rift was reading it. Try again.")
         case .destinationChanged:
-            return String(localized: "The save location changed before Rift could save. Nothing was replaced. Try again.")
+            return String(localized: "The save location changed, so nothing was saved. Try again.")
         case .invalidPath, .ioFailure:
             return fallback
         }

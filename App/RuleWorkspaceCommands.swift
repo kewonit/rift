@@ -45,7 +45,7 @@ struct RuleFileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("New Rule…") { page?.newRule() }
+            Button("Add Rule…") { page?.newRule() }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(page == nil)
             Button("New Profile…") { organize?.newProfile() }.disabled(organize == nil)

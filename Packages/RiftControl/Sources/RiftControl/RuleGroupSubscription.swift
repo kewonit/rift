@@ -159,7 +159,7 @@ public struct RuleGroupSubscriptionMerge: Sendable, Equatable {
             String(localized: "\(removed) removed", bundle: .module, comment: "A number of rules removed"),
         ]
         if !heldRuleIDs.isEmpty {
-            parts.append(String(localized: "\(heldRuleIDs.count) new allow rules are off until you turn them on", bundle: .module))
+            parts.append(String(localized: "\(heldRuleIDs.count) new Allow rules are off until you turn them on", bundle: .module))
         }
         return parts.joined(separator: ", ") + "."
     }

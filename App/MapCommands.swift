@@ -76,7 +76,7 @@ struct MapCommands: Commands {
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(actions?.decide == nil)
             Divider()
-            Button("From Now") { actions?.startFromNow() }
+            Button("Show Connections from Now On") { actions?.startFromNow() }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(actions == nil)
             Button("Show Rule") { actions?.showRule?() }

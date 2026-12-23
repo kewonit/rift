@@ -11,7 +11,6 @@ struct AdvancedSettingsPane: View {
     @State private var pendingImport: PendingImport?
     @State private var restoreNeedsRetry = false
     @State private var diagnosticsOptions: DiagnosticsExportOptions = []
-    @State private var diagnosticsPreview: DiagnosticsBundlePreview?
     @State private var showingResetConfirmation = false
     @State private var resetConfirmation = ""
     @State private var resettingConfiguration = false
@@ -31,7 +30,6 @@ struct AdvancedSettingsPane: View {
                 }
             }
         }
-        .task { await updateDiagnosticsPreview() }
         .alert("Replace your configuration?", isPresented: Binding(
             get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }
         ), presenting: pendingImport) { item in
@@ -49,7 +47,7 @@ struct AdvancedSettingsPane: View {
                 .disabled(resetConfirmation != "RESET")
             Button("Cancel", role: .cancel) { resetConfirmation = "" }
         } message: {
-            Text("This deletes your rules, profiles, groups, and blocklists, and starts again in Allow and Watch. All connections are allowed until it finishes. Rift keeps a private copy of the damaged configuration. To continue, type RESET.")
+            Text("This deletes your rules, profiles, groups, and blocklists, and starts again in Allow and Watch. All connections are allowed until it finishes. Rift keeps a private copy of the damaged configuration.")
         }
     }
 
@@ -76,7 +74,7 @@ struct AdvancedSettingsPane: View {
                 }
             }
         } footer: {
-            Text("The file has your rules and settings, including the names of your networks and the addresses of your blocklists.")
+            Text("The file includes your rules, settings, network names, and blocklist addresses.")
         }
     }
 
@@ -92,7 +90,7 @@ struct AdvancedSettingsPane: View {
                 Button("Save…", action: saveDiagnostics)
             }
             DisclosureGroup("Included in the file") {
-                ForEach(diagnosticsPreview?.defaultSections ?? [], id: \.self) { Text($0).foregroundStyle(.secondary) }
+                ForEach(DiagnosticsExportOptions.alwaysIncluded, id: \.self) { Text($0).foregroundStyle(.secondary) }
                 Toggle("Recent connections, with names masked", isOn: option(.recentActivity))
                 Toggle("Rule summaries, with names masked", isOn: option(.ruleSummaries))
                 Toggle("Recent Rift log entries", isOn: option(.appLogExcerpts))
@@ -164,13 +162,13 @@ struct AdvancedSettingsPane: View {
     private static func failureMessage(_ error: any Error) -> String {
         switch error as? ConfigurationDatabaseError {
         case .unsupportedSchema:
-            String(localized: "A newer version of Rift saved this configuration, so nothing changed. Update Rift, then try again.")
+            String(localized: "A newer version of Rift saved this configuration. Update Rift, then try again.")
         case .recoveryRollbackFailed:
             String(localized: "The import didn’t finish, and Rift couldn’t put the original configuration back. A private copy is in the Configuration Quarantine folder. Check it before you try again.")
         case .recoveryPreparationCleanupFailed, .schemaPreflightCleanupFailed:
-            String(localized: "Nothing was imported, and your configuration hasn’t changed. Rift couldn’t remove a temporary file.")
+            String(localized: "Nothing was imported. Rift couldn’t remove a temporary file.")
         case .invalidDatabaseDirectory, .integrityCheckFailed, nil:
-            String(localized: "Nothing was imported. Your configuration hasn’t changed.")
+            String(localized: "Couldn’t import the configuration. Nothing changed.")
         }
     }
 
@@ -201,7 +199,7 @@ struct AdvancedSettingsPane: View {
                     ? SettingsMessage(String(localized: "Your previous configuration is back in effect."), isProblem: false)
                     : SettingsMessage(String(localized: "Your previous configuration is back, but the filter isn’t using it yet."))
             } catch {
-                message = SettingsMessage(error, fallback: String(localized: "Couldn’t undo the import. Your configuration hasn’t changed."))
+                message = SettingsMessage(error, fallback: String(localized: "Couldn’t undo the import. Nothing changed."))
             }
         }
     }
@@ -217,16 +215,10 @@ struct AdvancedSettingsPane: View {
                     ? SettingsMessage(String(localized: "The configuration was reset. Rift is in Allow and Watch."), isProblem: false)
                     : SettingsMessage(String(localized: "The configuration was reset. All connections are allowed until the filter reconnects."))
             } catch {
-                message = SettingsMessage(String(localized: "The configuration wasn’t reset, and all connections may be allowed for now. Sign in to the Mac account that manages Rift, then try again."))
+                message = SettingsMessage(String(localized: "The configuration wasn’t reset, and all connections may be allowed for now. Log in to the Mac account that manages Rift, then try again."))
             }
             resettingConfiguration = false
         }
-    }
-
-    private func updateDiagnosticsPreview() async {
-        diagnosticsPreview = try? await controlPlane.diagnosticsPreview(
-            options: diagnosticsOptions
-        )
     }
 
     private func perform(
@@ -273,7 +265,7 @@ private struct UninstallFilterButton: View {
             let prepared = await controlPlane.prepareForUninstall()
             isPreparing = false
             guard prepared else {
-                report(String(localized: "The filter wasn’t removed, because Rift couldn’t confirm that all connections would be allowed. Try again."))
+                report(String(localized: "The filter wasn’t removed, because Rift couldn’t confirm that all connections would be allowed. Log in to the Mac account that manages Rift, then try again."))
                 return
             }
             lifecycle.uninstall()

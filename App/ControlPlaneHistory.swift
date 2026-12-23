@@ -62,11 +62,11 @@ extension ControlPlaneController {
                 transientHistory.clear()
             } else {
                 transientHistory.retainForReplay(batch)
-                recordStartupIssue(String(localized: "Rift can’t save activity right now. Recent activity is kept in memory for now."))
+                recordStartupIssue(String(localized: "Rift can’t save connection history right now, so it keeps recent connections in memory."))
             }
         } catch {
             transientHistory.retainForReplay(batch)
-            recordStartupIssue(String(localized: "Rift can’t save activity right now. Recent activity is kept in memory for now."))
+            recordStartupIssue(String(localized: "Rift can’t save connection history right now, so it keeps recent connections in memory."))
         }
         do {
             try await repository?.recordUsage(batch)

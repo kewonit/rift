@@ -96,7 +96,7 @@ extension RuleEditorProblem {
         case .wholeRegistry(let name): String(localized: "\(name) covers every domain under it. Enter one domain, like example.co.uk.")
         case .incomingNames: String(localized: "Server names work only for outgoing connections.")
         case .expired: String(localized: "Choose a time in the future.")
-        case .invalidPort: String(localized: "Enter a port, a range or a list, such as 80, 443, 8000-8080.")
+        case .invalidPort: String(localized: "Enter a port, a range, or a list, such as 80, 443, 8000-8080.")
         case .tooManyPorts: String(localized: "Enter up to \(PortRange.maximumRanges) ports or ranges.")
         case .portListNeedsFilter: String(localized: "To use a list of ports, turn on or update the network filter.")
         case .noteTooLong: String(localized: "Use \(PolicyLimits.maximumNotesScalars) characters or fewer.")

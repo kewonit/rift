@@ -72,42 +72,23 @@ final class FilterLifecycleController: NSObject {
         return filterNeedsConfiguration ? String(localized: "Finish Setup") : String(localized: "Turn On Filter")
     }
 
-    var title: String {
+    /// What's happening, for the states that take a moment. The others have
+    /// their own words in `ProtectionStatus`.
+    var title: String? {
         switch state {
-        case .notInstalled: String(localized: "Ready to set up", bundle: RiftLocale.mainBundle)
         case .activating: String(localized: "Installing the network filter…", bundle: RiftLocale.mainBundle)
-        case .awaitingApproval: String(localized: "Waiting for your approval", bundle: RiftLocale.mainBundle)
         case .active: String(localized: "Network filter installed", bundle: RiftLocale.mainBundle)
         case .savingFilterConfiguration: String(localized: "Turning on the network filter…", bundle: RiftLocale.mainBundle)
-        case .enabled: String(localized: "The network filter is on", bundle: RiftLocale.mainBundle)
-        case .denied: String(localized: "The filter wasn’t approved", bundle: RiftLocale.mainBundle)
-        case .disabled: filterNeedsConfiguration ? String(localized: "Setup isn’t finished", bundle: RiftLocale.mainBundle) : String(localized: "The filter is turned off in macOS", bundle: RiftLocale.mainBundle)
         case .stale: String(localized: "Refreshing filter settings…", bundle: RiftLocale.mainBundle)
         case .replacing: String(localized: "Updating the network filter…", bundle: RiftLocale.mainBundle)
-        case .failed: String(localized: "Rift needs attention", bundle: RiftLocale.mainBundle)
         case .uninstalling: String(localized: "Removing the network filter…", bundle: RiftLocale.mainBundle)
+        case .notInstalled, .awaitingApproval, .enabled, .denied, .disabled, .failed: nil
         }
     }
 
+    /// What to answer when macOS asks about the filter.
     var guidance: String {
-        switch state {
-        case .notInstalled:
-            String(localized: "Make sure Rift is in your Applications folder. Then click Install and Enable, and approve the filter when macOS asks. All traffic is allowed until setup is done.")
-        case .awaitingApproval:
-            String(localized: "In System Settings, open Login Items & Extensions, choose Network Extensions, and turn on Rift. macOS may ask for an administrator’s password. Then come back here.")
-        case .denied(let message), .failed(let message):
-            message
-        case .disabled:
-            filterNeedsConfiguration
-                ? String(localized: "macOS approved the filter, but Rift hasn’t finished turning it on, so connections aren’t being filtered.")
-                : String(localized: "The filter was turned off outside Rift, so connections aren’t being filtered.")
-        case .savingFilterConfiguration:
-            String(localized: "macOS may ask whether Rift can filter network content. Choose Allow.")
-        case .enabled:
-            String(localized: "macOS has the Rift filter turned on.")
-        default:
-            String(localized: "Rift is updating the filter settings in macOS.")
-        }
+        String(localized: "macOS may ask whether Rift can filter network content. Choose Allow.")
     }
 
     func installAndEnable() {
@@ -344,7 +325,7 @@ final class FilterLifecycleController: NSObject {
             let newState = try machine.apply(event)
             logger.notice("Lifecycle entered \(String(describing: newState), privacy: .public)")
         } catch {
-            machine = LifecycleStateMachine(state: .failed(message: String(localized: "Something went wrong while updating the filter. Rift can’t confirm that connections are being filtered. Try again.")))
+            machine = LifecycleStateMachine(state: .failed(message: String(localized: "The filter couldn’t be updated. Try again.")))
             retryAction = .status
             logger.error("Rejected lifecycle transition")
         }
@@ -371,7 +352,7 @@ extension FilterLifecycleController: OSSystemExtensionRequestDelegate {
             Task { @MainActor [weak self] in
                 self?.retryAction = .activation
                 self?.transition(.fail(
-                    String(localized: "Rift didn’t replace the installed filter because this copy of Rift is older or doesn’t match. Use the latest version of Rift.")
+                    String(localized: "This copy of Rift is older than the installed filter or doesn’t match it. Install the latest version of Rift.")
                 ))
             }
             return .cancel

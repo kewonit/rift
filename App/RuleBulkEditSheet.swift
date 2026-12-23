@@ -74,7 +74,7 @@ struct RuleBulkEditSheet: View {
         guard case .success(let edit) = result else { return }
         // Check every rule first, so nothing is saved if one can't change.
         guard (try? edit.applied(to: rules, ids: Set(rules.map(\.id)), now: Date())) != nil else {
-            saveProblem = String(localized: "Not every selected rule can change this way. Nothing was changed.")
+            saveProblem = String(localized: "Nothing changed, because some of the selected rules can’t change this way.")
             return
         }
         saving = true

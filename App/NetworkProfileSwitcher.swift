@@ -141,7 +141,7 @@ final class NetworkProfileSwitcher {
             if isNew, notifies, notifiedNew.insert(key).inserted {
                 notify(
                     String(localized: "New network: \(identity.displayName)"),
-                    String(localized: "Keep the current profile here, or choose one."),
+                    String(localized: "Keep the active profile here, or choose one."),
                     category: NotificationActions.newNetworkCategory,
                     userInfo: [NotificationActions.networkKey: key]
                 )
@@ -173,7 +173,7 @@ final class NetworkProfileSwitcher {
             if notifies {
                 notify(
                     String(localized: "Rift didn’t switch to \(name)"),
-                    String(localized: "\(name) is less strict than the current profile. To use it on \(network.displayName), choose it from the menu bar.")
+                    String(localized: "\(name) is less strict than the active profile. To use it on \(network.displayName), choose it from the menu bar.")
                 )
             }
         } catch {

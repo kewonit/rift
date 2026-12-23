@@ -105,7 +105,7 @@ struct LiveMapCanvas: View {
                 Button("Cancel") { originController.cancelPlacement() }
             }
         } else if store.loadFailed {
-            RiftMessageBar(message: String(localized: "The cable map couldn’t load."), kind: .problem) { EmptyView() }
+            RiftMessageBar(message: String(localized: "The Map couldn’t load the undersea cables."), kind: .problem) { EmptyView() }
         } else if originController.origin == nil, promptsForLocation {
             RiftMessageBar(message: String(localized: "To see routes, set this Mac’s location.")) {
                 Button("Set Location…") { originController.beginManualPlacement() }

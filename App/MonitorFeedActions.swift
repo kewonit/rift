@@ -174,7 +174,7 @@ extension MonitorFeed {
                 )
             } catch ControlPlaneController.RuleCommandError.incomingBlocklistOverride(let ruleIDs) {
                 results.post(
-                    String(localized: "Nothing changed. A rule would let every address on the blocklist reach this service. To let this one in, turn off its entry in Settings › Blocklists."),
+                    String(localized: "This address is on a blocklist. To let it in, turn off its entry in Settings › Profiles & Blocklists."),
                     tone: .failure,
                     ruleIDs: ruleIDs
                 )

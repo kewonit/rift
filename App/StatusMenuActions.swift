@@ -150,7 +150,7 @@ final class StatusMenuActions {
                     tone: .failure, ruleIDs: rule.map { [$0] } ?? []
                 )
             } catch ControlPlaneController.RuleCommandError.incomingBlocklistOverride {
-                self.results.post(String(localized: "This address is on a blocklist. To let it in, turn off its entry in Settings › Blocklists."), tone: .failure)
+                self.results.post(String(localized: "This address is on a blocklist. To let it in, turn off its entry in Settings › Profiles & Blocklists."), tone: .failure)
             } catch {
                 self.results.post(
                     ConfigurationLock.message(for: error) ?? String(localized: "The rule wasn’t added. Try again."), tone: .failure

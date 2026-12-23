@@ -41,7 +41,7 @@ struct GeneralSettingsPane: View {
                     Button("Lock Configuration") { ConfigurationLock.shared.lock() }
                 }
             } footer: {
-                Text("While locked, you need Touch ID or your login password to make changes. You can still answer alerts once, and automatic changes continue.")
+                Text("While locked, you need Touch ID or your login password to make changes. You can still answer alerts with Only This Time, and automatic changes continue.")
             }
             if let updater = RiftUpdater.shared {
                 UpdateSettingsSection(updater: updater)
@@ -139,7 +139,7 @@ struct AlertSettingsPane: View {
                     .onChange(of: notificationsEnabled) { _, value in updateNotifications(asks: value) }
                 Group {
                     Toggle("Blocked connections", isOn: $notifyBlocked)
-                    Toggle("Connections without a rule", isOn: $notifyUndecided)
+                    Toggle("Connections with no rule", isOn: $notifyUndecided)
                     Toggle("Connections that match a Notify rule", isOn: $notifyRuleMatches)
                     Toggle("Play a sound for Notify rules", isOn: $notifyRuleSound)
                         .disabled(!notifyRuleMatches)
@@ -166,7 +166,7 @@ struct AlertSettingsPane: View {
                     Text("This Domain and Subdomains").tag(AlertDestinationChoice.domain.rawValue)
                 }
                 Picker("Add new rules to", selection: $scope) {
-                    Text("Current Profile").tag("Current profile")
+                    Text("Active Profile").tag("Current profile")
                     Text("All Profiles").tag("All profiles")
                 }
                 Toggle("Show alerts minimized", isOn: $keepAlertsMinimized)

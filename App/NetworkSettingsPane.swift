@@ -61,7 +61,7 @@ struct NetworkSettingsPane: View {
     }
 
     private var footer: String {
-        let strictness = String(localized: "Rift switches on its own only to a profile that’s at least as strict. For a less strict one it notifies you, because any network can copy the name of yours.")
+        let strictness = String(localized: "Rift switches only to a profile that’s at least as strict, because any network can copy the name of yours.")
         guard switcher.usesWiFiNames else { return strictness }
         return strictness + " " + String(localized: "Reading Wi-Fi names needs Location Services. Rift doesn’t read your location.")
     }

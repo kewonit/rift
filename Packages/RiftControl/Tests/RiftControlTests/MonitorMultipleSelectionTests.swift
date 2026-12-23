@@ -174,14 +174,14 @@ import Testing
     #expect(word(nil) == .someBlocked)
     let coverage = MonitorRuleCoverage(state: .exact, currentAction: .deny)
     #expect(MonitorDecisionSentence.text(rows: rows, aggregate: aggregate, coverage: coverage)
-        == "1 of 2 connections were blocked. A rule blocks them from now on.")
+        == "1 of 2 connections was blocked. A rule blocks them from now on.")
 }
 
 @Test func theInspectorSentenceCoversOneOrMany() throws {
     let rows = [try listRow("one", "a.test"), try listRow("one", "b.test", action: .deny)]
     let none = MonitorRuleCoverage(state: .noRule)
     #expect(MonitorDecisionSentence.text(rows: rows, aggregate: MonitorAggregate(rows: rows), coverage: none)
-        == "1 of 2 connections were blocked.")
+        == "1 of 2 connections was blocked.")
     #expect(MonitorDecisionSentence.text(rows: [rows[0]], aggregate: MonitorAggregate(rows: [rows[0]]), coverage: none)
         == "You allowed it when Rift asked.")
 }

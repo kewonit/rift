@@ -77,7 +77,7 @@ struct HistorySettingsPane: View {
 
     private var footer: String {
         guard values.isEnabled else {
-            return String(localized: "While history is off, Rift keeps recent connections for up to five minutes, and only while the Map or menu is open. Your rules still apply.")
+            return String(localized: "While history is off, Rift keeps recent connections for up to five minutes, and only while the Map or menu is open.")
         }
         let limits = String(localized: "Rift deletes the oldest connections when it reaches either limit.")
         guard values.flows > HistoryLimits.maximumLoadedFlows else { return limits }
@@ -199,7 +199,7 @@ private struct HistoryAlerts: ViewModifier {
                 Button("Clear History and Rule Usage", role: .destructive) { turnOff(true, true) }
                 Button("Cancel", role: .cancel, action: keepOn)
             } message: {
-                Text("Rift stops saving new connections. You can keep or clear what it already saved.")
+                Text("Rift stops saving new connections.")
             }
             .alert("Clear the connection history?", isPresented: $isClearing) {
                 Button("Clear History", role: .destructive) { clear(false) }

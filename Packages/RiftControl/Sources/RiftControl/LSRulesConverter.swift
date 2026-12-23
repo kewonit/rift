@@ -35,7 +35,7 @@ public enum LSRulesConverter {
                 parts.append(String(localized: "\(lowered) high-priority rules are added at normal priority.", bundle: .module))
             }
             if blockedDestinations > 0 {
-                parts.append(String(localized: "To block the file’s \(blockedDestinations) listed destinations too, import it in Settings › Blocklists.", bundle: .module))
+                parts.append(String(localized: "To also block the \(blockedDestinations) servers in the file’s lists, import it in Settings › Profiles & Blocklists.", bundle: .module))
             }
             return parts
         }

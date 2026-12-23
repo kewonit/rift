@@ -57,7 +57,7 @@ struct LiveMapInformation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("About the Map").font(.headline)
-            Text("Faint lines are undersea internet cables. Darker lines are the cables each connection most likely uses. Rift estimates routes on your Mac and can’t see the real ones.")
+            Text("Faint lines are undersea internet cables. Darker lines are the cables each connection most likely uses. Routes are estimates.")
             Text("A red circle means Rift blocked every connection to a country. A red ring means it blocked some.")
             Text("The map shows the 12 countries with the most connections. It leaves out local connections and servers without a known country.")
             Text("Your location stays on this Mac. Apple Maps draws the map and gets no connection details from Rift.")

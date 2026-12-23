@@ -96,8 +96,8 @@ struct RuleInspectorView: View {
         }
         if let source { LabeledContent("Source", value: source) }
         if rule.reviewState != .reviewed { LabeledContent("Review", value: String(localized: "Needs review")) }
-        LabeledContent("Times Used", value: row.usage.inWords)
-        if let lastUsed { LabeledContent("Last Used", value: lastUsed) }
+        LabeledContent("Times used", value: row.usage.inWords)
+        if let lastUsed { LabeledContent("Last used", value: lastUsed) }
         if !rule.notes.isEmpty {
             VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
                 Text("Note").foregroundStyle(.secondary)
@@ -201,14 +201,14 @@ struct RuleInspectorView: View {
         case .otherSigner(let hash, let identifier):
             LabeledContent("Signature", value: String(localized: "Other developer"))
             code("Signing ID", identifier)
-            code("Public-Key Hash", hash.description)
+            code("Public-key hash", hash.description)
         case .adHoc(let hash):
             LabeledContent("Signature", value: String(localized: "Ad hoc"))
-            code("Code Hash", hash.description)
+            code("Code hash", hash.description)
         case .unsigned(let path, let hash):
             LabeledContent("Signature", value: String(localized: "Unsigned"))
             code("Path", path)
-            code("File Hash", hash.description)
+            code("File hash", hash.description)
         }
     }
 

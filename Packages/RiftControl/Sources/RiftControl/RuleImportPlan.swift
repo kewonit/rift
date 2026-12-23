@@ -121,7 +121,7 @@ public struct RuleImportPlan: Sendable, Equatable {
             parts.append(String(localized: "\(allows) of them allow connections.", bundle: .module))
         }
         if turnedOff > 0 {
-            parts.append(String(localized: "\(turnedOff) high-priority, blocklist-exception or system-process rules are added turned off. Check them, then turn them on in Rules.", bundle: .module))
+            parts.append(String(localized: "\(turnedOff) high-priority, blocklist-exception, or system-process rules are added turned off. Check them, then turn them on in Rules.", bundle: .module))
         }
         if duplicates > 0 {
             parts.append(String(localized: "\(duplicates) rules you already have are skipped.", bundle: .module))
@@ -136,7 +136,7 @@ public struct RuleImportPlan: Sendable, Equatable {
                                 comment: "A list of new groups and profiles, like “the group “Work” and the profile “Home””"))
         }
         if !rules.isEmpty {
-            parts.append(String(localized: "New rules are marked unreviewed.", bundle: .module))
+            parts.append(String(localized: "New rules are marked as needing review.", bundle: .module))
         }
         return parts.joined(separator: " ")
     }

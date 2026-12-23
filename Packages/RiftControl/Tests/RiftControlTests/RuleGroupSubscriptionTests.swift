@@ -47,7 +47,7 @@ private func merge(_ current: [Rule], _ new: [Rule], holds: Bool = true, first: 
     #expect(!held.isEnabled)
     #expect(update.heldRuleIDs == [held.id])
     #expect(update.rules.last?.isEnabled == true)
-    #expect(update.summary == "2 rules added, 0 removed, 1 new allow rule is off until you turn it on.")
+    #expect(update.summary == "2 rules added, 0 removed, 1 new Allow rule is off until you turn it on.")
 
     let trusting = try merge(first.rules, [try incoming(.allow, "new.example")], holds: false)
     #expect(trusting.rules.first?.isEnabled == true)

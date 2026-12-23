@@ -28,7 +28,7 @@ struct RuleEditorAdvancedSection: View {
         Picker("Priority:", selection: $fields.priority) {
             ForEach(priorities, id: \.self) { Text($0.title).tag($0) }
         }
-        .help("High wins over every normal rule. Blocklists win over both, except for a rule above blocklists.")
+        .help("From highest to lowest: above blocklists, blocklists, high, normal.")
         message(.priority)
         Picker("Account:", selection: $fields.owner) {
             Text("Your Account").tag(OwnerCondition.authorizedUser)
