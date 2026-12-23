@@ -5,10 +5,14 @@ enum RiftTimelineMode: String, CaseIterable, Identifiable {
     case traffic = "Traffic"
     case decisions = "Decisions"
     var id: String { rawValue }
+
+    var emptyText: String {
+        self == .traffic ? String(localized: "No traffic") : String(localized: "No connections")
+    }
 }
 
-/// The slim band between the map and the table: traffic or decisions over the
-/// selected time range, with one set of range controls.
+/// The row between the map and the table: traffic or decisions over the time
+/// range that the table shows.
 struct RiftTimeline: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.openSettings) private var openSettings
@@ -18,216 +22,173 @@ struct RiftTimeline: View {
     let decisions: DecisionBucketSnapshot
     let now: Date
     let isMinimal: Bool
-    let refreshFailed: Bool
-    @State private var hoveredBucket: DecisionBucket?
+    let isPlacingLocation: Bool
 
     static let ranges: [MonitorTimeFilter] = [
         .twoMinutes, .tenMinutes, .hour, .fiveHours, .day,
         .threeDays, .week, .month, .thirtyDays, .all,
     ]
+    private static let totalsWidth: CGFloat = 200
+    private static let lineHeight: CGFloat = 16
 
     var body: some View {
-        HStack(alignment: .center, spacing: RiftDesign.Spacing.l) {
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
-                Picker("Show", selection: $mode) {
-                    ForEach(RiftTimelineMode.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                summary
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: RiftDesign.Spacing.l) {
+                totals.frame(width: Self.totalsWidth, alignment: .leading)
+                chart
+                range
             }
-            .fixedSize()
-            VStack(spacing: RiftDesign.Spacing.xxs) {
-                Group {
-                    switch mode {
-                    case .traffic: TrafficBars(snapshot: traffic)
-                    case .decisions:
-                        DecisionBars(
-                            snapshot: decisions, query: $query, now: now,
-                            selectable: !isMinimal, hovered: $hoveredBucket
-                        )
-                    }
+            // Too narrow for one row, as with the inspector open in a small window.
+            VStack(spacing: RiftDesign.Spacing.s) {
+                HStack(alignment: .top, spacing: RiftDesign.Spacing.s) {
+                    totals.frame(maxWidth: .infinity, alignment: .leading)
+                    range
                 }
-                .frame(height: 30)
-                timeAxis
+                chart
             }
-            .frame(maxWidth: .infinity)
-            controls
         }
         .controlSize(.small)
         .padding(.horizontal, RiftDesign.Spacing.m)
         .padding(.vertical, RiftDesign.Spacing.s)
         .accessibilityElement(children: .contain)
-        .onChange(of: mode) { _, _ in hoveredBucket = nil }
     }
 
-    /// Where the chart starts and ends, so a bar can be read against the clock.
-    @ViewBuilder
-    private var timeAxis: some View {
-        if let window = query.baseTimeWindow(now: now, calendar: calendar), let start = window.start {
-            let end = window.end ?? now
-            let longRange = end.timeIntervalSince(start) > 86_400
-            HStack {
-                Text(start.formatted(date: longRange ? .abbreviated : .omitted, time: .shortened))
-                Spacer()
-                if mode == .decisions, let hoveredBucket {
-                    Text(hoverLabel(hoveredBucket)).lineLimit(1)
-                    Spacer()
-                } else if mode == .decisions, !isMinimal {
-                    Text("Drag to look at part of this range")
-                    Spacer()
-                }
-                Text(query.isViewingPast
-                    ? end.formatted(date: longRange ? .abbreviated : .omitted, time: .shortened)
-                    : String(localized: "Now"))
+    // MARK: Totals
+
+    private var totals: some View {
+        VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
+            Picker("Show", selection: $mode) {
+                ForEach(RiftTimelineMode.allCases) { Text($0.title).tag($0) }
             }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            Text(summary(of: selectedSlots) ?? mode.emptyText)
+                .font(.subheadline)
+                .monospacedDigit()
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(isPartial(selectedSlots) ? partialReason : "")
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: RiftDesign.Spacing.s) {
-            if refreshFailed {
-                Label("Couldn’t refresh", systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(Color(nsColor: .systemOrange))
-                    .help("Rift couldn’t refresh. Showing what it loaded last.")
-            }
-            if isMinimal {
-                VStack(alignment: .trailing, spacing: RiftDesign.Spacing.xxs) {
-                    Text("Recent connections · Not saved")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help("Rift keeps up to \(ControlPlaneController.minimalFlowLimit) recent connections for five minutes while this view is open.")
-                    Button("Keep History…") {
-                        UserDefaults.standard.set(SettingsSection.history.rawValue, forKey: "settingsSection")
-                        openSettings()
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption)
-                }
-            } else {
-                rangeControls
-            }
-        }
-        .fixedSize()
+    private var selectedSlots: ClosedRange<Int>? {
+        guard let grid = traffic.grid, let range = query.selectedTimeRange else { return nil }
+        return TimelineSelection(range, in: grid)?.slots
     }
 
-    @ViewBuilder
-    private var summary: some View {
+    private var partialReason: String {
+        mode == .traffic
+            ? String(localized: "Some connections didn’t report their size.")
+            : String(localized: "Some history is missing for this range.")
+    }
+
+    private func isPartial(_ slots: ClosedRange<Int>?) -> Bool {
+        mode == .traffic ? traffic.total(in: slots).isPartial : decisions.coverage != .complete
+    }
+
+    /// The total of some slots, or of the whole range, or nil when it's empty.
+    private func summary(of slots: ClosedRange<Int>?) -> String? {
+        let text: String
         switch mode {
         case .traffic:
-            HStack(spacing: RiftDesign.Spacing.m) {
-                TrafficTotal(symbol: "arrow.up", title: String(localized: "Sent"), bytes: traffic.sent, partial: traffic.partial)
-                TrafficTotal(symbol: "arrow.down", title: String(localized: "Received"), bytes: traffic.received, partial: traffic.partial)
-            }
+            let total = traffic.total(in: slots)
+            guard total.sent > 0 || total.received > 0 else { return nil }
+            text = String(localized: "\(amount(total.received)) received, \(amount(total.sent)) sent")
         case .decisions:
-            HStack(spacing: RiftDesign.Spacing.m) {
-                DecisionTotal(decision: .allowed, count: decisions.buckets.reduce(0) { $0 + $1.allowed })
-                DecisionTotal(decision: .denied, count: decisions.buckets.reduce(0) { $0 + $1.denied })
-                DecisionTotal(decision: .byDefault, count: decisions.buckets.reduce(0) { $0 + $1.unresolved })
-                if decisions.coverage != .complete {
-                    Text("Partial").font(.caption).foregroundStyle(.tertiary)
-                        .help("Some history is missing for this range.")
-                }
+            let buckets = decisions.buckets.filter { bucket in
+                guard let slots else { return true }
+                return traffic.grid?.slot(containing: bucket.start).map(slots.contains) ?? false
             }
+            let allowed = buckets.reduce(0) { $0 + $1.allowed }
+            let blocked = buckets.reduce(0) { $0 + $1.denied }
+            let unresolved = buckets.reduce(0) { $0 + $1.unresolved }
+            let parts = [
+                allowed > 0 ? String(localized: "\(allowed) allowed") : nil,
+                blocked > 0 ? String(localized: "\(blocked) blocked") : nil,
+                unresolved > 0 ? String(localized: "\(unresolved) with no rule") : nil,
+            ].compactMap { $0 }
+            guard !parts.isEmpty else { return nil }
+            text = parts.joined(separator: ", ")
         }
+        return isPartial(slots) ? String(localized: "At least \(text)") : text
     }
 
-    private var rangeControls: some View {
-        HStack(spacing: RiftDesign.Spacing.xs) {
-            if query.selectedTimeRange != nil {
-                Button {
-                    query.selectTimeRange(nil, now: now, calendar: calendar)
-                } label: {
-                    Label("Clear Time Selection", systemImage: "xmark.circle.fill")
+    /// Keeps the number and its unit on one line.
+    private func amount(_ bytes: UInt64) -> String {
+        RiftFormat.bytes(bytes).replacingOccurrences(of: " ", with: "\u{A0}")
+    }
+
+    // MARK: Chart
+
+    private var chart: some View {
+        Group {
+            if let grid = traffic.grid {
+                TimelineChart(
+                    mode: mode,
+                    data: mode == .traffic
+                        ? TimelineChartData(traffic: traffic, grid: grid)
+                        : TimelineChartData(decisions: decisions, grid: grid),
+                    now: now,
+                    isSelectable: !isMinimal,
+                    isPlacingLocation: isPlacingLocation,
+                    summary: { summary(of: $0) },
+                    query: $query
+                )
+            } else {
+                Color.clear.frame(height: TimelineChart.height)
+            }
+        }
+        .frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity)
+    }
+
+    // MARK: Range
+
+    @ViewBuilder
+    private var range: some View {
+        if isMinimal {
+            VStack(alignment: .trailing, spacing: RiftDesign.Spacing.xs) {
+                Text("Connections aren’t saved")
+                    .font(.subheadline)
+                    .help("Rift keeps up to \(ControlPlaneController.minimalFlowLimit) recent connections for five minutes while this view is open.")
+                Button("Keep History…") {
+                    UserDefaults.standard.set(SettingsSection.history.rawValue, forKey: "settingsSection")
+                    openSettings()
+                }
+            }
+            .fixedSize()
+        } else {
+            VStack(alignment: .trailing, spacing: RiftDesign.Spacing.xs) {
+                HStack(spacing: RiftDesign.Spacing.xs) {
+                    Button { query.navigateTime(.previous, now: now, calendar: calendar) } label: {
+                        Label("Earlier", systemImage: "chevron.left")
+                    }
+                    .disabled(!query.canNavigateBackward)
+                    .help("Show the previous range")
+                    Picker("Time Range", selection: Binding(get: { query.time }, set: { query.selectTimeFilter($0) })) {
+                        ForEach(Self.ranges) { Text($0.title(isPast: query.isPastRange)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    Button { query.navigateTime(.next, now: now, calendar: calendar) } label: {
+                        Label("Later", systemImage: "chevron.right")
+                    }
+                    .disabled(!query.canNavigateForward)
+                    .help("Show the next range")
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("Clear the selected time range")
+                HStack(spacing: RiftDesign.Spacing.s) {
+                    if let dates = query.pastRangeTitle(now: now, calendar: calendar) {
+                        Text(dates).monospacedDigit()
+                        Button("Show Live") { query.showNow() }.buttonStyle(.link)
+                    }
+                }
+                .font(.subheadline)
+                // The row keeps its height when going back in time.
+                .frame(height: Self.lineHeight)
             }
-            Button { navigate(.previous) } label: {
-                Label("Earlier", systemImage: "chevron.left")
-            }
-            .labelStyle(.iconOnly)
-            .disabled(!query.canNavigateBackward)
-            .help("Show the previous range")
-            Picker("Time Range", selection: timeFilter) {
-                ForEach(Self.ranges) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
             .fixedSize()
-            .accessibilityValue(displayedRangeLabel)
-            .help(displayedRangeLabel)
-            Button { navigate(.next) } label: {
-                Label("Later", systemImage: "chevron.right")
-            }
-            .labelStyle(.iconOnly)
-            .disabled(!query.canNavigateForward)
-            .help("Show the next range")
         }
-    }
-
-    private var timeFilter: Binding<MonitorTimeFilter> {
-        Binding(get: { query.time }, set: { query.selectTimeFilter($0); hoveredBucket = nil })
-    }
-
-    private var displayedRangeLabel: String {
-        if query.isLiveTimeRange { return query.time.liveLabel }
-        guard let window = query.baseTimeWindow(now: now, calendar: calendar),
-              let start = window.start, let end = window.end else { return query.time.title }
-        return start.formatted(date: .abbreviated, time: .shortened)
-            + " – " + end.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    private func navigate(_ direction: MonitorTimeNavigation) {
-        query.navigateTime(direction, now: now, calendar: calendar)
-        hoveredBucket = nil
-    }
-
-    private func hoverLabel(_ bucket: DecisionBucket) -> String {
-        let time = bucket.start.formatted(date: .omitted, time: .shortened)
-        return String(localized: "\(time) · \(bucket.allowed) allowed · \(bucket.denied) blocked · \(bucket.unresolved) with no rule")
-    }
-}
-
-private struct TrafficTotal: View {
-    let symbol: String
-    let title: String
-    let bytes: UInt64
-    let partial: Bool
-
-    var body: some View {
-        HStack(spacing: RiftDesign.Spacing.xs) {
-            Image(systemName: symbol)
-                .foregroundStyle(.secondary)
-                .fontWeight(.semibold)
-                .accessibilityHidden(true)
-            RiftBytesText(bytes: bytes, partial: partial)
-        }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityValue(partial ? String(localized: "At least \(RiftFormat.bytes(bytes))") : RiftFormat.bytes(bytes))
-        .help(partial ? String(localized: "\(title). Some connections didn’t report their size, so this is a lower bound.") : title)
-    }
-}
-
-private struct DecisionTotal: View {
-    let decision: RiftDecision
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: RiftDesign.Spacing.xs) {
-            RiftDecisionBadge(decision: decision)
-            Text(RiftFormat.count(count)).monospacedDigit()
-        }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(count) \(decision.label.lowercased())")
     }
 }

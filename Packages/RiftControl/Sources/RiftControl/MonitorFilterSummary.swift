@@ -4,9 +4,11 @@ import Foundation
 public enum MonitorFilterSummary {
     /// Nil when every connection in a live time range shows. The search isn't
     /// included, because its field already shows it.
+    /// - Parameter timelineShown: the timeline already says which time shows.
     public static func text(
         for query: MonitorQueryState,
         now: Date,
+        timelineShown: Bool = false,
         countryName: (String) -> String?,
         calendar: Calendar = .autoupdatingCurrent,
         locale: Locale = .autoupdatingCurrent
@@ -36,11 +38,12 @@ public enum MonitorFilterSummary {
         case .unknown: parts.append(String(localized: "unknown owner", bundle: .module, comment: "A filter in a list, like “blocked, unknown owner, today”"))
         }
         if query.newToday { parts.append(String(localized: "new today", bundle: .module, comment: "A filter in a list, like “Japan, new today”")) }
-        if query.isViewingPast || query.startsAt != nil {
+        let startsLater = query.startsAt != nil && !query.isViewingPast
+        if startsLater || query.isViewingPast && !timelineShown {
             parts.append(period(of: query, now: now, calendar: calendar, locale: locale))
         } else if parts.isEmpty {
             return nil
-        } else if !(query.newToday && query.time == .day) {
+        } else if !timelineShown, !(query.newToday && query.time == .day) {
             parts.append(live(query.time))
         }
         let text = parts.joined(separator: String(localized: ", ", bundle: .module, comment: "Between filters in a list"))
@@ -57,6 +60,8 @@ public enum MonitorFilterSummary {
         guard let window = query.effectiveTimeWindow(now: now, calendar: calendar), let start = window.start else {
             return live(query.time)
         }
+        if query.selectedTimeRange == nil,
+           let title = query.pastRangeTitle(now: now, calendar: calendar, locale: locale) { return title }
         let isToday = calendar.isDate(start, inSameDayAs: now)
         if !query.isViewingPast {
             let time = start.formatted(style(date: isToday ? .omitted : .abbreviated, calendar: calendar, locale: locale))

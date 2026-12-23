@@ -11,6 +11,9 @@ public struct MonitorQueryState: Sendable, Hashable {
     public var time: MonitorTimeFilter
     public var timeAnchor: Date?
     public var selectedTimeRange: ClosedRange<Date>?
+    /// When a live range stopped following the clock, because part of it was
+    /// selected.
+    public private(set) var pausedAt: Date?
     public var sort: MonitorSort
     /// Narrows to one country, from a click on the map.
     public var country: String?
@@ -44,7 +47,7 @@ public struct MonitorQueryState: Sendable, Hashable {
         self.sort = sort
     }
 
-    public var isLiveTimeRange: Bool { timeAnchor == nil }
+    public var isLiveTimeRange: Bool { timeAnchor == nil && pausedAt == nil }
     /// True whenever what's on screen isn't happening now.
     public var isViewingPast: Bool { timeAnchor != nil || selectedTimeRange != nil }
     public var canNavigateBackward: Bool { time.supportsNavigation }
@@ -54,7 +57,11 @@ public struct MonitorQueryState: Sendable, Hashable {
         now: Date,
         calendar: Calendar = .autoupdatingCurrent
     ) -> MonitorTimeWindow? {
-        time.window(now: now, anchor: timeAnchor, calendar: calendar)
+        guard let pausedAt else { return time.window(now: now, anchor: timeAnchor, calendar: calendar) }
+        // All history has no end of its own.
+        return time == .all
+            ? MonitorTimeWindow(start: nil, end: MonitorTimeWindow.exclusiveEnd(after: pausedAt))
+            : time.window(now: pausedAt, calendar: calendar)
     }
 
     public func effectiveTimeWindow(
@@ -73,15 +80,14 @@ public struct MonitorQueryState: Sendable, Hashable {
 
     /// Starts the list over: back to live, showing only what happens from now.
     public mutating func startFromNow(_ now: Date) {
-        timeAnchor = nil
-        selectedTimeRange = nil
+        showNow()
         startsAt = now
     }
 
     public mutating func selectTimeFilter(_ value: MonitorTimeFilter) {
         time = value
         if value == .all { timeAnchor = nil }
-        selectedTimeRange = nil
+        clearTimeRange()
     }
 
     public mutating func selectTimeRange(
@@ -90,19 +96,26 @@ public struct MonitorQueryState: Sendable, Hashable {
         calendar: Calendar = .autoupdatingCurrent
     ) {
         guard let range else {
-            selectedTimeRange = nil
+            clearTimeRange()
             return
         }
         guard let base = baseTimeWindow(now: now, calendar: calendar),
               let normalized = base.intersecting(range),
               let start = normalized.start, let end = normalized.end else {
-            selectedTimeRange = nil
+            clearTimeRange()
             return
         }
+        // Without this, a live range would move out from under the selection.
+        if isLiveTimeRange { pausedAt = now }
         selectedTimeRange = start...Date(
             timeIntervalSinceReferenceDate: end.timeIntervalSinceReferenceDate.nextDown
         )
         startsAt = nil
+    }
+
+    private mutating func clearTimeRange() {
+        selectedTimeRange = nil
+        pausedAt = nil
     }
 
     public mutating func navigateTime(
@@ -112,23 +125,21 @@ public struct MonitorQueryState: Sendable, Hashable {
     ) {
         guard time.supportsNavigation else { return }
         if direction == .next, timeAnchor == nil { return }
-        let reference = timeAnchor ?? now
-        guard let displayed = time.interval(containing: reference, calendar: calendar),
+        guard let shown = baseTimeWindow(now: now, calendar: calendar)?.start,
               let targetDate = time.date(
-                byAdding: direction == .previous ? -1 : 1,
-                to: displayed.start,
-                calendar: calendar
+                byAdding: direction == .previous ? -1 : 1, to: shown, calendar: calendar
               ),
               let target = time.interval(containing: targetDate, calendar: calendar),
-              let current = time.interval(containing: now, calendar: calendar) else { return }
-        timeAnchor = target.start >= current.start ? nil : target.start
-        selectedTimeRange = nil
+              let live = time.window(now: now, calendar: calendar)?.start else { return }
+        // A range that would overlap the live one is the live one.
+        timeAnchor = direction == .next && target.end > live ? nil : target.start
+        clearTimeRange()
         if timeAnchor != nil { startsAt = nil }
     }
 
     public mutating func showNow() {
         timeAnchor = nil
-        selectedTimeRange = nil
+        clearTimeRange()
     }
 
     public func apply(
@@ -192,15 +203,16 @@ public struct MonitorQueryState: Sendable, Hashable {
 
     /// Back to live with every connection in the time range. The search stays,
     /// because its field shows it and has its own way to clear it.
-    public mutating func clearFilters() {
+    /// - Parameter keepsTime: the timeline shows the selected or past time and
+    ///   has its own way to clear it.
+    public mutating func clearFilters(keepsTime: Bool = false) {
         country = nil
         decision = .all
         direction = .all
         locality = .all
         owner = .all
         newToday = false
-        timeAnchor = nil
-        selectedTimeRange = nil
+        if !keepsTime { showNow() }
         startsAt = nil
     }
 

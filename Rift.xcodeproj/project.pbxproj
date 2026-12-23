@@ -174,7 +174,6 @@
 		1000000000000000000000DA /* ControlPlaneDefinitionCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000DA /* ControlPlaneDefinitionCommands.swift */; };
 		1000000000000000000000D9 /* ConfigurationMutationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000D9 /* ConfigurationMutationResult.swift */; };
 		1000000000000000000000CB /* MonitorFeedActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CB /* MonitorFeedActions.swift */; };
-		1000000000000000000000CC /* MonitorHierarchySort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CC /* MonitorHierarchySort.swift */; };
 		1000000000000000000000CD /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CD /* AppIcon.icon */; };
 		1000000000000000000000CE /* NetworkMapMarkers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CE /* NetworkMapMarkers.swift */; };
 		1000000000000000000000CF /* LiveTrafficSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000CF /* LiveTrafficSnapshot.swift */; };
@@ -399,7 +398,6 @@
 		2000000000000000000000DA /* ControlPlaneDefinitionCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPlaneDefinitionCommands.swift; sourceTree = "<group>"; };
 		2000000000000000000000D9 /* ConfigurationMutationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationMutationResult.swift; sourceTree = "<group>"; };
 		2000000000000000000000CB /* MonitorFeedActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorFeedActions.swift; sourceTree = "<group>"; };
-		2000000000000000000000CC /* MonitorHierarchySort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorHierarchySort.swift; sourceTree = "<group>"; };
 		2000000000000000000000CD /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		2000000000000000000000CE /* NetworkMapMarkers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMapMarkers.swift; sourceTree = "<group>"; };
 		2000000000000000000000CF /* LiveTrafficSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficSnapshot.swift; sourceTree = "<group>"; };
@@ -589,7 +587,6 @@
 				2000000000000000000000DA /* ControlPlaneDefinitionCommands.swift */,
 				2000000000000000000000D9 /* ConfigurationMutationResult.swift */,
 				2000000000000000000000CB /* MonitorFeedActions.swift */,
-				2000000000000000000000CC /* MonitorHierarchySort.swift */,
 				2000000000000000000000CD /* AppIcon.icon */,
 				2000000000000000000000CE /* NetworkMapMarkers.swift */,
 				2000000000000000000000CF /* LiveTrafficSnapshot.swift */,
@@ -954,7 +951,6 @@
 				1000000000000000000000DA /* ControlPlaneDefinitionCommands.swift in Sources */,
 				1000000000000000000000D9 /* ConfigurationMutationResult.swift in Sources */,
 				1000000000000000000000CB /* MonitorFeedActions.swift in Sources */,
-				1000000000000000000000CC /* MonitorHierarchySort.swift in Sources */,
 				1000000000000000000000CE /* NetworkMapMarkers.swift in Sources */,
 				1000000000000000000000CF /* LiveTrafficSnapshot.swift in Sources */,
 				1000000000000000000000D0 /* RiftTimeline.swift in Sources */,

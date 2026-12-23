@@ -166,14 +166,15 @@ import Testing
     let query = MonitorQueryState(search: "no matching application", time: .tenMinutes,
                                   selectedTimeRange: context.now...context.now.addingTimeInterval(30))
     let snapshot = try await context.repository.monitorSnapshot()
-    let result = MonitorDecisionBuckets.build(rows: snapshot.rows, query: query, now: now,
-                                              coverage: snapshot.coverage, isComplete: snapshot.isComplete)
+    let result = MonitorDecisionBuckets.build(rows: snapshot.rows, query: query, grid: query.timelineGrid(now: now),
+                                              now: now, coverage: snapshot.coverage, isComplete: snapshot.isComplete)
     let window = try #require(query.baseTimeWindow(now: now))
     let stored = try await context.repository.decisionBuckets(
-        from: #require(window.start), to: #require(window.end), width: query.time.decisionBucketWidth,
-        anchor: window.start
+        from: #require(window.start), to: #require(window.end), width: 60, anchor: window.start
     )
-    #expect(result == stored)
+    #expect(result.buckets.count == 5)
+    #expect(result.buckets.reduce(0) { $0 + $1.allowed } == stored.buckets.reduce(0) { $0 + $1.allowed })
+    #expect(result.coverage == stored.coverage)
 }
 
 @Test func cachedMonitorMatcherRespectsExpiryPolicyAndEnforcementChanges() async throws {

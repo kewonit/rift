@@ -53,28 +53,13 @@ final class MapOriginController {
     }
 }
 
-struct LiveMapOriginControl: View {
-    let hasOrigin: Bool
-    let beginPlacement: () -> Void
-    let clearOrigin: () -> Void
-
-    var body: some View {
-        Menu {
-            Button(hasOrigin ? "Move My Location" : "Set My Location", action: beginPlacement)
-            if hasOrigin { Button("Clear My Location", action: clearOrigin) }
-        } label: {
-            Label("My Location", systemImage: hasOrigin ? "location.fill" : "location")
-        }
-        .help("Set where this Mac is on the map")
-    }
-}
-
 struct LiveMapInformation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("About the map").font(.headline)
-            Text("The faint lines are undersea internet cables. Some are main sea routes drawn from where cables come ashore.")
-            Text("When an app connects to another country, Rift draws a line along the cables the connection most likely uses. Rift looks up the country on your Mac and estimates the path. It can’t see the real route your data takes.")
+            Text("About the Map").font(.headline)
+            Text("Faint lines are undersea internet cables. Darker lines are the cables each connection most likely uses. Rift estimates routes on your Mac and can’t see the real ones.")
+            Text("A red circle means Rift blocked every connection to a country. A red ring means it blocked some.")
+            Text("The map shows the 12 countries with the most connections. It leaves out local connections and servers without a known country.")
             Text("Your location stays on this Mac. Apple Maps draws the map and gets no connection details from Rift.")
             Text("Cable data © OpenStreetMap contributors (ODbL). Country data from ip-location-db (public domain) and Natural Earth.")
                 .foregroundStyle(.secondary)

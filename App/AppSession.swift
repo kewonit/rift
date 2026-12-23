@@ -254,7 +254,7 @@ final class AppSession {
                         ))
                     }
                     if FixturePreviewOptions.usesMinimumSize {
-                        window.setContentSize(NSSize(width: 1_160, height: 600))
+                        window.setContentSize(NSSize(width: 1_000, height: 600))
                     }
                     window.level = .floating
                     window.orderFrontRegardless()

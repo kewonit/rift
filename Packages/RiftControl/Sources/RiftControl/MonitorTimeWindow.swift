@@ -53,17 +53,6 @@ public enum MonitorTimeNavigation: Sendable, Equatable {
 extension MonitorTimeFilter {
     public var supportsNavigation: Bool { self != .all }
 
-    public var decisionBucketWidth: TimeInterval {
-        switch self {
-        case .twoMinutes, .tenMinutes: 60
-        case .hour: 300
-        case .fiveHours: 900
-        case .day: 3_600
-        case .threeDays, .week: 21_600
-        case .month, .thirtyDays, .all: 86_400
-        }
-    }
-
     public func window(
         now: Date,
         anchor: Date? = nil,

@@ -8,10 +8,11 @@ import SwiftUI
 struct ConnectionsPanel: View {
     @Bindable var feed: MonitorFeed
     let artworkStore: ApplicationArtworkStore
+    let timelineShown: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            ConnectionsBar(feed: feed)
+            ConnectionsBar(feed: feed, timelineShown: timelineShown)
             Divider()
             if feed.query.lens == .ungrouped {
                 ConnectionLogView(feed: feed, artworkStore: artworkStore)
@@ -81,6 +82,7 @@ struct BulkDecisionConfirmation: ViewModifier {
 /// How many connections show, how they're grouped, and which filters are on.
 private struct ConnectionsBar: View {
     @Bindable var feed: MonitorFeed
+    let timelineShown: Bool
 
     var body: some View {
         HStack(spacing: RiftDesign.Spacing.m) {
@@ -101,8 +103,8 @@ private struct ConnectionsBar: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(filters)
-                Button("Clear") { feed.query.clearFilters() }
-                    .help("Show every connection again")
+                Button("Clear") { feed.query.clearFilters(keepsTime: timelineShown) }
+                    .help("Turn off these filters")
             }
             Spacer(minLength: 0)
             if feed.loading { ProgressView().controlSize(.small) }
@@ -112,7 +114,7 @@ private struct ConnectionsBar: View {
     }
 
     private var filters: String? {
-        MonitorFilterSummary.text(for: feed.query, now: feed.now) {
+        MonitorFilterSummary.text(for: feed.query, now: feed.now, timelineShown: timelineShown) {
             Locale.autoupdatingCurrent.localizedString(forRegionCode: $0)
         }
     }

@@ -1,61 +1,46 @@
 import AppKit
 import MapKit
 
-/// A destination country, drawn like a station on a transit map. Busier
-/// countries get a slightly larger dot, and a country where every connection
-/// was blocked is red with a cross. The name and count appear while the pointer
-/// is over the marker or it is selected.
+/// A country Rift's connections go to: a circle that grows a little with the
+/// number of connections. Red means every connection was blocked, and a red ring
+/// means some were.
 final class DestinationMarkerView: MKAnnotationView {
     static let reuseIdentifier = "destination"
-    /// The view stays this big so the small dot is still easy to click.
-    private static let hitSize: CGFloat = 22
+    /// Bigger than the circle, so it's easy to click.
+    private static let hitSize: CGFloat = 26
 
-    private let label = MarkerLabel()
     private var connections = 0
     private var allBlocked = false
     private var someBlocked = false
+    private var emphasis = MapEmphasis.normal
     private var style = NetworkMapStyle.standard
-    private var hovering = false {
-        didSet { if hovering != oldValue { updateLabel() } }
-    }
 
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         frame = CGRect(x: 0, y: 0, width: Self.hitSize, height: Self.hitSize)
         canShowCallout = false
         collisionMode = .circle
-        displayPriority = .defaultHigh
-        label.isHidden = true
-        addSubview(label)
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self
-        ))
+        // Anything less lets MapKit hide a country that's close to another.
+        displayPriority = .required
+        setAccessibilityRole(.button)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func configure(_ destination: MapDestination, dimmed: Bool, style: NetworkMapStyle) {
+    func configure(_ destination: MapDestination, emphasis: MapEmphasis, style: NetworkMapStyle) {
         let activity = destination.activity
         self.style = style
+        self.emphasis = emphasis
         connections = activity.connections
         allBlocked = activity.allBlocked
         someBlocked = activity.blocked > 0 && !activity.allBlocked
-        alphaValue = dimmed ? 0.45 : 1
-        label.text = "\(destination.name) · \(destination.summary)"
-        setAccessibilityLabel("\(destination.name): \(destination.summary.replacingOccurrences(of: " · ", with: ", "))")
-        setAccessibilityRole(.button)
+        alphaValue = emphasis == .dimmed ? 0.5 : 1
+        zPriority = emphasis == .strong ? .max : .defaultUnselected
+        let description = "\(destination.name): \(destination.summary)"
+        toolTip = description
+        setAccessibilityLabel(description)
         needsDisplay = true
-        updateLabel()
     }
-
-    override var isSelected: Bool {
-        didSet { updateLabel() }
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
 
     /// VoiceOver presses a marker the way a click does: it shows only that
     /// country's connections.
@@ -67,122 +52,81 @@ final class DestinationMarkerView: MKAnnotationView {
         return true
     }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        hovering = false
-    }
-
-    private func updateLabel() {
-        label.isHidden = !(hovering || isSelected)
-        label.sizeToFit()
-        label.frame.origin = CGPoint(
-            x: (bounds.width - label.frame.width) / 2,
-            y: -label.frame.height - 4
-        )
-    }
-
-    override var isFlipped: Bool { true }
-
-    private var dotDiameter: CGFloat {
-        switch connections {
-        case ...1: 8
-        case 2...9: 10
-        default: 12
+    private var diameter: CGFloat {
+        let size: CGFloat = switch connections {
+        case ...1: 9
+        case 2...9: 11
+        default: 13
         }
+        return emphasis == .strong ? size + 3 : size
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if allBlocked {
-            let disc = bounds.insetBy(dx: 4, dy: 4)
-            NSColor.systemRed.setFill()
-            NSBezierPath(ovalIn: disc).fill()
-            drawSymbol("xmark", in: disc.insetBy(dx: 4, dy: 4))
-            return
+        let inset = (bounds.width - diameter) / 2
+        let circle = bounds.insetBy(dx: inset, dy: inset)
+        let shape: (CGRect) -> NSBezierPath = { [allBlocked] rect in
+            // A square tells blocked apart when color can't.
+            allBlocked && NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+                ? NSBezierPath(rect: rect) : NSBezierPath(ovalIn: rect)
         }
-        let inset = (bounds.width - dotDiameter) / 2
-        let dot = NSBezierPath(ovalIn: bounds.insetBy(dx: inset, dy: inset))
-        NSColor.white.setFill()
-        dot.fill()
-        NetworkMapPalette.mark(style: style, appearance: effectiveAppearance).setStroke()
-        dot.lineWidth = 1.5
-        dot.stroke()
+        NetworkMapPalette.halo(style: style, appearance: effectiveAppearance).setFill()
+        shape(circle.insetBy(dx: -1.5, dy: -1.5)).fill()
+        let blocked = NetworkMapPalette.mark(blocked: true, style: style, appearance: effectiveAppearance)
+        let allowed = NetworkMapPalette.mark(blocked: false, style: style, appearance: effectiveAppearance)
+        (allBlocked || someBlocked ? blocked : allowed).setFill()
+        shape(circle).fill()
         if someBlocked {
-            let badge = CGRect(x: bounds.midX + dotDiameter / 2 - 3, y: bounds.midY - dotDiameter / 2 - 2, width: 5, height: 5)
-            NSColor.systemRed.setFill()
-            NSBezierPath(ovalIn: badge).fill()
+            allowed.setFill()
+            NSBezierPath(ovalIn: circle.insetBy(dx: 2.5, dy: 2.5)).fill()
         }
-    }
-
-    private func drawSymbol(_ name: String, in rect: CGRect) {
-        let configuration = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .bold)
-            .applying(.init(paletteColors: [.white]))
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration)?
-            .draw(in: rect)
     }
 }
 
-/// Where the user placed this Mac: a solid dot in a white ring, always labeled.
+/// Where the user placed this Mac: its name, below the point where the routes
+/// meet, so it doesn't cover the map's own name for the place.
 final class OriginMarkerView: MKAnnotationView {
     static let reuseIdentifier = "origin"
-    private let label = MarkerLabel()
+    private static let text = String(localized: "This Mac")
+    private static let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    private static let haloWidth: CGFloat = 3
     var style = NetworkMapStyle.standard {
         didSet { needsDisplay = true }
     }
 
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        frame = CGRect(x: 0, y: 0, width: 16, height: 16)
+        let size = Self.text.size(withAttributes: [.font: Self.font])
+        frame = CGRect(
+            x: 0, y: 0,
+            width: ceil(size.width) + Self.haloWidth * 2, height: ceil(size.height) + Self.haloWidth * 2
+        )
+        centerOffset = CGPoint(x: 0, y: frame.height / 2 + 2)
         canShowCallout = false
+        isEnabled = false
         displayPriority = .required
-        collisionMode = .circle
-        label.text = String(localized: "This Mac")
-        label.sizeToFit()
-        label.frame.origin = CGPoint(x: (frame.width - label.frame.width) / 2, y: -label.frame.height - 4)
-        addSubview(label)
-        setAccessibilityLabel(String(localized: "This Mac"))
+        setAccessibilityLabel(Self.text)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool { false }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.white.setFill()
-        NSBezierPath(ovalIn: bounds.insetBy(dx: 2, dy: 2)).fill()
-        NetworkMapPalette.mark(style: style, appearance: effectiveAppearance).setFill()
-        NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4)).fill()
-    }
-}
-
-/// A small pill label under a marker.
-private final class MarkerLabel: NSView {
-    var text = "" {
-        didSet { if text != oldValue { needsDisplay = true; invalidateIntrinsicContentSize() } }
-    }
-
-    private var attributes: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: 10, weight: .medium),
-         .foregroundColor: NSColor.labelColor]
-    }
-
-    override var intrinsicContentSize: NSSize {
-        let size = (text as NSString).size(withAttributes: attributes)
-        return NSSize(width: ceil(size.width) + 10, height: ceil(size.height) + 3)
-    }
-
-    func sizeToFit() { setFrameSize(intrinsicContentSize) }
-
-    override var isFlipped: Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let pill = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.92).setFill()
-        pill.fill()
-        NSColor.separatorColor.setStroke()
-        pill.lineWidth = 0.5
-        pill.stroke()
-        (text as NSString).draw(at: CGPoint(x: 5, y: 1.5), withAttributes: attributes)
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let halo = NetworkMapPalette.halo(style: style, appearance: effectiveAppearance)
+        let ink = NetworkMapPalette.mark(blocked: false, style: style, appearance: effectiveAppearance)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: Self.text,
+            attributes: [.font: Self.font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]
+        ))
+        context.setLineJoin(.round)
+        context.setLineWidth(Self.haloWidth * 2)
+        context.setStrokeColor(halo.withAlphaComponent(1).cgColor)
+        context.setFillColor(ink.cgColor)
+        for mode in [CGTextDrawingMode.stroke, .fill] {
+            context.setTextDrawingMode(mode)
+            context.textPosition = CGPoint(x: Self.haloWidth, y: Self.haloWidth - Self.font.descender)
+            CTLineDraw(line, context)
+        }
     }
 }

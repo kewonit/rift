@@ -10,9 +10,9 @@ private let calendar: Calendar = {
     return calendar
 }()
 
-private func text(_ query: MonitorQueryState) -> String? {
+private func text(_ query: MonitorQueryState, timelineShown: Bool = false) -> String? {
     MonitorFilterSummary.text(
-        for: query, now: listNow, countryName: { ["JP": "Japan"][$0] },
+        for: query, now: listNow, timelineShown: timelineShown, countryName: { ["JP": "Japan"][$0] },
         calendar: calendar, locale: Locale(identifier: "en_US")
     )?.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{2009}", with: " ")
 }
@@ -48,6 +48,21 @@ private func text(_ query: MonitorQueryState) -> String? {
     #expect(text(query) == nil)
     query.startFromNow(listNow.addingTimeInterval(-120))
     #expect(text(query) == "Since \(clock(listNow.addingTimeInterval(-120)))")
+}
+
+@Test func theTimelineAlreadySaysTheTime() {
+    var query = MonitorQueryState(time: .day)
+    query.navigateTime(.previous, now: listNow, calendar: calendar)
+    #expect(text(query) == query.pastRangeTitle(now: listNow, calendar: calendar, locale: Locale(identifier: "en_US")))
+    #expect(text(query, timelineShown: true) == nil)
+    query.decision = .denied
+    #expect(text(query, timelineShown: true) == "Blocked")
+    // Clear leaves the time it doesn't name.
+    query.clearFilters(keepsTime: true)
+    #expect(query.isPastRange && query.decision == .all)
+    // Only this line says when From Now started.
+    query.startFromNow(listNow)
+    #expect(text(query, timelineShown: true) == "Since \(clock(listNow))")
 }
 
 private func clock(_ date: Date) -> String {

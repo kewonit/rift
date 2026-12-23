@@ -95,6 +95,7 @@ Other preview options:
   `--ui-fixture-select-count`.
 - `--ui-fixture-expand` opens every app on the Review page.
 - `--ui-fixture-past` starts the Map on the previous time range.
+- `--ui-fixture-range` selects part of the timeline, as if it was dragged.
 - `--ui-fixture-rule-editor` opens the rule editor on the Rules page.
 - `--ui-fixture-rule <state>` shows one rule sheet or the rule inspector by
   itself. The rule editor's states are `new`, `filled`, `until`, `invalid`,

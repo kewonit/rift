@@ -1,6 +1,5 @@
 import AppKit
 import MapKit
-import QuartzCore
 import RiftControl
 
 enum NetworkMapStyle: String, CaseIterable, Identifiable {
@@ -32,11 +31,35 @@ extension GeoPoint {
     }
 }
 
+/// A wash over the whole world that fades the map's own colors, which stay
+/// bright even in its muted style. Labels and routes are above it.
+final class MapMutingOverlay: MKPolygon {
+    static func make() -> MapMutingOverlay {
+        let world = MKMapRect.world
+        let corners = [
+            MKMapPoint(x: world.minX, y: world.minY), MKMapPoint(x: world.maxX, y: world.minY),
+            MKMapPoint(x: world.maxX, y: world.maxY), MKMapPoint(x: world.minX, y: world.maxY),
+        ]
+        return MapMutingOverlay(points: corners, count: corners.count)
+    }
+
+    func renderer(appearance: NSAppearance) -> MKOverlayRenderer {
+        let renderer = MKPolygonRenderer(polygon: self)
+        let onDark = NetworkMapPalette.isOnDark(style: .standard, appearance: appearance)
+        renderer.fillColor = NSColor(white: onDark ? 0.16 : 0.97, alpha: 0.65)
+        return renderer
+    }
+}
+
 /// The whole cable network, drawn as one faint overlay.
 final class CableNetworkOverlay: MKMultiPolyline {
     private(set) var isEstimated = false
 
-    static func make(paths: [[GeoPoint]], estimated: Bool) -> CableNetworkOverlay {
+    static func all(in resources: NetworkMapResources) -> [CableNetworkOverlay] {
+        [make(paths: resources.estimatedRoutes, estimated: true), make(paths: resources.mappedCables, estimated: false)]
+    }
+
+    private static func make(paths: [[GeoPoint]], estimated: Bool) -> CableNetworkOverlay {
         let polylines = paths.map { path -> MKPolyline in
             let coordinates = path.map(\.mapCoordinate)
             return MKPolyline(coordinates: coordinates, count: coordinates.count)
@@ -45,19 +68,39 @@ final class CableNetworkOverlay: MKMultiPolyline {
         overlay.isEstimated = estimated
         return overlay
     }
+
+    func renderer(style: NetworkMapStyle, appearance: NSAppearance) -> MKOverlayRenderer {
+        let renderer = MKMultiPolylineRenderer(multiPolyline: self)
+        renderer.strokeColor = NetworkMapPalette.cable(estimated: isEstimated, style: style, appearance: appearance)
+        renderer.lineWidth = NetworkMapPalette.cableWidth
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+        return renderer
+    }
 }
 
-/// One leg of a highlighted route to a destination country.
+/// One leg of a route to a country.
 final class RouteLegPolyline: MKPolyline {
     private(set) var countryCode = ""
-    private(set) var isCable = true
+    private(set) var isBlocked = false
 
-    static func make(_ points: [GeoPoint], countryCode: String, isCable: Bool) -> RouteLegPolyline {
-        let coordinates = points.map(\.mapCoordinate)
-        let polyline = RouteLegPolyline(coordinates: coordinates, count: coordinates.count)
-        polyline.countryCode = countryCode
-        polyline.isCable = isCable
-        return polyline
+    func style(_ renderer: MKPolylineRenderer, emphasis: MapEmphasis, style: NetworkMapStyle, appearance: NSAppearance) {
+        renderer.strokeColor = NetworkMapPalette.route(self, emphasis: emphasis, style: style, appearance: appearance)
+        renderer.lineWidth = NetworkMapPalette.routeWidth(emphasis)
+        renderer.lineDashPattern = NetworkMapPalette.routeDashes(blocked: isBlocked)
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+    }
+
+    static func legs(to destination: MapDestination) -> [RouteLegPolyline] {
+        guard case .undersea(let legs, _) = destination.route else { return [] }
+        return legs.flatMap { NetworkMapGeometry.splitAtAntimeridian($0.points) }.map { part in
+            let coordinates = RouteSmoothing.smoothed(part).map(\.mapCoordinate)
+            let polyline = RouteLegPolyline(coordinates: coordinates, count: coordinates.count)
+            polyline.countryCode = destination.countryCode
+            polyline.isBlocked = destination.activity.allBlocked
+            return polyline
+        }
     }
 }
 
@@ -89,47 +132,63 @@ final class DestinationAnnotation: NSObject, MKAnnotation {
     }
 }
 
-/// The map is drawn like a chart: hairline cables as texture, and thin
-/// single-color routes in the ink and teal of the app icon.
-enum NetworkMapPalette {
-    private static let ink = NSColor(srgbRed: 0.055, green: 0.235, blue: 0.345, alpha: 1)
-    private static let teal = NSColor(srgbRed: 0.373, green: 0.890, blue: 0.839, alpha: 1)
+/// How much a route or marker stands out.
+enum MapEmphasis {
+    case normal
+    /// The selected connection or country.
+    case strong
+    /// Something else is selected.
+    case dimmed
+}
 
+/// The map's own colors: gray for allowed and red for blocked. Lines are
+/// lighter than circles, and the selected one is as dark.
+enum NetworkMapPalette {
     /// Satellite imagery is dark whatever the window's appearance.
     static func isOnDark(style: NetworkMapStyle, appearance: NSAppearance) -> Bool {
         style == .satellite || appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
-    static func resolved(_ color: NSColor, alpha: CGFloat, in appearance: NSAppearance) -> NSColor {
-        var result = color
-        appearance.performAsCurrentDrawingAppearance {
-            result = NSColor(cgColor: color.withAlphaComponent(alpha).cgColor) ?? color
+    /// Red changes with the appearance, and the map draws off the main thread,
+    /// where the current one isn't known.
+    static func mark(blocked: Bool, style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
+        let onDark = isOnDark(style: style, appearance: appearance)
+        guard blocked else { return NSColor(white: onDark ? 0.92 : 0.2, alpha: 1) }
+        var color = NSColor.systemRed
+        (NSAppearance(named: onDark ? .darkAqua : .aqua) ?? appearance).performAsCurrentDrawingAppearance {
+            color = NSColor(cgColor: NSColor.systemRed.cgColor) ?? .systemRed
         }
-        return result
+        return color
+    }
+
+    /// The edge around markers and text, so they read on any part of the map.
+    static func halo(style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
+        NSColor(white: isOnDark(style: style, appearance: appearance) ? 0.1 : 1, alpha: 0.85)
     }
 
     static func cable(estimated: Bool, style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
-        let base: NSColor = isOnDark(style: style, appearance: appearance) ? .white : ink
-        return base.withAlphaComponent(estimated ? 0.08 : 0.14)
+        mark(blocked: false, style: style, appearance: appearance).withAlphaComponent(estimated ? 0.08 : 0.14)
     }
 
     static let cableWidth: CGFloat = 0.5
 
-    /// The solid color of routes and markers.
-    static func mark(style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
-        isOnDark(style: style, appearance: appearance) ? teal : ink
-    }
-
-    /// With Increase Contrast, overland legs and routes left out of focus stay
-    /// easier to see. Turning it on changes the map's appearance, which
-    /// redraws the routes.
-    static func route(isCable: Bool, dimmed: Bool, style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
+    /// About 4:1 against the sea in light and 6:1 in dark, or as strong as a
+    /// selected route with Increase Contrast. Turning that on changes the map's
+    /// appearance, which redraws the routes.
+    static func route(_ leg: RouteLegPolyline, emphasis: MapEmphasis, style: NetworkMapStyle, appearance: NSAppearance) -> NSColor {
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let strength: CGFloat = isCable ? 0.95 : (contrast ? 0.8 : 0.55)
-        return mark(style: style, appearance: appearance).withAlphaComponent(dimmed ? (contrast ? 0.3 : 0.16) : strength)
+        let color = leg.isBlocked || emphasis == .strong || contrast
+            ? mark(blocked: leg.isBlocked, style: style, appearance: appearance)
+            : NSColor(white: isOnDark(style: style, appearance: appearance) ? 0.65 : 0.42, alpha: 1)
+        return emphasis == .dimmed ? color.withAlphaComponent(contrast ? 0.5 : 0.35) : color
     }
 
-    static func routeWidth(isCable: Bool) -> CGFloat { isCable ? 1.5 : 1 }
+    static func routeWidth(_ emphasis: MapEmphasis) -> CGFloat { emphasis == .strong ? 3 : 1.5 }
+
+    /// Dashes tell a blocked route apart when color can't.
+    static func routeDashes(blocked: Bool) -> [NSNumber]? {
+        blocked && NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor ? [6, 5] : nil
+    }
 }
 
 /// Rounds a path's corners, so routes read as curves instead of a string of
@@ -155,133 +214,95 @@ enum RouteSmoothing {
     }
 }
 
-/// A few small dots that travel along the routes in focus. Moving a tiny layer
-/// along a path is cheap for the window server, unlike animating a dash
-/// pattern, which redraws the whole stroked path every frame. Dots hide while
-/// the map moves and are re-projected once it stops.
-final class FlowOverlayView: NSView {
-    struct Flow: Equatable {
-        let id: String
-        let points: [GeoPoint]
+extension MKMapView {
+    /// The part of the map below the toolbar. It's all that MapKit counts as
+    /// visible, both when it's asked to show something and in what it reports.
+    func pane(top: Double, side: Double, bottom: Double) -> MapPane {
+        MapPane(
+            width: bounds.width, height: bounds.height - safeAreaInsets.top,
+            top: top, side: side, bottom: bottom
+        )
     }
 
-    private static let dotsPerRoute = 1
-    private static let pointsPerSecond: Double = 90
-    private var flows: [Flow] = []
-    private var tracks: [CALayer] = []
-    private var regionChanging = false
-    private weak var mapView: MKMapView?
-    var animates = true {
-        didSet { if animates != oldValue { rebuild() } }
+    /// What the map shows, or is moving to.
+    var shownFrame: MapFrame {
+        let degree = MKMapSize.world.width / 360
+        let visible = visibleMapRect
+        return MapFrame(
+            longitude: NetworkMapGeometry.wrapLongitude(visible.midX / degree - 180),
+            y: 180 - visible.midY / degree, width: visible.width / degree
+        )
     }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.masksToBounds = true
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    func setFlows(_ newFlows: [Flow], mapView: MKMapView) {
-        self.mapView = mapView
-        guard newFlows != flows else { return }
-        flows = newFlows
-        rebuild()
-    }
-
-    func regionWillChange() {
-        guard !regionChanging else { return }
-        regionChanging = true
-        rebuild()
-    }
-
-    func regionDidChange() {
-        regionChanging = false
-        rebuild()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        rebuild()
-    }
-
-    private func rebuild() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        tracks.forEach { $0.removeFromSuperlayer() }
-        tracks = []
-        guard animates, !regionChanging, let mapView, let root = layer else { return }
-        let fill = NetworkMapPalette.resolved(.white, alpha: 1, in: effectiveAppearance).cgColor
-        for flow in flows {
-            guard let (path, length) = longestRun(of: flow.points, in: mapView), length > 40 else { continue }
-            let duration = min(max(Double(length) / Self.pointsPerSecond, 2.5), 9)
-            let track = CALayer()
-            track.frame = bounds
-            for index in 0..<Self.dotsPerRoute {
-                let dot = CALayer()
-                dot.bounds = CGRect(x: 0, y: 0, width: 3, height: 3)
-                dot.cornerRadius = 1.5
-                dot.backgroundColor = fill
-                let animation = CAKeyframeAnimation(keyPath: "position")
-                animation.path = path
-                animation.calculationMode = .paced
-                animation.duration = duration
-                animation.repeatCount = .infinity
-                animation.timeOffset = duration * Double(index) / Double(Self.dotsPerRoute)
-                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 12, maximum: 30, preferred: 24)
-                dot.add(animation, forKey: "flow")
-                track.addSublayer(dot)
-            }
-            root.addSublayer(track)
-            tracks.append(track)
-        }
-    }
-
-    /// The longest unbroken on-screen run of a route, as a path and its length.
-    private func longestRun(of points: [GeoPoint], in mapView: MKMapView) -> (CGPath, CGFloat)? {
-        var best: [CGPoint] = []
-        var current: [CGPoint] = []
-        for point in points {
-            let projected = mapView.convert(point.mapCoordinate, toPointTo: self)
-            if let last = current.last, abs(projected.x - last.x) >= bounds.width / 2 {
-                if length(of: current) > length(of: best) { best = current }
-                current = []
-            }
-            current.append(projected)
-        }
-        if length(of: current) > length(of: best) { best = current }
-        guard best.count > 1 else { return nil }
-        let path = CGMutablePath()
-        path.addLines(between: best)
-        return (path, length(of: best))
-    }
-
-    private func length(of points: [CGPoint]) -> CGFloat {
-        zip(points, points.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+    func show(_ frame: MapFrame, in pane: MapPane, animated: Bool) {
+        let degree = MKMapSize.world.width / 360
+        let width = frame.width * degree
+        let height = width * pane.height / pane.width
+        setVisibleMapRect(MKMapRect(
+            x: (frame.longitude + 180) * degree - width / 2,
+            y: (180 - frame.y) * degree - height / 2, width: width, height: height
+        ), animated: animated)
     }
 }
 
-/// Hosts the map and the flow layer, and shows a crosshair while placing.
+extension NetworkMapView.Coordinator {
+    /// What decides a route's geometry. Counts can change without touching it.
+    struct RouteKey: Equatable {
+        let route: CableRoute
+        let allBlocked: Bool
+    }
+
+    struct Entry {
+        let key: RouteKey
+        let legs: [RouteLegPolyline]
+        let annotation: DestinationAnnotation
+    }
+}
+
+/// Where the person moved the map. It outlives the map, which is removed while
+/// it's hidden.
+final class NetworkMapPosition {
+    /// Nil while the map follows the routes.
+    var frame: MapFrame?
+}
+
+/// Hosts the map, and shows a crosshair while placing this Mac.
 final class NetworkMapContainerView: NSView {
     let mapView = MKMapView()
-    let flowView = FlowOverlayView()
     var appearanceChanged: (() -> Void)?
     var sizeChanged: (() -> Void)?
+    /// Called when the person scrolls, drags or pinches the map. MapKit's own
+    /// report of that can be lost while the map changes size.
+    var personMoved: (() -> Void)?
+    /// True while the map changes size, which it reports as a region change.
+    private(set) var isResizing = false
+    private var eventMonitor: Any?
+    private var dragStart: NSPoint?
     var showsPlacementCursor = false {
         didSet { if showsPlacementCursor != oldValue { window?.invalidateCursorRects(for: self) } }
     }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        for view in [mapView, flowView] as [NSView] {
-            view.frame = bounds
-            view.autoresizingMask = [.width, .height]
-            addSubview(view)
-        }
+        mapView.frame = bounds
+        mapView.autoresizingMask = [.width, .height]
+        mapView.isRotateEnabled = false
+        mapView.isPitchEnabled = false
+        mapView.showsCompass = false
+        mapView.showsZoomControls = false
+        mapView.showsScale = false
+        // Rift never shows buildings; skipping them saves tile data when zoomed in.
+        mapView.showsBuildings = false
+        mapView.register(DestinationMarkerView.self, forAnnotationViewWithReuseIdentifier: DestinationMarkerView.reuseIdentifier)
+        mapView.register(OriginMarkerView.self, forAnnotationViewWithReuseIdentifier: OriginMarkerView.reuseIdentifier)
+        mapView.setAccessibilityLabel(String(localized: "Map of undersea cables and where connections go"))
+        // Until there's something to show, start near the user's time zone.
+        let longitude = Double(TimeZone.current.secondsFromGMT()) / 240
+        mapView.setRegion(mapView.regionThatFits(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 25, longitude: min(max(longitude, -180), 180)),
+            span: MKCoordinateSpan(latitudeDelta: 70, longitudeDelta: 120)
+        )), animated: false)
+        addSubview(mapView)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -292,9 +313,41 @@ final class NetworkMapContainerView: NSView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
+        guard newSize != frame.size else { return super.setFrameSize(newSize) }
+        isResizing = true
         super.setFrameSize(newSize)
-        if changed { sizeChanged?() }
+        isResizing = false
+        sizeChanged?()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+        eventMonitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(
+            matching: [.scrollWheel, .magnify, .leftMouseDown, .leftMouseDragged]
+        ) { [weak self] event in
+            self?.watch(event)
+            return event
+        }
+    }
+
+    private func watch(_ event: NSEvent) {
+        guard event.window != nil, event.window === window else { return }
+        let point = event.locationInWindow
+        let moves = switch event.type {
+        case .scrollWheel: (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0) && isOnMap(point)
+        case .magnify: event.magnification != 0 && isOnMap(point)
+        // A click can slip a little.
+        case .leftMouseDragged: dragStart.map { hypot(point.x - $0.x, point.y - $0.y) > 4 } ?? false
+        default: false
+        }
+        if event.type == .leftMouseDown { dragStart = isOnMap(point) ? point : nil }
+        if moves { personMoved?() }
+    }
+
+    /// False under the toolbar or a message.
+    private func isOnMap(_ point: NSPoint) -> Bool {
+        window?.contentView?.superview?.hitTest(point)?.isDescendant(of: mapView) == true
     }
 
     override func resetCursorRects() {
