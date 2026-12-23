@@ -62,13 +62,16 @@ Other preview options:
 - `--ui-fixture-alert-panel` shows the real alert panel with a 30 second
   deadline, and `--ui-fixture-alert-queue` shows it with two more waiting.
 - `--ui-fixture-alert-case <case>` changes the alert's connection. It works with
-  each of the three alert options above. The cases are `first-contact`,
-  `unsigned`, `helper` (a signed app with an unsigned helper), `international`,
-  `unidentified`, `lookalike` (a long name that starts like another one),
-  `long-domain`, `address` (no server name), `incoming`, `system`, `developer` (the developer
-  says what blocking breaks), `developer-long`, `crowded` (`long-domain` with the longest developer text), `profile` (a profile is active), `same-app` (the
-  waiting connections are from one app) and `blocks` (the filter blocks when
-  nobody answers).
+  each of the three alert options above. The cases are:
+  - `first-contact`, `address` (no server name), `incoming`, `system` and
+    `unidentified`.
+  - `unsigned`, and `helper` (a signed app with an unsigned helper).
+  - `international`, `lookalike` (a long name that starts like another one) and
+    `long-domain`.
+  - `developer` (the developer says what blocking breaks), `developer-long`, and
+    `crowded` (`long-domain` with the longest developer text).
+  - `profile` (a profile is active), `same-app` (the waiting connections are from
+    one app) and `blocks` (the filter blocks when nobody answers).
 - `--ui-fixture-alert-details` opens the alert's Details.
 - `--ui-fixture-alert-screen-height <points>` fits the alert in a screen with
   that much usable height.

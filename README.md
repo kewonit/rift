@@ -13,20 +13,22 @@ connection's likely route over undersea cables on a map.
 ## Features
 
 - **Modes:** Ask Me, Allow and Watch, Block Unless Allowed, and Pause Rules.
-- **Rules** for apps, hosts, and domains.
+- **Rules** for apps, servers, and domains, in one table.
 - **Groups and profiles.** Profiles can switch by network.
 - **Blocklists** that you import or subscribe to.
 - **`.lsrules` files.** Import them, export selected rules as one, or subscribe
   to a rule group.
 - **Connection alerts** in Ask Me mode. An answer creates a rule for the domain
-  by default. Alerts with a warning, such as for unsigned code, need a click on
-  Allow.
+  by default. In an alert with a warning, such as for an unsigned app, Return
+  blocks the connection.
 - **Internet Access Policy.** If an app includes one, alerts and the Map show
   what its developer says each connection is for.
 - **Map** of connections with a timeline and a searchable table. Routes are
   estimates.
-- **Menu-bar panel** with the mode, recent apps, and five-minute Allow and
-  Block.
+- **Review** page with the apps that connected without a rule, and the alerts
+  nobody answered.
+- **Menu bar menu** with the mode, profile, recently blocked connections, and
+  temporary rules. You can allow a blocked connection for 5 minutes.
 - **Lock Configuration** (⌘L). Changes need Touch ID or your login password.
 - **`riftctl`**, a command-line tool at `Rift.app/Contents/Helpers/riftctl`.
 - **Automatic updates**, signed and notarized.
