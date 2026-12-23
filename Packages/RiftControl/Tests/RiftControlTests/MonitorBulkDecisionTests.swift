@@ -283,7 +283,7 @@ private func plan(
 }
 
 @Test func aRowAnotherRuleDecidesIsTakenBackOut() throws {
-    let rows = [try listRow("Slack", "a.test"), try listRow("Mail", "b.test")]
+    let rows = [try listRow("Slack", "a.test"), try listRow("Mail", "b.test", age: 1)]
     let allow = try #require(decision(.allow, servers(listNodes(rows)), rows))
     let blocked = try #require(try MonitorRuleScope.target(.thisHost, for: rows[0]))
     let listed = try rule(.deny, blocked, priority: .blocklistDeny, process: .anyProcess, flags: [.sourceManaged])
