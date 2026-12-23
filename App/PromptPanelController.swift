@@ -230,8 +230,7 @@ final class PromptPanelController {
         decisions.keepOnly(waiting)
         for prompt in prompts where timeoutAnswers[prompt.nonce] == nil {
             timeoutAnswers[prompt.nonce] = Task { [weak self, weak controller] in
-                let wait = prompt.deadline.timeIntervalSinceNow - UnansweredAlertOutcome.appBlockLead
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                await Task.sleep(until: prompt.deadline.addingTimeInterval(-UnansweredAlertOutcome.appBlockLead))
                 guard !Task.isCancelled, let self else { return }
                 let blocks = ConnectionAlertCountdown.blocksUnanswered && !answering.contains(prompt.nonce)
                 guard decisions.decide(prompt, blocksUnanswered: blocks, now: Date()) == .blockedByApp,

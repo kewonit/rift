@@ -290,8 +290,10 @@ struct ConnectionAlertView: View {
 }
 
 extension Task where Success == Never, Failure == Never {
+    /// Wakes on time. Without a tolerance, macOS can wake a background app more
+    /// than a second late, when the filter has already allowed the connection.
     static func sleep(until date: Date) async {
         let wait = date.timeIntervalSinceNow
-        if wait > 0 { try? await sleep(for: .seconds(wait)) }
+        if wait > 0 { try? await sleep(for: .seconds(wait), tolerance: .zero) }
     }
 }
