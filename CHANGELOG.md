@@ -55,6 +55,8 @@ Other changes:
 
 - Import Rules now adds the rules. In 0.5.0, clicking Import in the
   confirmation closed it without adding anything.
+- Holding down a key no longer answers a connection alert. Before, holding
+  Return to open a minimized alert could also allow the connection.
 - German, French and Spanish: 80 corrections to meaning, grammar, plural
   forms and terminology.
 

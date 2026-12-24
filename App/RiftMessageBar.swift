@@ -52,6 +52,20 @@ private struct RiftPageModifier: ViewModifier {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             ActionResultBar(session: session)
         }
+        .task(id: session.protectionStatus.isUsuallyBrief) { await noticeLateChanges() }
+    }
+
+    /// Waits before the problem line shows that changes aren't in effect yet.
+    /// Otherwise it would appear and go with every change, and move the rows of
+    /// a table while someone clicks them.
+    private func noticeLateChanges() async {
+        guard session.protectionStatus.isUsuallyBrief else {
+            session.changesAreLate = false
+            return
+        }
+        guard !session.changesAreLate else { return }
+        try? await Task.sleep(for: .seconds(2))
+        if !Task.isCancelled { session.changesAreLate = true }
     }
 }
 
@@ -62,7 +76,7 @@ struct RiftProblemBar: View {
 
     var body: some View {
         let status = session.protectionStatus
-        if status.showsBanner, session.destination != .health {
+        if status.showsBanner, !status.isUsuallyBrief || session.changesAreLate, session.destination != .health {
             RiftMessageBar(message: status.title, detail: status.detail, kind: .problem) {
                 Button((status.action ?? .showStatus).title) { session.perform(status.action ?? .showStatus) }
             }

@@ -9,6 +9,7 @@ struct ReviewView: View {
     @Bindable var session: AppSession
     @State private var selection: Set<String> = []
     @State private var expanded: Set<String> = []
+    @State private var sortOrder = [KeyPathComparator(\ReviewRow.lastSeen, order: .reverse)]
     @AppStorage("reviewInspectorShown") private var inspectorShown = false
     @FocusState private var tableFocused: Bool
     @State private var pendingDecision: MonitorBulkDecision?
@@ -17,7 +18,9 @@ struct ReviewView: View {
 
     private var model: ReviewQueueModel { session.review }
     private var artworkStore: ApplicationArtworkStore { session.applicationArtwork }
-    private var selectedRows: [ReviewRow] { ReviewRows.rows(withIDs: selection, in: model.rows) }
+    /// The rows as the table lists them.
+    private var rows: [ReviewRow] { ReviewRows.sorted(model.rows, by: sortOrder) }
+    private var selectedRows: [ReviewRow] { ReviewRows.rows(withIDs: selection, in: rows) }
     private var canDecide: Bool { !selection.isEmpty && !model.isApplying }
 
     var body: some View {
@@ -52,8 +55,8 @@ struct ReviewView: View {
             empty
         } else {
             ReviewTable(
-                rows: model.rows, artworkStore: artworkStore, now: model.now,
-                selection: $selection, expanded: $expanded
+                rows: rows, artworkStore: artworkStore, now: model.now,
+                selection: $selection, expanded: $expanded, sortOrder: $sortOrder
             )
             .focused($tableFocused)
             .onKeyPress(characters: CharacterSet(charactersIn: "abnABN"), phases: .down) { press in
@@ -97,7 +100,7 @@ struct ReviewView: View {
             askedRows = decided
             pendingDecision = decision
         } else {
-            model.reportUndecided(first)
+            model.reportUndecided(first.app)
         }
     }
 
@@ -110,7 +113,7 @@ struct ReviewView: View {
 
     /// Selects the next row, so a list can be worked through with one key.
     private func selectNext(after ids: Set<String>, addsRules: Bool) {
-        selection = ReviewRows.selection(afterDeciding: ids, in: model.rows, addsRules: addsRules).map { [$0] } ?? []
+        selection = ReviewRows.selection(afterDeciding: ids, in: rows, addsRules: addsRules).map { [$0] } ?? []
         tableFocused = true
     }
 
@@ -143,7 +146,7 @@ struct ReviewView: View {
 
     @ViewBuilder
     private func menu(for ids: Set<String>) -> some View {
-        let rows = ReviewRows.rows(withIDs: ids, in: model.rows)
+        let rows = ReviewRows.rows(withIDs: ids, in: rows)
         if !rows.isEmpty {
             Group {
                 Button("Allow") { selection = ids; decide(.allow) }

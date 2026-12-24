@@ -54,6 +54,8 @@ final class AppSession {
     var showsConnectionTable = false
     var requestedRuleIDs: Set<UUID> = []
     var showingFilterStatus = false
+    /// The filter is taking longer than usual to apply saved changes.
+    var changesAreLate = false
 
     @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var observingPrompts = false

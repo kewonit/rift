@@ -170,7 +170,7 @@ private struct ConnectionsContextMenu: View {
 
     var body: some View {
         if !nodes.isEmpty {
-            let canDecide = feed.applyingEventID == nil && nodes.contains(where: feed.canDecide)
+            let canDecide = feed.applyingEventID == nil && feed.canDecide(nodes)
             Button("Allow…") { feed.decide(.allow, nodes) }.disabled(!canDecide)
             Button("Block…") { feed.decide(.deny, nodes) }.disabled(!canDecide)
             Divider()

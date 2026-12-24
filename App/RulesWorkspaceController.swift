@@ -155,6 +155,8 @@ final class RulesWorkspaceController {
         let configuration = snapshot.configuration
         workspace = snapshot
         list = built
+        // The search for redundant rules starts again with the new ones.
+        redundantTask?.cancel()
         redundant = nil
         allRules = configuration.rules
         groups = configuration.localGroups
@@ -238,12 +240,12 @@ final class RulesWorkspaceController {
 
     private func findRedundant() {
         redundantTask?.cancel()
-        let rules = allRules, load = finishedLoad
+        let rules = allRules
         redundantTask = Task {
             let found = await Task.detached(priority: .userInitiated) {
                 Set(RuleRedundancy.redundantRules(in: rules, now: Date()).keys)
             }.value
-            guard !Task.isCancelled, load == finishedLoad else { return }
+            guard !Task.isCancelled else { return }
             redundant = found
             refresh()
         }

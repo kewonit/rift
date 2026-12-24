@@ -18,10 +18,13 @@ public enum DisplaySanitizer {
         if body.count >= 2, body.first == isolateStart, body.last == isolateEnd {
             body = body.dropFirst().dropLast()
         }
+        let isEmpty = body.isEmpty
         // Some apps, such as WhatsApp, start their name with an invisible
         // direction mark. At either end it changes nothing, so drop it.
         while let first = body.first, isDirectionMark(first) { body = body.dropFirst() }
         while let last = body.last, isDirectionMark(last) { body = body.dropLast() }
+        // A name made only of marks would look like no name at all.
+        if body.isEmpty, !isEmpty { body = Substring(String(replacement)).unicodeScalars }
         for scalar in body {
             guard count < limit else { break }
             if scalar.properties.isBidiControl || scalar.value < 0x20 || scalar.value == 0x7F {

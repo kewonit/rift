@@ -227,3 +227,14 @@ private let everyState: [(ProtectionStatus.State, ProtectionInputs)] = {
     }
     #expect(ProtectionStatus.resolve(ProtectionInputs(lifecycle: .disabled)).action == .turnOnFilter)
 }
+
+@Test func onlyChangesWaitingForTheFilterAreUsuallyBrief() {
+    var changing = healthy()
+    changing.rulesMatchDesired = false
+    let status = ProtectionStatus.resolve(changing)
+    #expect(status.state == .rulesNotCurrent && status.isUsuallyBrief && status.showsBanner)
+    for (_, input) in everyState {
+        let status = ProtectionStatus.resolve(input)
+        #expect(status.isUsuallyBrief == (status.state == .rulesNotCurrent))
+    }
+}

@@ -19,6 +19,9 @@ final class StatusMenuModel {
     /// The connections behind `recentlyBlocked`, for making a rule from one.
     @ObservationIgnored private(set) var rows: [String: MonitorEventRow] = [:]
     @ObservationIgnored let session: AppSession
+    @ObservationIgnored private var profileLoads = LoadOrder()
+    @ObservationIgnored private var temporaryRuleLoads = LoadOrder()
+    @ObservationIgnored private var blockedLoads = LoadOrder()
 
     private var controller: ControlPlaneController { session.controlPlane }
 
@@ -81,13 +84,18 @@ final class StatusMenuModel {
             return
         }
 #endif
+        let profileLoad = profileLoads.start(), ruleLoad = temporaryRuleLoads.start()
         guard let definitions = try? await controller.policyDefinitions() else { return }
-        profiles = definitions.profiles.map { StatusMenu.Profile(id: $0.id, name: $0.name) }
-        activeProfileID = definitions.active
-        temporaryRules = await named(controller.runningTemporaryRules(now: Date()))
+        if profileLoads.finish(profileLoad) {
+            profiles = definitions.profiles.map { StatusMenu.Profile(id: $0.id, name: $0.name) }
+            activeProfileID = definitions.active
+        }
+        let rules = await named(controller.runningTemporaryRules(now: Date()))
+        if temporaryRuleLoads.finish(ruleLoad) { temporaryRules = rules }
     }
 
     func loadRecentlyBlocked() async {
+        let load = blockedLoads.start()
         let found = await blockedRows()
         var connections: [StatusMenu.BlockedConnection] = []
         for row in found {
@@ -97,6 +105,7 @@ final class StatusMenuModel {
                 canAllow: !MonitorRuleScope.options(for: [row]).isEmpty
             ))
         }
+        guard blockedLoads.finish(load) else { return }
         rows = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if recentlyBlocked != connections { recentlyBlocked = connections }
     }
@@ -111,6 +120,7 @@ final class StatusMenuModel {
     /// With history off, nothing is kept once the menu closes.
     func releaseActivity() {
         guard controller.isMinimalActivity else { return }
+        blockedLoads.dropAll()
         rows = [:]
         recentlyBlocked = []
     }

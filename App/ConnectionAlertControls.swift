@@ -48,7 +48,7 @@ struct ConnectionAlertButtons: View {
     var body: some View {
         HStack(spacing: RiftDesign.Spacing.s) {
             ForEach(ConnectionAlertButton.allCases, id: \.self) { button in
-                Button { press(button) } label: { Text(button.title).frame(minWidth: 36) }
+                Button { answer(button, Self.press) } label: { Text(button.title).frame(minWidth: 36) }
                     .keyboardShortcut(shortcut(for: button))
                     .help(button.keys(warned: warned))
             }
@@ -56,14 +56,17 @@ struct ConnectionAlertButtons: View {
         .background { otherKeys }
     }
 
-    private func press(_ button: ConnectionAlertButton) {
+    /// What the current event says about a button's press.
+    private static var press: ConnectionAlertPress {
         let event = NSApp.currentEvent
         let isClick = event?.type == .leftMouseDown || event?.type == .leftMouseUp
         let clickedAt = isClick ? event?.date : nil
         let panel = event?.window as? ConnectionAlertPanel
-        answer(button, ConnectionAlertPress(
-            clickedAt: clickedAt, runBegan: panel == nil ? clickedAt : panel?.clickRun.began, now: Date()
-        ))
+        let isHeldKey = event?.type == .keyDown && event?.isARepeat == true
+        return ConnectionAlertPress(
+            clickedAt: clickedAt, runBegan: panel == nil ? clickedAt : panel?.clickRun.began,
+            keyRepeatedAt: isHeldKey ? event?.date : nil, now: Date()
+        )
     }
 
     /// Return on the button it presses, which makes that the default button.
@@ -87,7 +90,7 @@ struct ConnectionAlertButtons: View {
     private func key(_ key: ConnectionAlertKey, _ shortcut: KeyboardShortcut) -> some View {
         if let button = key.button(warned: warned, typingNote: typingNote) {
             Button(button.title) {
-                if key != .commandA || !Self.selectAllInFocusedText() { answer(button, .other) }
+                if key != .commandA || !Self.selectAllInFocusedText() { answer(button, Self.press) }
             }
             .keyboardShortcut(shortcut)
         }

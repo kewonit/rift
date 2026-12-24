@@ -249,3 +249,31 @@ private func grid(_ filter: MonitorTimeFilter, now: Date, calendar: Calendar = u
     }
     #expect(MonitorTimeFilter.threeDays.title(isPast: true) == MonitorTimeFilter.threeDays.title)
 }
+
+@Test func rowsLoadedWhilePausedArentUsedForALiveRange() {
+    let now = Date(timeIntervalSince1970: 1_786_444_800)
+    let live = MonitorQueryState(time: .hour)
+    var paused = live
+    paused.selectTimeRange(now.addingTimeInterval(-120)...now.addingTimeInterval(-60), now: now)
+    #expect(paused.pausedAt != nil)
+    // Live rows include everything up to the pause.
+    #expect(live.canReuseRows(loadedFor: live))
+    #expect(paused.canReuseRows(loadedFor: live))
+    #expect(paused.canReuseRows(loadedFor: paused))
+    // Paused rows stop there.
+    #expect(!live.canReuseRows(loadedFor: paused))
+    var cleared = paused
+    cleared.selectTimeRange(nil, now: now)
+    #expect(!cleared.canReuseRows(loadedFor: paused))
+    var otherPause = live
+    let later = now.addingTimeInterval(300)
+    otherPause.selectTimeRange(later.addingTimeInterval(-120)...later.addingTimeInterval(-60), now: later)
+    #expect(!otherPause.canReuseRows(loadedFor: paused))
+    // Another filter still needs other rows.
+    #expect(!MonitorQueryState(time: .day).canReuseRows(loadedFor: live))
+    // The search and the grouping don't change what's loaded.
+    var searching = live
+    searching.search = "app:Slack"
+    searching.lens = .country
+    #expect(searching.canReuseRows(loadedFor: live))
+}

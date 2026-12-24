@@ -64,6 +64,14 @@ public struct MonitorQueryState: Sendable, Hashable {
             : time.window(now: pausedAt, calendar: calendar)
     }
 
+    /// Whether rows loaded for `loaded` include every row this time range
+    /// needs. Rows loaded while a range was paused stop at that moment, so a
+    /// live range can't use them.
+    public func canReuseRows(loadedFor loaded: MonitorQueryState) -> Bool {
+        time == loaded.time && timeAnchor == loaded.timeAnchor
+            && (loaded.pausedAt == nil || loaded.pausedAt == pausedAt)
+    }
+
     public func effectiveTimeWindow(
         now: Date,
         calendar: Calendar = .autoupdatingCurrent

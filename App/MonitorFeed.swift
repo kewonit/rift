@@ -109,6 +109,7 @@ final class MonitorFeed {
     @ObservationIgnored private var firstSeen = MonitorFirstSeen()
     /// The day `firstSeen` was loaded. A new day loads it again.
     @ObservationIgnored private var firstSeenDay: Date?
+    @ObservationIgnored private var firstSeenLoads = LoadOrder()
     /// Keeps rows in place while someone uses the list, so a click can't land
     /// on the wrong one.
     @ObservationIgnored private var hold = MonitorListHold()
@@ -122,8 +123,8 @@ final class MonitorFeed {
     private struct SourceCache {
         let snapshot: MonitorRowsSnapshot
         let revision: UInt64
-        let time: MonitorTimeFilter
-        let anchor: Date?
+        /// What the rows were loaded for.
+        let query: MonitorQueryState
     }
 
     init(session: AppSession) {
@@ -176,6 +177,10 @@ final class MonitorFeed {
 
     func historyPreferenceChanged() {
         source = nil
+        // A load that's still running can't bring back what's cleared here.
+        firstSeenLoads.dropAll()
+        firstSeen = MonitorFirstSeen()
+        firstSeenDay = nil
         if isMinimal { query.selectTimeFilter(.tenMinutes); releaseActivity() }
         scheduleReload(immediate: true)
     }
@@ -290,7 +295,7 @@ final class MonitorFeed {
         let includeDecisions = wantsDecisionBuckets
         let includeSummary = wantsSummary
         let revision = session.controlPlane.activityRevision
-        let sameRange = source?.time == state.time && source?.anchor == state.timeAnchor
+        let sameRange = source.map { state.canReuseRows(loadedFor: $0.query) } ?? false
         loading = source == nil
         defer { loading = false }
         do {
@@ -339,9 +344,7 @@ final class MonitorFeed {
             guard windowIsVisible, MonitorQueryPublication.permits(
                 requestID, active: activeQueryRequestID, taskIsCancelled: Task.isCancelled
             ) else { return }
-            source = SourceCache(
-                snapshot: snapshot, revision: revision, time: state.time, anchor: state.timeAnchor
-            )
+            source = SourceCache(snapshot: snapshot, revision: revision, query: state)
             publish(presentation, evaluation: evaluation, order: (state, sort), now: refreshedNow)
             let visibleMapRows = state.country == nil
                 ? presentation.visibleRows : Array(unfiltered.displayed.prefix(limit))
@@ -363,7 +366,10 @@ final class MonitorFeed {
     private func loadFirstSeen(now: Date) async {
         let day = Calendar.autoupdatingCurrent.startOfDay(for: now)
         guard firstSeenDay != day else { return }
-        firstSeen = await session.controlPlane.monitorFirstSeen()
+        let load = firstSeenLoads.start()
+        // Without history to read, the next refresh tries again.
+        guard let loaded = await session.controlPlane.monitorFirstSeen(), firstSeenLoads.finish(load) else { return }
+        firstSeen = loaded
         firstSeenDay = day
     }
 

@@ -341,3 +341,25 @@ private func plan(
     #expect(result.result.message(for: allow)
         == "1 of 2 servers is now allowed. A blocklist blocks 1 server. To allow it, select only that row.")
 }
+
+@Test func severalRowsCanBeDecidedOnlyWhenOneOfThemCanHaveARule() throws {
+    let rows = [
+        try listRow("Slack", "a.test", address: "203.0.113.10"),
+        try listRow("Mail", "b.test", address: "198.51.100.10"),
+    ]
+    let context = MonitorSearchContext(countryCode: { $0.description.hasPrefix("203") ? "JP" : "DE" })
+    let countries = listNodes(rows, lens: .country, context: context)
+    #expect(countries.count == 2)
+    func canDecide(_ nodes: [MonitorHierarchyNode]) -> Bool {
+        MonitorBulkDecision.canDecide(nodes) { listMembers($0, rows) }
+    }
+    // One country opens the scope chooser. No rule stands for two.
+    #expect(canDecide([countries[0]]))
+    #expect(!canDecide(countries))
+    #expect(decision(.deny, countries, rows) == nil)
+    // An app next to a country still can.
+    let apps = listNodes(rows)
+    #expect(canDecide(apps))
+    #expect(canDecide([countries[0], apps[0]]))
+    #expect(!canDecide([]))
+}

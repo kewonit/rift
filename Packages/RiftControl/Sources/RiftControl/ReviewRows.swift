@@ -30,7 +30,7 @@ public struct ReviewRow: Sendable, Hashable, Identifiable {
     public let lastSeen: Date
     /// The latest connection to each server.
     public let connections: [MonitorEventRow]
-    public let children: [ReviewRow]?
+    public internal(set) var children: [ReviewRow]?
     /// What Not Now remembers.
     public let dismissalKey: String
 
@@ -88,6 +88,16 @@ public enum ReviewRows {
         return (apps + unanswered).sorted { ($0.lastSeen, $1.id) > ($1.lastSeen, $0.id) }
     }
 
+    /// The rows as the table lists them, with each app's servers in the same
+    /// order.
+    public static func sorted(_ rows: [ReviewRow], by order: [KeyPathComparator<ReviewRow>]) -> [ReviewRow] {
+        rows.sorted(using: order).map { row in
+            var row = row
+            row.children = row.children?.sorted(using: order)
+            return row
+        }
+    }
+
     /// The selected rows from the top of the list down, without servers whose
     /// app is also selected.
     public static func rows(withIDs ids: Set<String>, in rows: [ReviewRow]) -> [ReviewRow] {
@@ -105,8 +115,10 @@ public enum ReviewRows {
     /// The row to select once `ids` have been decided: the next one down, or
     /// the last one left. Servers count only while one of them is selected,
     /// because their app may be closed.
-    /// - Parameter addsRules: a rule for an app also decides the app's other
-    ///   rows. Not Now leaves them.
+    /// - Parameters:
+    ///   - rows: in the order the table lists them.
+    ///   - addsRules: a rule for an app also decides the app's other rows. Not
+    ///     Now leaves them.
     public static func selection(
         afterDeciding ids: Set<String>,
         in rows: [ReviewRow],

@@ -133,6 +133,16 @@ private struct DomainGolden: Decodable {
     #expect(DisplaySanitizer.plainText("\u{200E}\u{202E}WhatsApp").contains("�"))
 }
 
+@Test func aNameMadeOnlyOfDirectionMarksIsNeverBlank() {
+    let shown = DisplaySanitizer.plainText("�")
+    for name in ["\u{200E}", "\u{200F}\u{061C}", "\u{2068}\u{200E}\u{2069}"] {
+        #expect(DisplaySanitizer.plainText(name) == shown)
+    }
+    #expect(DisplaySanitizer.plainText(shown) == shown)
+    // Nothing at all stays nothing.
+    #expect(DisplaySanitizer.plainText("") == "\u{2068}\u{2069}")
+}
+
 @Test func displaySanitizerIsIdempotent() {
     let once = DisplaySanitizer.plainText("Safari")
     #expect(DisplaySanitizer.plainText(once) == once)

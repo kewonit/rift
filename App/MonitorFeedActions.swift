@@ -9,7 +9,7 @@ extension MonitorFeed {
     func selectionDidChange() {
         let nodes = MonitorSelectionResolver.nodes(withIDs: selection, in: hierarchy)
         if selectedNodes != nodes { selectedNodes = nodes }
-        let decidable = nodes.contains(where: canDecide)
+        let decidable = canDecide(nodes)
         if canDecideSelection != decidable { canDecideSelection = decidable }
         if nodes.count == 1 {
             selectedEventID = nodes[0].eventID ?? nodes[0].ruleSeedEventID
@@ -83,11 +83,9 @@ extension MonitorFeed {
             .sorted { $0.event.occurredAt > $1.event.occurredAt }
     }
 
-    func canDecide(_ node: MonitorHierarchyNode) -> Bool {
-        guard !monitorCoveragePending(node.ruleCoverage.state) else { return false }
-        let rows = node.eventIDs.compactMap { rowLookup[$0] }
-        return !MonitorRuleScope.options(for: rows).isEmpty
-            || !MonitorBulkDecision.items(kind: node.kind, rows: rows).isEmpty
+    /// Whether Allow and Block can do anything with these rows together.
+    func canDecide(_ nodes: [MonitorHierarchyNode]) -> Bool {
+        MonitorBulkDecision.canDecide(nodes) { $0.eventIDs.compactMap { rowLookup[$0] } }
     }
 
     /// Allow or Block for the selection, or nil while there's nothing it can

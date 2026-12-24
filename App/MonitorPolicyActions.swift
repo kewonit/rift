@@ -219,15 +219,14 @@ extension ControlPlaneController {
         )
     }
 
-    /// When each app first connected to each server, from saved history.
-    func monitorFirstSeen() async -> MonitorFirstSeen {
+    /// When each app first connected to each server, from saved history. Nil
+    /// while history is off or can't be read.
+    func monitorFirstSeen() async -> MonitorFirstSeen? {
 #if DEBUG
         if isUIFixture { return MonitorFirstSeen(rows: MonitorFixtureData.rows) }
 #endif
-        guard !isMinimalActivity, let history else { return MonitorFirstSeen() }
-        let rows = (try? await history.monitorSnapshot().rows) ?? []
-        return (try? await MonitorQueryWorker.run(priority: .utility) { MonitorFirstSeen(rows: rows) })
-            ?? MonitorFirstSeen()
+        guard !isMinimalActivity, let history, let rows = try? await history.monitorSnapshot().rows else { return nil }
+        return try? await MonitorQueryWorker.run(priority: .utility) { MonitorFirstSeen(rows: rows) }
     }
 
 #if DEBUG

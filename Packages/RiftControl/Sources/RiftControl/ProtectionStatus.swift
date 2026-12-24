@@ -156,6 +156,10 @@ public struct ProtectionStatus: Sendable, Equatable {
         }
     }
 
+    /// Every saved change is in this state until the filter confirms it, which
+    /// takes a moment. It's only a problem when it lasts.
+    public var isUsuallyBrief: Bool { state == .rulesNotCurrent }
+
     /// Whether connections can appear at all. An empty list means something
     /// different when the filter isn't there to see them.
     public var canShowActivity: Bool {

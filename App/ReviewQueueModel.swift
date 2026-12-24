@@ -33,6 +33,10 @@ final class ReviewQueueModel {
     @ObservationIgnored private var dismissed: [String: Date]
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var refreshing = false
+    /// Something changed since the running refresh read it.
+    @ObservationIgnored private var needsRefresh = false
+    @ObservationIgnored private var lastDecision: Task<Void, Never>?
+    @ObservationIgnored private var openDecisions = 0
     @ObservationIgnored private var names: [ProcessIdentity: String] = [:]
 
     /// The time the page counts from. Previews use the sample data's own clock.
@@ -66,16 +70,30 @@ final class ReviewQueueModel {
         }
     }
 
+    /// Reads the queue again. A refresh that's asked for while one runs starts
+    /// when that one ends, so the page never keeps what was read before a
+    /// change.
     func refresh() async {
-        guard let controlPlane = session?.controlPlane, !refreshing else { return }
+        guard let controlPlane = session?.controlPlane else { return }
+        needsRefresh = true
+        guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
+        while needsRefresh {
+            needsRefresh = false
+            await loadQueue(from: controlPlane)
+        }
+    }
+
+    private func loadQueue(from controlPlane: ControlPlaneController) async {
         let rows = await loadRows(from: controlPlane)
         let candidates = ReviewQueue.candidates(in: rows)
         let coverage = (try? await controlPlane.monitorRuleCoverage(for: candidates)) ?? [:]
         let undecided = candidates.filter { (coverage[$0.id]?.state ?? .noRule) == .noRule }.map(\.id)
+        guard !needsRefresh else { return }
         queue = ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: dismissed)
         await loadNames()
+        guard !needsRefresh else { return }
         self.rows = ReviewRows.build(queue, names: names)
         hidesRows = queue.isEmpty && !dismissed.isEmpty
             && !ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: [:]).isEmpty
@@ -119,25 +137,39 @@ final class ReviewQueueModel {
         return true
     }
 
-    func reportUndecided(_ row: ReviewRow) {
-        session?.controlPlane.actionResults.post(String(localized: "Rift can’t add a rule for \(row.app)."), tone: .failure)
+    func reportUndecided(_ app: String) {
+        session?.controlPlane.actionResults.post(String(localized: "Rift can’t add a rule for \(app)."), tone: .failure)
     }
 
     /// Several rows, as one change.
     func apply(_ decision: MonitorBulkDecision) {
-        guard let controlPlane = session?.controlPlane, !isApplying else { return }
+        run { await $0.applyAndReport(decision) }
+    }
+
+    /// Saves one decision after another. One from a notification can arrive
+    /// while the page saves its own, and each needs the rules the one before
+    /// it left.
+    private func run(_ decision: @escaping @MainActor (ControlPlaneController) async -> Void) {
+        guard let controlPlane = session?.controlPlane else { return }
+        let earlier = lastDecision
+        openDecisions += 1
         isApplying = true
-        Task {
-            await controlPlane.applyAndReport(decision)
-            isApplying = false
-            await refresh()
+        lastDecision = Task {
+            await earlier?.value
+            await decision(controlPlane)
+            openDecisions -= 1
+            isApplying = openDecisions > 0
+            Task { await refresh() }
         }
     }
 
     /// Allows or blocks a connection's server, by domain when it has one, as a
     /// notification's buttons do.
     func decide(_ action: FilterAction, destinationOf row: MonitorEventRow, name: String) {
-        guard let breadth = ReviewRows.breadth(for: .server, connection: row) else { return }
+        guard let breadth = ReviewRows.breadth(for: .server, connection: row) else {
+            reportUndecided(name)
+            return
+        }
         apply(action, row: row, breadth: breadth, name: name)
     }
 
@@ -147,10 +179,8 @@ final class ReviewQueueModel {
         breadth: MonitorRuleBreadth,
         name: String
     ) {
-        guard let controlPlane = session?.controlPlane, !isApplying else { return }
-        isApplying = true
-        let results = controlPlane.actionResults
-        Task {
+        run { controlPlane in
+            let results = controlPlane.actionResults
             do {
                 let change = try await controlPlane.applyMonitorRule(
                     for: row, action: action, breadth: breadth, duration: .always
@@ -185,8 +215,6 @@ final class ReviewQueueModel {
             } catch {
                 results.post(String(localized: "The rule wasn’t added. Try again after Rift reconnects."), tone: .failure)
             }
-            isApplying = false
-            await refresh()
         }
     }
 

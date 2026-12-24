@@ -48,7 +48,7 @@ struct ConnectionAlertDetails: View {
                         .lineLimit(1...3)
                         .focused(typingNote)
                         .disabled(makesNoRule)
-                    if !answer.noteFits { Text("This note is too long.") }
+                    if !answer.noteFits(prompt) { Text("This note is too long.") }
                 }
                 // Room for the field's edge.
                 .padding(.trailing, 1)

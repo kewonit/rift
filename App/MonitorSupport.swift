@@ -35,10 +35,6 @@ extension MonitorLens {
     }
 }
 
-func monitorCoveragePending(_ state: MonitorRuleCoverageState) -> Bool {
-    state.isWaiting
-}
-
 /// What happened to the rule behind a row, or nil when the rule can be named.
 func monitorCoverageLabel(_ state: MonitorRuleCoverageState) -> String? {
     switch state {

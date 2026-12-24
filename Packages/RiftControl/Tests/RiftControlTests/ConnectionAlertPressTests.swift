@@ -106,3 +106,12 @@ private func accepted(clicksAt times: [TimeInterval], doubleClickInterval: TimeI
     #expect(short.developerText == 32)
     #expect(short.details == 0)
 }
+
+@Test func aHeldKeyNeverAnswers() {
+    let later = shown.addingTimeInterval(5)
+    let press = ConnectionAlertPress(clickedAt: nil, runBegan: nil, keyRepeatedAt: later, now: later)
+    #expect(press == .heldKey)
+    #expect(!press.isAccepted(at: later, presentedAt: shown, doubleClickInterval: 0.5))
+    // VoiceOver can press a button long after a key was held.
+    #expect(ConnectionAlertPress(clickedAt: nil, runBegan: nil, keyRepeatedAt: shown, now: later) == .other)
+}

@@ -73,8 +73,9 @@ final class ConnectionAlertAnswer {
         lifetime(for: prompt) == .once ? .exact : choices.destination
     }
 
-    var noteFits: Bool {
-        choices.lifetime == .once || note.unicodeScalars.count <= PolicyLimits.maximumNotesScalars
+    /// Only a rule has a note, so its length doesn't matter without one.
+    func noteFits(_ prompt: PromptRequest) -> Bool {
+        lifetime(for: prompt) == .once || note.unicodeScalars.count <= PolicyLimits.maximumNotesScalars
     }
 
     /// Whether Remember can be anything but Only This Time.
@@ -164,7 +165,7 @@ final class ConnectionAlertAnswer {
         guard press.isAccepted(
             at: Date(), presentedAt: presentedAt, doubleClickInterval: NSEvent.doubleClickInterval
         ) else { return }
-        guard !isAnswered, Date() < prompt.answerDeadline, noteFits else { return }
+        guard !isAnswered, Date() < prompt.answerDeadline, noteFits(prompt) else { return }
         let lasting = lifetime(for: prompt) != .once
         var profileID: UUID?
         if lasting, profileChoice == .current {

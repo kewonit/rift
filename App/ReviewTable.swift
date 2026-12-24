@@ -3,12 +3,13 @@ import SwiftUI
 
 /// The apps and servers left to decide. An app opens to show its servers.
 struct ReviewTable: View {
+    /// Already in `sortOrder`.
     let rows: [ReviewRow]
     let artworkStore: ApplicationArtworkStore
     let now: Date
     @Binding var selection: Set<String>
     @Binding var expanded: Set<String>
-    @State private var sortOrder = [KeyPathComparator(\ReviewRow.lastSeen, order: .reverse)]
+    @Binding var sortOrder: [KeyPathComparator<ReviewRow>]
 
     var body: some View {
         Table(of: ReviewRow.self, selection: $selection, sortOrder: $sortOrder) {
@@ -42,10 +43,10 @@ struct ReviewTable: View {
             }
             .width(min: 78, ideal: 88, max: 120)
         } rows: {
-            ForEach(sorted) { row in
+            ForEach(rows) { row in
                 if let children = row.children {
                     DisclosureTableRow(row, isExpanded: isExpanded(row.id)) {
-                        ForEach(children.sorted(using: sortOrder)) { TableRow($0) }
+                        ForEach(children) { TableRow($0) }
                     }
                 } else {
                     TableRow(row)
@@ -54,8 +55,6 @@ struct ReviewTable: View {
         }
         .alternatingRowBackgrounds(.disabled)
     }
-
-    var sorted: [ReviewRow] { rows.sorted(using: sortOrder) }
 
     private func isExpanded(_ id: String) -> Binding<Bool> {
         Binding(

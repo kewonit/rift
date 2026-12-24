@@ -205,3 +205,20 @@ private func domainSample() throws -> [ReviewRow] {
     #expect(ReviewNotNow.emptyMessage(hidesRows: true, isWatching: true)
         == "You chose Not Now for everything that’s left. To be asked about new connections, switch to Ask Me.")
 }
+
+@Test func theNextRowFollowsTheOrderOfTheTable() throws {
+    let built = ReviewRows.build(queue(try sample()))
+    let rows = ReviewRows.sorted(built, by: [KeyPathComparator(\ReviewRow.server, order: .forward)])
+    #expect(rows.map(\.id) != built.map(\.id))
+    #expect(Set(rows.map(\.id)) == Set(built.map(\.id)))
+    for (row, next) in zip(rows, rows.dropFirst()) {
+        #expect(ReviewRows.selection(afterDeciding: [row.id], in: rows, addsRules: false) == next.id)
+    }
+    // Servers under an app follow it too.
+    let mail = try #require(rows.first { $0.children?.count == 2 }?.children)
+    #expect(mail.map(\.server) == ["imap.test", "smtp.test"].map { DisplaySanitizer.plainText($0) })
+    let reversed = ReviewRows.sorted(built, by: [KeyPathComparator(\ReviewRow.server, order: .reverse)])
+    let servers = try #require(reversed.first { $0.children?.count == 2 }?.children)
+    #expect(servers.map(\.id) == mail.reversed().map(\.id))
+    #expect(ReviewRows.selection(afterDeciding: [servers[0].id], in: reversed) == servers[1].id)
+}

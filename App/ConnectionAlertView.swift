@@ -152,7 +152,7 @@ struct ConnectionAlertView: View {
             ConnectionAlertButtons(
                 warned: prompt.isWarned, typingNote: typingNote, answer: decide
             )
-            .disabled(isExpired || answer.isAnswered || !answer.noteFits)
+            .disabled(isExpired || answer.isAnswered || !answer.noteFits(prompt))
         }
     }
 

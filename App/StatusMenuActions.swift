@@ -166,6 +166,8 @@ final class StatusMenuActions {
             results.post(String(localized: "This is already allowed."), ruleIDs: change.ruleIDs)
             return
         }
+        // Another change can finish while the app's name is looked up.
+        let saved = RuleChangeHistory.Saved(generation: controller.ruleChanges.finished, ruleIDs: change.ruleIDs)
         let flow = row.event.flow
         let sentence = RulePlainLanguage.change(
             action: .allow, application: DisplaySanitizer.plainText(await model.name(of: flow.sourceAppIdentity ?? flow.sourceProcessIdentity)),
@@ -176,7 +178,7 @@ final class StatusMenuActions {
         )
         results.post(
             result.requiresAttention ? "\(sentence) \(result.message)" : sentence,
-            tone: result.requiresAttention ? .pending : .success, ruleIDs: change.ruleIDs, offersUndo: true
+            tone: result.requiresAttention ? .pending : .success, saved: saved
         )
     }
 

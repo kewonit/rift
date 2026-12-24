@@ -20,6 +20,9 @@ public enum ConnectionAlertPress: Sendable, Equatable {
     case click(Date, runBegan: Date?)
     /// A key, or an assistive app such as VoiceOver.
     case other
+    /// A key that's held down and repeats. It may have been pressed for
+    /// something else, such as opening a minimized alert.
+    case heldKey
 
     /// How long a new alert ignores clicks, which may be meant for what was
     /// there before.
@@ -31,15 +34,20 @@ public enum ConnectionAlertPress: Sendable, Equatable {
     static func earlierRunDelay(doubleClickInterval: TimeInterval) -> TimeInterval {
         min(max(doubleClickInterval, 1), 5)
     }
-    /// A click longer ago than this isn't what pressed the button.
-    static let maximumClickAge: TimeInterval = 1
+    /// An event longer ago than this isn't what pressed the button.
+    static let maximumEventAge: TimeInterval = 1
 
-    /// - Parameter clickedAt: the time of the app's latest event, or nil when
-    ///   that isn't a click. VoiceOver presses a button without an event, so an
-    ///   old click can still be the latest one.
-    public init(clickedAt: Date?, runBegan: Date?, now: Date) {
-        if let clickedAt, now.timeIntervalSince(clickedAt) < Self.maximumClickAge {
+    /// VoiceOver presses a button without an event, so an old click or key can
+    /// still be the latest one.
+    /// - Parameters:
+    ///   - clickedAt: the time of the app's latest event, or nil when that isn't
+    ///     a click.
+    ///   - keyRepeatedAt: the same for a key that repeats because it's held.
+    public init(clickedAt: Date?, runBegan: Date?, keyRepeatedAt: Date? = nil, now: Date) {
+        if let clickedAt, now.timeIntervalSince(clickedAt) < Self.maximumEventAge {
             self = .click(clickedAt, runBegan: runBegan)
+        } else if let keyRepeatedAt, now.timeIntervalSince(keyRepeatedAt) < Self.maximumEventAge {
+            self = .heldKey
         } else {
             self = .other
         }
@@ -53,6 +61,8 @@ public enum ConnectionAlertPress: Sendable, Equatable {
             return date.timeIntervalSince(presentedAt) >= (beganHere ? Self.clickDelay : Self.earlierRunDelay(doubleClickInterval: doubleClickInterval))
         case .other:
             return ConnectionAlertKey.isAccepted(at: now, presentedAt: presentedAt)
+        case .heldKey:
+            return false
         }
     }
 }

@@ -86,6 +86,22 @@ public struct MonitorBulkDecision: Sendable, Identifiable {
         appNames = order
     }
 
+    /// Whether Allow or Block can do anything with the selected rows. One row
+    /// can also open the scope chooser. Several need a rule that stands for at
+    /// least one of them, which a country never has.
+    public static func canDecide(
+        _ nodes: [MonitorHierarchyNode],
+        rows: (MonitorHierarchyNode) -> [MonitorEventRow],
+        suffixes: PublicSuffixList = .shared
+    ) -> Bool {
+        nodes.contains { node in
+            guard !node.ruleCoverage.state.isWaiting else { return false }
+            let rows = rows(node)
+            return !items(kind: node.kind, rows: rows, suffixes: suffixes).isEmpty
+                || nodes.count == 1 && !MonitorRuleScope.options(for: rows, suffixes: suffixes).isEmpty
+        }
+    }
+
     /// The rules one row needs. A server that several apps used needs one for
     /// each app, because a rule names its app.
     public static func items(
