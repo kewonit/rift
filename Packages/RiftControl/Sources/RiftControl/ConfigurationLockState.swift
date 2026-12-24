@@ -62,11 +62,11 @@ public enum ConfigurationLockError: Error, Sendable, Equatable {
 
 public enum ConfigurationLockCopy {
     public static let lockedMessage =
-        String(localized: "Rift’s configuration is locked. Choose Unlock Configuration… (⌘L) in the Rift menu to make changes.", bundle: .module)
+        String(localized: "Rules and settings are locked. To change them, choose Unlock Configuration… (⌘L) in the Rift menu.", bundle: .module)
     public static let unlockReason = String(
         localized: "unlock Rift’s rules and settings", bundle: .module,
         comment: "Touch ID reason; macOS shows it after “Rift is trying to”"
     )
     public static let banner =
-        String(localized: "The configuration is locked. Rules, profiles, modes and settings can’t be changed until you unlock it. Alerts can still be answered once.", bundle: .module)
+        String(localized: "Rules and settings are locked.", bundle: .module)
 }

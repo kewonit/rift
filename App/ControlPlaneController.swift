@@ -34,7 +34,7 @@ final class ControlPlaneController {
     private(set) var visualActivityRevision: UInt64 = 0
     var currentMode: OperationMode = .silentAllow
     let ruleChanges = RuleChangeHistory()
-    let actionResults = ActionResultCenter()
+    @ObservationIgnored private(set) lazy var actionResults = ActionResultCenter(ruleChanges: ruleChanges)
     @ObservationIgnored var recentDenyUntil: Date?
     var recentDenyVisible = false
     var persistentHistoryEnabled = false
@@ -129,7 +129,7 @@ final class ControlPlaneController {
 #if DEBUG
     var fixtureTask: Task<Void, Never>?
     var fixtureRuleActions: [String: FilterAction] = [:]
-    var fixtureLastRuleRowID: String?
+    var fixtureLastRuleRowIDs: Set<String> = []
 #endif
 
     func start() async {
@@ -159,7 +159,7 @@ final class ControlPlaneController {
             }
             guard case .success(let database) = configurationResult else {
                 configurationRecoveryRequired = true
-                startupIssue = String(localized: "Rift couldn’t read your saved rules and settings, so it left them untouched. The filter may still be using your last working rules.")
+                startupIssue = String(localized: "Rift couldn’t read your rules and settings. The filter may still be using your last working rules.")
                 state = .failed
                 await prepareConfigurationRecoveryConnection()
                 return
@@ -202,7 +202,7 @@ final class ControlPlaneController {
                     } else { history = nil }
                     historyRecovery = historyResult.recovery
                 } else {
-                    startupIssue = String(localized: "Rift couldn’t open your connection history and left it untouched. Your rules aren’t affected.")
+                    startupIssue = String(localized: "Rift couldn’t open your connection history. Your rules aren’t affected.")
                 }
             }
             state = .databaseReady
@@ -416,7 +416,7 @@ final class ControlPlaneController {
                 historyRecovery = result.recovery
                 startupIssue = nil
             } else {
-                startupIssue = String(localized: "Connection history isn’t available right now, and Rift left it untouched. You can still recover your rules and settings.")
+                startupIssue = String(localized: "Rift couldn’t open your connection history. You can still recover your rules and settings.")
             }
         }
         configurationRecovery = result.recovery
@@ -432,24 +432,6 @@ final class ControlPlaneController {
         lastHandshake = handshake; activePolicyTuple = handshake.active
     }
     func recordActivePolicy(_ tuple: PolicyTuple) { activePolicyTuple = tuple }
-
-    func ruleRows(filter: RuleListFilter, search: String) async throws -> [RuleRowViewValue] {
-#if DEBUG
-        if isUIFixture { return MonitorFixtureData.ruleRows(filter: filter, search: search) }
-#endif
-        guard let repository,
-              let draft = try await repository.currentConfiguration(),
-              let desired = try await repository.newestDesiredPolicy() else { return [] }
-        let usage = try await repository.ruleUsage(ruleIDs: Set(draft.rules.map(\.id)))
-        return RuleWorkspaceQuery.rows(
-            rules: draft.rules,
-            state: desired.state,
-            generation: desired.tuple.generation,
-            filter: filter,
-            search: search,
-            usage: usage
-        )
-    }
 
     func markFailed() { state = .failed }
     func recordStartupIssue(_ message: String) { startupIssue = message }

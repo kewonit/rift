@@ -1,179 +1,204 @@
+import AppKit
 import RiftControl
 import RiftCore
 import SwiftUI
 
-/// Every connection in a table with columns, docked under the map.
+/// The connections grouped by app, server, domain or country.
 struct ConnectionsTable: View {
     @Bindable var feed: MonitorFeed
     let artworkStore: ApplicationArtworkStore
-    @State private var sortOrder: [ConnectionsTableSorting.Comparator] = []
+    @AppStorage(ConnectionsColumnStorage.key("connectionsColumns"))
+    private var columns: TableColumnCustomization<MonitorHierarchyNode>
 
     var body: some View {
-        Table(feed.hierarchy, children: \.children, selection: $feed.selectionID, sortOrder: $sortOrder) {
-            TableColumn("App or Destination", value: \.title) { node in
-                HStack(spacing: RiftDesign.Spacing.s) {
-                    ConnectionIdentityIcon(node: node, row: row(for: node), artworkStore: artworkStore, size: 16)
-                    if node.kind == .application {
-                        ApplicationNameText(identity: node.presentationIdentity, fallback: node.title, artworkStore: artworkStore)
-                            .lineLimit(1)
-                    } else {
-                        Text(node.title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                    }
-                    if let subtitle = node.subtitle {
-                        Text(subtitle).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .help(monitorCoverageLabel(node.ruleCoverage.state))
-                // One element per row name, so VoiceOver reads it once and
-                // offers the row menu's main commands as actions.
-                .accessibilityElement(children: .combine)
-                .accessibilityActions {
-                    Button("Allow…") { feed.requestRule(.allow, for: node) }
-                    Button("Block…") { feed.requestRule(.deny, for: node) }
-                    if let search = ConnectionFocus.search(for: node) {
-                        Button(ConnectionFocus.title(for: node)) { feed.query.search = search }
-                    }
-                    if !node.ruleCoverage.ruleIDs.isEmpty {
-                        Button("Show Rule") { feed.showRules(for: node) }
-                    }
-                }
+        Table(
+            feed.hierarchy, children: \.children, selection: feed.tableSelection,
+            sortOrder: feed.tableSort, columnCustomization: $columns
+        ) {
+            TableColumn(title, sortUsing: ConnectionsTableSorting.comparator(.name)) { node in
+                ConnectionNameCell(node: node, artworkStore: artworkStore)
             }
-            .width(min: 140, ideal: 170)
-            TableColumn("Country") { node in
-                let country = countryName(for: node)
-                Text(country ?? "—")
-                    .foregroundStyle(country == nil ? .tertiary : .primary)
-                    .lineLimit(1)
-                    .accessibilityLabel(country ?? String(localized: "Unknown"))
-            }
-            .width(min: 60, ideal: 76)
-            TableColumn("Decision", value: \.aggregate.denied) { node in
-                DecisionCell(node: node)
-            }
-            .width(min: 84, ideal: 100)
-            TableColumn("Rule") { node in
-                QuickRuleCell(node: node, feed: feed)
-            }
-            .width(min: 44, ideal: 48)
-            TableColumn("Sent", value: \.sortSent) { node in
-                RiftBytesText(bytes: node.aggregate.bytesOutbound, partial: node.aggregate.coverage != .complete)
-            }
-            .width(min: 52, ideal: 60)
-            .alignment(.trailing)
-            TableColumn("Received", value: \.sortReceived) { node in
-                RiftBytesText(bytes: node.aggregate.bytesInbound, partial: node.aggregate.coverage != .complete)
-            }
-            .width(min: 56, ideal: 64)
-            .alignment(.trailing)
-            TableColumn("Count", value: \.aggregate.flowCount) { node in
+            .width(min: 130, ideal: 300)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
+            ConnectionsColumns.shared(now: feed.now)
+            TableColumn("Count", sortUsing: ConnectionsTableSorting.comparator(.count)) { node in
                 Text(RiftFormat.count(node.aggregate.flowCount)).monospacedDigit()
             }
-            .width(min: 44, ideal: 50)
+            .width(min: 40, ideal: 50, max: 80)
             .alignment(.trailing)
-            TableColumn("Last Seen", value: \.aggregate.lastSeen) { node in
-                // The clock ticks once a second, so a new row can be slightly ahead of it.
-                Text(Self.relativeFormatter.localizedString(
-                    for: min(node.aggregate.lastSeen, feed.now), relativeTo: feed.now
-                ))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .width(min: 60, ideal: 70)
+            .customizationID("count")
+            .defaultVisibility(.hidden)
         }
-        .alternatingRowBackgrounds(.disabled)
-        .onAppear { sortOrder = ConnectionsTableSorting.comparators(for: feed.sort) }
-        .onChange(of: feed.sort) { _, sort in sortOrder = ConnectionsTableSorting.comparators(for: sort) }
-        .onChange(of: sortOrder) { _, order in
-            // Each column sorts one way, so a second click keeps the order.
-            if let sort = ConnectionsTableSorting.sort(for: order), sort != feed.sort { feed.sort = sort }
-            let canonical = ConnectionsTableSorting.comparators(for: feed.sort)
-            if order != canonical { sortOrder = canonical }
-        }
-        .onHover { feed.pointerIsOverList = $0 }
-        .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first, ids.count == 1,
-               let node = MonitorHierarchyBuilder.node(withID: id, in: feed.hierarchy) {
-                ConnectionContextMenu(
-                    canDecide: { feed.canDecide(node) },
-                    disabled: feed.applyingEventID != nil || monitorCoveragePending(node.ruleCoverage.state),
-                    hasRules: !node.ruleCoverage.ruleIDs.isEmpty,
-                    apply: { feed.requestRule($0, for: node) },
-                    showRules: { feed.showRules(for: node) },
-                    copyText: feed.representativeRow(for: node)?.copyDescription,
-                    hostname: feed.representativeRow(for: node).flatMap { row in
-                        row.event.flow.observedHostname?.ascii
-                    },
-                    hide: feed.canHide(node) ? { feed.hideConnections(like: node) } : nil,
-                    focus: ConnectionFocus.search(for: node).map { search in
-                        (ConnectionFocus.title(for: node), { feed.query.search = search })
-                    }
-                )
-            }
-        }
-        .overlay {
-            if feed.hierarchy.isEmpty, !feed.loading {
-                ConnectionsEmptyState(feed: feed)
-            }
-        }
+        .modifier(ConnectionsTableBehavior(feed: feed))
+        .modifier(FirstSeenColumn(feed: feed, isVisible: columns[visibility: ConnectionsColumns.firstSeen] == .visible))
+        .modifier(ConnectionsColumnStorage.Preview(columns: $columns))
     }
 
-    @MainActor private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        formatter.dateTimeStyle = .named
-        return formatter
-    }()
-
-    private func row(for node: MonitorHierarchyNode) -> MonitorEventRow? {
-        (node.eventID ?? node.ruleSeedEventID).flatMap { feed.rowLookup[$0] }
-    }
-
-    /// The destination country, for nodes that have a single destination.
-    private func countryName(for node: MonitorHierarchyNode) -> String? {
-        if node.kind == .country { return node.title }
-        // Grouped by country, everything under a country shares it.
-        if feed.query.lens != .country, (node.children?.count ?? 0) > 1 { return String(localized: "Several") }
-        guard let address = row(for: node)?.event.flow.remoteEndpoint?.address else { return nil }
-        let code: String?
-#if DEBUG
-        code = feed.session.isUIFixture
-            ? MonitorFixtureData.countryCode(for: address)
-            : NetworkMapStore.shared.countryCode(for: address)
-#else
-        code = NetworkMapStore.shared.countryCode(for: address)
-#endif
-        return code.map { Locale.autoupdatingCurrent.localizedString(forRegionCode: $0) ?? $0 }
+    private var title: LocalizedStringKey {
+        switch feed.query.lens {
+        case .application, .ungrouped: "App or Server"
+        case .hostname: "Server or App"
+        case .domain: "Domain or App"
+        case .country: "Country or App"
+        }
     }
 }
 
-private struct DecisionCell: View {
+/// An app with its icon, or a server. Servers shorten from the front, because
+/// the end of a name says who runs it.
+private struct ConnectionNameCell: View {
     let node: MonitorHierarchyNode
-
-    private var aggregate: MonitorAggregate { node.aggregate }
+    let artworkStore: ApplicationArtworkStore
 
     var body: some View {
-        HStack(spacing: RiftDesign.Spacing.xs) {
-            RiftDecisionBadge(decision: aggregate.decision)
-            Text(label).lineLimit(1)
+        HStack(spacing: RiftDesign.Spacing.xs + 2) {
+            if node.kind == .application || node.kind == .helper {
+                ApplicationIdentityIcon(
+                    identity: node.presentationIdentity,
+                    fallbackSystemName: node.kind == .helper ? "gearshape.2" : "app.dashed",
+                    size: 16, artworkStore: artworkStore
+                )
+                ApplicationNameText(identity: node.presentationIdentity, fallback: node.title, artworkStore: artworkStore)
+                    .lineLimit(1)
+            } else {
+                Text(node.title).lineLimit(1).truncationMode(.head).layoutPriority(1).help(node.title)
+            }
+            if let subtitle = node.subtitle {
+                Text(subtitle).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
-        // "Blocked, Blocked" says nothing twice; a changed rule says both.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label.localizedCaseInsensitiveContains(aggregate.decision.label)
-            ? label : "\(aggregate.decision.label), \(label)")
+        // One element, so VoiceOver reads the name once.
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Selection, menus and holding still, the same for both tables.
+struct ConnectionsTableBehavior: ViewModifier {
+    @Bindable var feed: MonitorFeed
+
+    func body(content: Content) -> some View {
+        content
+            .alternatingRowBackgrounds(.disabled)
+            .contextMenu(forSelectionType: String.self) { ids in
+                ConnectionsContextMenu(
+                    feed: feed, nodes: MonitorSelectionResolver.nodes(withIDs: ids, in: feed.hierarchy)
+                )
+            }
+            .onCopyCommand {
+                feed.copyText(for: feed.selectedNodes).map { [NSItemProvider(object: $0 as NSString)] } ?? []
+            }
+            .onContinuousHover { phase in
+                if case let .active(point) = phase { feed.pointerMoved(to: point) } else { feed.pointerMoved(to: nil) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+                feed.leftWindow()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+                feed.hold(\.menuIsOpen, true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+                feed.hold(\.menuIsOpen, false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSScrollView.willStartLiveScrollNotification)) { _ in
+                feed.hold(\.isScrolling, true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didEndLiveScrollNotification)) { _ in
+                feed.hold(\.isScrolling, false)
+            }
+            .overlay {
+                if feed.hierarchy.isEmpty, !feed.loading { ConnectionsEmptyState(feed: feed) }
+            }
+    }
+}
+
+/// Loads first connections from history only while the column shows them.
+struct FirstSeenColumn: ViewModifier {
+    let feed: MonitorFeed
+    let isVisible: Bool
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isVisible, initial: true) { _, visible in feed.wantsFirstSeen = visible }
+    }
+}
+
+extension MonitorFeed {
+    var tableSelection: Binding<Set<String>> {
+        Binding(get: { self.selection }, set: { self.select($0) })
     }
 
-    private var label: String {
-        if let futureChange { return futureChange }
-        if aggregate.decision == .denied, node.ruleCoverage.decidedByBlocklist { return String(localized: "Blocked by a list") }
-        return aggregate.decision == .mixed ? String(localized: "\(aggregate.denied) blocked") : aggregate.decision.label
+    var tableSort: Binding<[ConnectionsTableSorting.Comparator]> {
+        Binding(
+            get: { [ConnectionsTableSorting.comparator(self.sort.column, ascending: self.sort.ascending)] },
+            set: { if let sort = ConnectionsTableSorting.sort(for: $0) { self.sort = sort } }
+        )
+    }
+}
+
+/// Where the shown columns, their order and widths are kept between launches.
+enum ConnectionsColumnStorage {
+    static func key(_ name: String) -> String {
+#if DEBUG
+        // Previews share a settings file, so each layout has its own key.
+        if FixturePreviewOptions.showsEveryColumn { return name + ".preview-all" }
+#endif
+        return name
     }
 
-    /// Says when today's rules differ from what this row recorded.
-    private var futureChange: String? {
-        switch node.ruleCoverage.currentAction {
-        case .deny where aggregate.denied == 0: String(localized: "Blocked from now on")
-        case .allow where aggregate.denied > 0: String(localized: "Allowed from now on")
-        default: nil
+    /// Shows the optional columns in a preview that asks for them.
+    struct Preview: ViewModifier {
+        @Binding var columns: TableColumnCustomization<MonitorHierarchyNode>
+
+        func body(content: Content) -> some View {
+#if DEBUG
+            content.onAppear {
+                guard FixturePreviewOptions.showsEveryColumn else { return }
+                for id in ["count", "rule", ConnectionsColumns.firstSeen] { columns[visibility: id] = .visible }
+            }
+#else
+            content
+#endif
         }
+    }
+}
+
+/// The menu for the rows under the pointer: every selected row, or the one
+/// that was clicked.
+private struct ConnectionsContextMenu: View {
+    let feed: MonitorFeed
+    let nodes: [MonitorHierarchyNode]
+
+    var body: some View {
+        if !nodes.isEmpty {
+            let canDecide = feed.applyingEventID == nil && feed.canDecide(nodes)
+            Button("Allow…") { feed.decide(.allow, nodes) }.disabled(!canDecide)
+            Button("Block…") { feed.decide(.deny, nodes) }.disabled(!canDecide)
+            Divider()
+            if nodes.count == 1 { one(nodes[0]) }
+            Button("Copy") { copy(feed.copyText(for: nodes)) }
+        }
+    }
+
+    @ViewBuilder
+    private func one(_ node: MonitorHierarchyNode) -> some View {
+        if let search = ConnectionFocus.search(for: node) {
+            Button(ConnectionFocus.title(for: node)) { feed.query.search = search }
+        }
+        Button("Show Rule") { feed.showRules(for: node) }.disabled(node.ruleCoverage.ruleIDs.isEmpty)
+        if feed.canHide(node) {
+            Button("Hide Connections Like This") { feed.hideConnections(like: node) }
+                .disabled(feed.applyingEventID != nil)
+                .help("Leaves this app’s connections to this server out of the Map and history. They’re still filtered.")
+        }
+        Divider()
+        if let name = feed.rows(in: node).first?.event.flow.observedHostname?.ascii, node.kind != .application {
+            Button("Copy Server Name") { copy(name) }
+        }
+    }
+
+    private func copy(_ text: String?) {
+        guard let text else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

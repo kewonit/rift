@@ -21,12 +21,13 @@ public enum MonitorRuleDuration: String, Sendable, Hashable, CaseIterable, Ident
 
     public var id: String { rawValue }
 
-    /// The name shown in a picker. The raw value stays the same in every language.
+    /// The name in a Remember menu, in the connection alert's words. The raw
+    /// value stays the same in every language.
     public var title: String {
         switch self {
-        case .fiveMinutes: String(localized: "Five minutes", bundle: .module)
-        case .oneHour: String(localized: "One hour", bundle: .module)
-        case .always: String(localized: "Always", bundle: .module)
+        case .fiveMinutes: AlertLifetime.fiveMinutes.menuTitle
+        case .oneHour: AlertLifetime.oneHour.menuTitle
+        case .always: AlertLifetime.permanent.menuTitle
         }
     }
 
@@ -42,8 +43,8 @@ public enum MonitorRuleDuration: String, Sendable, Hashable, CaseIterable, Ident
     public var phrase: String? {
         switch self {
         case .always: nil
-        case .oneHour: String(localized: "one hour", bundle: .module)
-        case .fiveMinutes: String(localized: "five minutes", bundle: .module)
+        case .oneHour: String(localized: "1 hour", bundle: .module)
+        case .fiveMinutes: String(localized: "5 minutes", bundle: .module)
         }
     }
 
@@ -119,23 +120,18 @@ public enum MonitorRuleScope {
         )
     }
 
-    public static func title(
-        _ breadth: MonitorRuleBreadth,
-        host: String,
-        domain: String? = nil,
-        port: UInt16?
-    ) -> String {
+    /// The choice in an Apply To menu, in the connection alert's words.
+    public static func title(_ breadth: MonitorRuleBreadth, domain: String?) -> String {
         switch breadth {
-        case .thisHost: String(localized: "\(host), any port", bundle: .module)
-        case .thisDomain: String(localized: "\(domain ?? host) and its subdomains", bundle: .module)
-        case .allDestinations: String(localized: "All destinations", bundle: .module)
-        case .exactConnection:
-            port.map { String(localized: "Only \(host) on port \(String($0))", bundle: .module) }
-                ?? String(localized: "Only \(host)", bundle: .module)
+        case .exactConnection: String(localized: "This Server", bundle: .module)
+        case .thisHost: String(localized: "This Server, Any Port", bundle: .module)
+        case .thisDomain:
+            String(localized: "\(domain ?? "") and Subdomains", bundle: .module,
+                   comment: "A domain and every name under it, in a menu, such as “slack.com and Subdomains”")
+        case .allDestinations: String(localized: "Any Server", bundle: .module)
         }
     }
 
-    /// The destination as it reads in a sentence about the rule.
     /// The scope of a one-click rule from a Map row: the whole app for an
     /// app, the domain for a domain, the name or address for a destination,
     /// and the one connection for a single flow. Countries have none.
@@ -153,11 +149,12 @@ public enum MonitorRuleScope {
         return preferred.first(where: options.contains)
     }
 
+    /// The servers as they read in a sentence about the rule.
     public static func phrase(_ breadth: MonitorRuleBreadth, host: String, domain: String? = nil) -> String {
         switch breadth {
         case .thisHost: String(localized: "\(host) on any port", bundle: .module)
-        case .thisDomain: String(localized: "\(domain ?? host) and its subdomains", bundle: .module)
-        case .allDestinations: String(localized: "all destinations", bundle: .module)
+        case .thisDomain: String(localized: "\(domain ?? host) and subdomains", bundle: .module)
+        case .allDestinations: String(localized: "any server", bundle: .module)
         case .exactConnection: host
         }
     }

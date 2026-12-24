@@ -15,6 +15,7 @@ enum MonitorFixtureData {
         case rulesFailure = "rules-failure"
         case healthSetup = "health-setup"
         case alertDeliveryFailure = "alert-delivery-failure"
+        case longNames = "long-names"
     }
 
     static let canary = "RIFT_UI_FIXTURE_ONLY_7F4C2A91"
@@ -77,6 +78,8 @@ enum MonitorFixtureData {
             baseRows.filter { $0.event.reason != .concreteDecision }
         case .burst:
             MonitorFixtureStream.rows(merging: baseRows)
+        case .longNames:
+            longNameRows + baseRows
         case .live, .missingOrigin, .rulesFailure, .healthSetup, .alertDeliveryFailure:
             baseRows
         }
@@ -144,10 +147,6 @@ enum MonitorFixtureData {
         )
     }()
 
-    static func ruleRows(filter: RuleListFilter, search: String) -> [RuleRowViewValue] {
-        ruleWorkspaceSnapshot.rows(filter: filter, search: search)
-    }
-
     static func decisionBuckets(
         from start: Date,
         to end: Date,
@@ -187,7 +186,7 @@ enum MonitorFixtureData {
     }
 
     /// An app in the preview, with the identity macOS would report for it.
-    private struct FixtureApp {
+    struct FixtureApp {
         let name: String
         let team: String?
         let path: String
@@ -201,7 +200,7 @@ enum MonitorFixtureData {
     }
 
     /// One destination an app reaches in the preview.
-    private struct FixtureDestination {
+    struct FixtureDestination {
         let host: String
         let country: String
         var port: UInt16 = 443
@@ -209,11 +208,11 @@ enum MonitorFixtureData {
         var udp = false
     }
 
-    private static func apple(_ name: String, _ folder: String = "/System/Applications") -> FixtureApp {
+    static func apple(_ name: String, _ folder: String = "/System/Applications") -> FixtureApp {
         FixtureApp(name: name, team: nil, path: "\(folder)/\(name).app/Contents/MacOS/\(name)")
     }
 
-    private static func thirdParty(_ name: String, team: String, executable: String? = nil) -> FixtureApp {
+    static func thirdParty(_ name: String, team: String, executable: String? = nil) -> FixtureApp {
         FixtureApp(
             name: name, team: team,
             path: "/Applications/\(name).app/Contents/MacOS/\(executable ?? name)"
@@ -315,6 +314,9 @@ enum MonitorFixtureData {
     ]
 
     private static func entry(for addressIndex: Int) -> (FixtureApp, FixtureDestination) {
+        if scenario == .longNames, addressIndex >= longNameStart {
+            return longNames[(addressIndex - longNameStart) % longNames.count]
+        }
         let (app, destinations) = catalog[addressIndex % catalog.count]
         return (app, destinations[(addressIndex / catalog.count) % destinations.count])
     }

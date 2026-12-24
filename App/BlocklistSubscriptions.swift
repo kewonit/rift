@@ -120,28 +120,26 @@ final class BlocklistSubscriptions {
 
     static func message(for error: any Error) -> String {
         switch error {
-        case BlocklistSubscriptionError.invalidAddress:
-            String(localized: "Enter the full web address of a list, starting with https://.")
-        case BlocklistSubscriptionError.insecureAddress:
-            String(localized: "Rift downloads lists only over HTTPS, so nobody on the network can change them. Use an address that starts with https://.")
+        case BlocklistSubscriptionError.invalidAddress, BlocklistSubscriptionError.insecureAddress:
+            String(localized: "Enter a full web address that starts with https://.")
         case BlocklistSubscriptionError.credentialsInAddress:
             String(localized: "Leave the user name and password out of the address.")
         case BlocklistSubscriptionError.tooLarge:
-            String(localized: "The list is too large for Rift to use.")
+            String(localized: "The file is too large.")
         case BlocklistSubscriptionError.server(let status):
             String(localized: "The server answered with error \(status).")
         case BlocklistSubscriptionError.notAList:
-            String(localized: "The server didn’t send a list.")
+            String(localized: "The server didn’t send a file.")
         case PolicyDefinitionError.duplicateName:
             String(localized: "You already have a blocklist with that name. Choose another name.")
         case is BlocklistParserError, is LSRulesFileError:
             String(localized: "The download isn’t a list Rift can read.")
         case let error as URLError where error.code == .notConnectedToInternet:
-            String(localized: "The Mac isn’t connected to the internet.")
+            String(localized: "This Mac isn’t connected to the internet.")
         case is URLError:
             String(localized: "Rift couldn’t reach the server.")
         default:
-            String(localized: "The list couldn’t be updated.")
+            String(localized: "The download failed. Try again.")
         }
     }
 

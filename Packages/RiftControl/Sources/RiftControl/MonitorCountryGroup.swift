@@ -7,6 +7,8 @@ struct MonitorCountryGroup: Hashable {
     let key: String
     let title: String
 
+    var isKnown: Bool { key != "unknown" }
+
     init(_ flow: FlowDescriptor, context: MonitorSearchContext) {
         guard let peer = flow.remoteEndpoint else {
             self.init(key: "unknown", title: String(localized: "Unknown location", bundle: .module))

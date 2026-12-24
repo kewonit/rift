@@ -11,16 +11,16 @@ struct MonitorRuleRequest: Identifiable {
     let options: [MonitorRuleBreadth]
     let application: String
 
-    var host: String { DisplaySanitizer.plainText(MonitorQuery.hostnameLabel(row)) }
+    var host: String { DisplaySanitizer.plainText(ReviewQueue.destinationLabel(row)) }
     var domain: String? { MonitorRuleScope.domain(for: row)?.ascii }
     var port: UInt16? { row.event.flow.destinationEndpoint?.port }
     var verb: String { action == .deny ? String(localized: "Block") : String(localized: "Allow") }
     var title: String {
-        action == .deny ? String(localized: "Block \(application)") : String(localized: "Allow \(application)")
+        action == .deny ? String(localized: "Block \(application)?") : String(localized: "Allow \(application)?")
     }
 }
 
-/// Shows exactly what a rule will cover before it's made.
+/// Asks what a rule made from a connection covers, and for how long.
 struct RuleScopeChooser: View {
     let request: MonitorRuleRequest
     let confirm: (MonitorRuleBreadth, MonitorRuleDuration) -> Void
@@ -40,51 +40,48 @@ struct RuleScopeChooser: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.m) {
-            Text(request.title)
-                .font(.title3.weight(.semibold))
-            if request.options.count > 1 {
-                Picker("Applies to", selection: $breadth) {
-                    ForEach(request.options) { option in
-                        Text(MonitorRuleScope.title(option, host: request.host, domain: request.domain, port: request.port))
-                            .tag(option)
-                    }
+        RuleSheet(
+            title: request.title,
+            confirmTitle: request.verb,
+            width: 400,
+            confirm: { confirm(breadth, duration) },
+            cancel: cancel
+        ) {
+            if options.count > 1 {
+                Picker("Apply to:", selection: $breadth) {
+                    ForEach(options) { Text(MonitorRuleScope.title($0, domain: request.domain)).tag($0) }
                 }
-                .pickerStyle(.radioGroup)
+                .help(MonitorRuleScope.limitation(breadth, row: request.row) ?? "")
             }
-            Picker("For", selection: $duration) {
-                ForEach(MonitorRuleDuration.allCases) { Text($0.title).tag($0) }
+            Picker("Remember:", selection: $duration) {
+                ForEach(MonitorRuleDuration.allCases.reversed()) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.segmented)
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.xxs) {
-                Text(summary)
-                if let limitation = MonitorRuleScope.limitation(breadth, row: request.row) {
-                    Text(limitation).font(.caption)
-                }
-            }
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel, action: cancel)
-                    .keyboardShortcut(.cancelAction)
-                Button(request.verb) { confirm(breadth, duration) }
-                    .keyboardShortcut(.defaultAction)
-            }
+        } footer: {
+            Text(sentence)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(RiftDesign.Spacing.xl)
-        .frame(width: 440)
     }
 
-    private var summary: String {
-        RulePlainLanguage.change(
-            action: request.action,
-            application: request.application,
-            destination: MonitorRuleScope.phrase(breadth, host: request.host, domain: request.domain),
-            port: breadth == .exactConnection ? request.port : nil,
-            incoming: request.row.event.flow.direction == .incoming,
-            lasting: duration.phrase,
-            isPreview: true
+    /// The choices from the narrowest to the widest.
+    private var options: [MonitorRuleBreadth] {
+        [.exactConnection, .thisHost, .thisDomain, .allDestinations].filter(request.options.contains)
+    }
+
+    /// Describes the rule itself, so it can't say more or less than the rule does.
+    private var sentence: String {
+        guard let target = try? MonitorRuleScope.target(breadth, for: request.row) else { return "" }
+        return RulePlainLanguage.sentence(
+            action: .filter(request.action), application: application(target.process), destination: target.destination,
+            transport: target.transport, port: target.port, direction: target.direction,
+            duration: duration.phrase.map { .lasting($0) } ?? .always
         )
+    }
+
+    /// The app's name, and its helper when the rule covers only that.
+    private func application(_ process: ProcessCondition) -> String {
+        let app = applicationIdentity(process)
+        return RulePlainLanguage.application(process) {
+            $0 == app ? request.application : DisplaySanitizer.plainText(MonitorQuery.identityLabel($0))
+        }
     }
 }

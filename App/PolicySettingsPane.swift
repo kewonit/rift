@@ -3,91 +3,104 @@ import RiftCore
 import RiftIPC
 import SwiftUI
 
+/// Settings › Profiles & Blocklists.
 struct PolicySettingsPane: View {
     let controlPlane: ControlPlaneController
-    @Binding var groups: [LocalRuleGroup]
-    @Binding var profiles: [PolicyProfile]
-    @Binding var blocklists: [BlocklistSource]
-    @Binding var activeProfileID: UUID?
-    @Binding var newProfileName: String
-    @Binding var newGroupName: String
-    @Binding var blocklistName: String
-    @Binding var message: String?
-    let editProfile: (PolicyProfile) -> Void
-    let editGroup: (LocalRuleGroup) -> Void
+    @Binding var definitions: SettingsDefinitions
+    @Binding var message: SettingsMessage?
     let reload: @MainActor () async -> Void
     @State private var pendingMode: OperationMode?
-    @State private var pendingRemoval: PendingRemoval?
     @State private var pendingModeProfile: PolicyProfile?
+    @State private var pendingRemoval: PendingRemoval?
+    /// The question open for a name or address, and what's typed in it.
+    @State private var form: DefinitionForm?
+    @State private var name = ""
+    @State private var note = ""
+    @State private var address = ""
+    @State private var isSubscribing = false
     @State private var blocklistEntry = ""
     @State private var entryImpact: BlocklistEntryImpact?
-    /// Other entries that also block what was checked.
-    @State private var otherCoveringEntries: [BlocklistEntry] = []
+    /// Other entries that cover what was looked up.
+    @State private var otherImpacts: [BlocklistEntryImpact] = []
     @State private var pendingDisableImpact: BlocklistEntryImpact?
-    @State private var showingDisableConfirmation = false
+
+    private var subscriptions: BlocklistSubscriptions { .shared }
 
     var body: some View {
         Form {
             profilesSection
             groupsSection
             blocklistsSection
+            entrySection
         }
-        .formStyle(.grouped)
         .modifier(ModeChangeConfirmation(pendingMode: $pendingMode) { mode in
             if let pendingModeProfile { updateProfileMode(pendingModeProfile, mode: mode) }
         })
-        .confirmationDialog(
+        .alert(
             pendingRemoval.map { String(localized: "Remove “\($0.name)”?") } ?? "",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingRemoval
+            isPresented: isPresented($pendingRemoval), presenting: pendingRemoval
         ) { removal in
-            Button(removal.action, role: .destructive) {
-                pendingRemoval = nil
-                removal.confirm()
-            }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
+            Button(removal.action, role: .destructive, action: removal.confirm)
+            Button("Cancel", role: .cancel) {}
         } message: { removal in
             Text(removal.message)
         }
-        .confirmationDialog(
-            "Disable this entry in all blocklists?",
-            isPresented: $showingDisableConfirmation,
-            presenting: pendingDisableImpact
+        .alert(
+            pendingDisableImpact.map { String(localized: "Turn off “\($0.entry.description)” in all blocklists?") } ?? "",
+            isPresented: isPresented($pendingDisableImpact), presenting: pendingDisableImpact
         ) { impact in
-            Button("Disable \(impact.entry.description)", role: .destructive) {
-                setEntryOverride(impact, disabled: true)
-            }
+            Button("Turn Off", role: .destructive) { setEntryOverride(impact, disabled: true) }
+            Button("Cancel", role: .cancel) {}
         } message: { impact in
-            Text(entryImpactSummary(impact))
+            Text(impact.summary(others: otherImpacts))
+        }
+        .alert(form?.title ?? "", isPresented: isPresented($form), presenting: form) { form in
+            TextField("Name", text: $name)
+            if case .editGroup = form { TextField("Note", text: $note) }
+            if case .subscribe = form { TextField("Web address", text: $address, prompt: Text("https://example.com/list.txt")) }
+            Button(form.action) { submit(form) }
+            Button("Cancel", role: .cancel) {}
+        } message: { form in
+            if case .subscribe = form {
+                Text("Rift checks the list for changes once a day. Its server sees your IP address.")
+            }
         }
     }
+
+    private func isPresented<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+
+    // MARK: Sections
 
     private var profilesSection: some View {
         Section("Profiles") {
             Picker("Active profile", selection: Binding(
-                get: { activeProfileID },
+                get: { definitions.activeProfileID },
                 set: { value in
-                    activeProfileID = value
+                    definitions.activeProfileID = value
                     perform(String(localized: "Couldn’t switch profiles. Try again.")) {
                         try await controlPlane.activateProfile(value)
                     }
                 }
             )) {
-                Text("None").tag(UUID?.none)
-                ForEach(profiles) { Text($0.name).tag(Optional($0.id)) }
+                Text("No Profile").tag(UUID?.none)
+                ForEach(definitions.profiles) { Text($0.name).tag(Optional($0.id)) }
             }
-            ForEach(profiles) { profile in
-                LabeledContent(profile.name) {
-                    Menu("Actions") {
-                        Menu("Mode") {
-                            modeButtons(profile)
+            ForEach(definitions.profiles) { profile in
+                LabeledContent {
+                    Text(profile.operationModeOverride?.displayName ?? String(localized: "Default Mode"))
+                    actions(for: profile.name) {
+                        Picker("Mode", selection: Binding(
+                            get: { profile.operationModeOverride }, set: { chooseMode($0, for: profile) }
+                        )) {
+                            Text("Default Mode").tag(OperationMode?.none)
+                            Divider()
+                            ForEach(OperationMode.choices, id: \.self) { Text($0.displayName).tag(Optional($0)) }
                         }
-                        Button("Rename…") { editProfile(profile) }
+                        Button("Rename…") { open(.renameProfile(profile)) }
                         Divider()
-                        Button("Remove and Keep Rules") {
-                            removeProfile(profile, deletingRules: false)
-                        }
+                        Button("Remove and Keep Rules") { removeProfile(profile, deletingRules: false) }
                         Button("Remove and Delete Rules…", role: .destructive) {
                             pendingRemoval = PendingRemoval(
                                 name: profile.name,
@@ -96,26 +109,24 @@ struct PolicySettingsPane: View {
                             ) { removeProfile(profile, deletingRules: true) }
                         }
                     }
+                } label: {
+                    Text(profile.name)
                 }
             }
             HStack {
-                TextField("New profile", text: $newProfileName)
-                Button("Add", action: addProfile)
-                    .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Spacer()
+                Button("New Profile…") { open(.addProfile) }
             }
         }
     }
 
     private var groupsSection: some View {
-        Section("Rule Groups") {
-            ForEach(groups) { group in
-                HStack {
-                    Toggle(group.name, isOn: Binding(
-                        get: { group.isEnabled },
-                        set: { setGroup(group, enabled: $0) }
-                    ))
-                    Button("Edit…") { editGroup(group) }
-                    Menu("Remove") {
+        Section("Groups") {
+            ForEach(definitions.groups) { group in
+                LabeledContent {
+                    actions(for: group.name) {
+                        Button("Edit…") { open(.editGroup(group)) }
+                        Divider()
                         Button("Remove and Keep Rules") { removeGroup(group, deletingRules: false) }
                         Button("Remove and Delete Rules…", role: .destructive) {
                             pendingRemoval = PendingRemoval(
@@ -125,28 +136,25 @@ struct PolicySettingsPane: View {
                             ) { removeGroup(group, deletingRules: true) }
                         }
                     }
+                    toggle(group.name, isOn: group.isEnabled) { setGroup(group, enabled: $0) }
+                } label: {
+                    Text(group.name)
                 }
             }
             HStack {
-                TextField("New group", text: $newGroupName)
-                Button("Add", action: addGroup)
-                    .disabled(newGroupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Spacer()
+                Button("New Group…") { open(.addGroup) }
             }
         }
     }
 
     private var blocklistsSection: some View {
         Section {
-            ForEach(blocklists) { source in
-                VStack(alignment: .leading, spacing: RiftDesign.Spacing.xxs) {
-                    HStack {
-                        Toggle(source.name, isOn: Binding(
-                            get: { source.status == .active },
-                            set: { setBlocklist(source, enabled: $0) }
-                        ))
-                        Spacer()
-                        Text(source.entryCount == 1 ? "1 entry" : "\(source.entryCount.formatted()) entries")
-                            .foregroundStyle(.secondary)
+            ForEach(definitions.blocklists) { source in
+                LabeledContent {
+                    if subscriptions.refreshing.contains(source.id) { ProgressView().controlSize(.small) }
+                    actions(for: source.name) {
+                        BlocklistSubscriptionActions(sourceID: source.id, reload: reload, message: $message)
                         Button("Remove…", role: .destructive) {
                             pendingRemoval = PendingRemoval(
                                 name: source.name,
@@ -155,75 +163,127 @@ struct PolicySettingsPane: View {
                             ) { removeBlocklist(source) }
                         }
                     }
-                    BlocklistSubscriptionStatus(sourceID: source.id, reload: reload, message: $message)
+                    toggle(source.name, isOn: source.status == .active) { setBlocklist(source, enabled: $0) }
+                } label: {
+                    Text(source.name)
+                    BlocklistDetail(source: source)
                 }
             }
-            TextField("Name for a new blocklist", text: $blocklistName)
-            Button("Import File…", action: importBlocklist)
-                .disabled(blocklistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("Import a hosts file, a list of names or addresses, an Adblock list, or a .lsrules file that only blocks destinations")
-            BlocklistSubscribeRow(name: $blocklistName, message: $message, reload: reload)
-            if BlocklistSubscriptions.shared.items.count > 1 {
-                Button("Update All Subscriptions") {
-                    Task { @MainActor in
-                        message = await BlocklistSubscriptions.shared.refreshAll()
-                        await reload()
-                    }
-                }
-                .disabled(!BlocklistSubscriptions.shared.refreshing.isEmpty)
-            }
-            Divider()
-            TextField("Domain, IP address, or IP range", text: $blocklistEntry)
-                .onChange(of: blocklistEntry) { _, _ in
-                    entryImpact = nil
-                    otherCoveringEntries = []
-                }
             HStack {
-                Button("Check Entry", action: inspectBlocklistEntry)
-                    .disabled(blocklistEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if let entryImpact {
-                    Spacer()
-                    if entryImpact.isDisabled {
-                        Button("Enable Again") { setEntryOverride(entryImpact, disabled: false) }
-                    } else {
-                        Button("Disable in All Blocklists…") {
-                            pendingDisableImpact = entryImpact
-                            showingDisableConfirmation = true
+                Spacer()
+                if isSubscribing { ProgressView().controlSize(.small) }
+                if subscriptions.items.count > 1 {
+                    Button("Update All") {
+                        Task { @MainActor in
+                            let result = await subscriptions.refreshAll()
+                            let failed = subscriptions.items.values.contains { $0.lastFailure != nil }
+                            message = SettingsMessage(result, isProblem: failed)
+                            await reload()
                         }
                     }
+                    .disabled(!subscriptions.refreshing.isEmpty)
                 }
-            }
-            if let entryImpact {
-                Text(entryImpactSummary(entryImpact))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Button("Import…") { open(.importBlocklist) }
+                    .help("Import a hosts file, a list of names or addresses, an Adblock list, or a .lsrules file that only blocks servers")
+                Button("Subscribe…") { open(.subscribe) }
+                    .disabled(isSubscribing)
             }
         } header: {
             Text("Blocklists")
         } footer: {
-            Text("Blocklists apply to every account on this Mac. A hosts file blocks the exact names it lists. A plain list of names, *.name and Adblock ||name^ lines also block the names under each one, except a suffix like co.uk. Lists imported before Rift supported subdomains match exact names until you import them again.")
+            Text("Blocklists apply to every account on this Mac. A hosts file blocks only the exact names in it. Other lists also block subdomains.")
         }
     }
 
-    @ViewBuilder
-    private func modeButtons(_ profile: PolicyProfile) -> some View {
-        Button("Use Default Mode") { updateProfileMode(profile, mode: nil) }
-        ForEach(OperationMode.choices, id: \.self) { choice in
-            Button(choice.displayName) {
-                if choice.needsConfirmation {
-                    pendingModeProfile = profile
-                    pendingMode = choice
-                } else {
-                    updateProfileMode(profile, mode: choice)
+    private var entrySection: some View {
+        Section {
+            HStack {
+                TextField("Look up a blocked server", text: $blocklistEntry, prompt: Text("Name, IP address, or range"))
+                    .onChange(of: blocklistEntry) { _, _ in
+                        entryImpact = nil
+                        otherImpacts = []
+                    }
+                    .onSubmit(inspectBlocklistEntry)
+                Button("Look Up", action: inspectBlocklistEntry)
+                    .disabled(blocklistEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let entryImpact {
+                LabeledContent {
+                    if entryImpact.isDisabled {
+                        Button("Turn On") { setEntryOverride(entryImpact, disabled: false) }
+                    } else {
+                        Button("Turn Off…") { pendingDisableImpact = entryImpact }
+                    }
+                } label: {
+                    Text(entryImpact.entry.description)
+                    Text(entryImpact.summary(others: otherImpacts))
                 }
             }
         }
     }
 
-    private func addProfile() {
-        let name = newProfileName
-        newProfileName = ""
-        perform(String(localized: "Couldn’t create the profile.")) { try await controlPlane.createProfile(name: name) }
+    private func actions(for name: String, @ViewBuilder _ items: () -> some View) -> some View {
+        Menu("Actions", content: items)
+            .fixedSize()
+            .accessibilityLabel("Actions for \(name)")
+    }
+
+    private func toggle(_ name: String, isOn: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        Toggle(name, isOn: Binding(get: { isOn }, set: set))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+    }
+
+    // MARK: Names
+
+    private func open(_ form: DefinitionForm) {
+        switch form {
+        case .addProfile, .addGroup: name = ""
+        case .renameProfile(let profile): name = profile.name
+        case .editGroup(let group):
+            name = group.name
+            note = group.note
+        // What was typed stays, so an address with a mistake can be fixed.
+        case .importBlocklist, .subscribe: if address.isEmpty { name = "" }
+        }
+        self.form = form
+    }
+
+    private func submit(_ form: DefinitionForm) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            message = SettingsMessage(String(localized: "Nothing changed, because the name was empty."))
+            return
+        }
+        switch form {
+        case .addProfile:
+            perform(String(localized: "Couldn’t create the profile. Try another name.")) { try await controlPlane.createProfile(name: name) }
+        case .renameProfile(let profile):
+            perform(String(localized: "Couldn’t rename the profile. Try another name.")) {
+                try await controlPlane.updateProfile(profile.id, name: name)
+            }
+        case .addGroup:
+            perform(String(localized: "Couldn’t create the group. Try another name.")) { try await controlPlane.createLocalGroup(name: name) }
+        case .editGroup(let group):
+            let note = note
+            perform(String(localized: "Couldn’t change the group. Try another name.")) {
+                try await controlPlane.updateLocalGroup(group.id, name: name, note: note)
+            }
+        case .importBlocklist: importBlocklist(name: name)
+        case .subscribe: subscribe(name: name)
+        }
+    }
+
+    // MARK: Changes
+
+    private func chooseMode(_ mode: OperationMode?, for profile: PolicyProfile) {
+        if let mode, mode.needsConfirmation {
+            pendingModeProfile = profile
+            pendingMode = mode
+        } else {
+            updateProfileMode(profile, mode: mode)
+        }
     }
 
     private func removeProfile(_ profile: PolicyProfile, deletingRules: Bool) {
@@ -236,12 +296,6 @@ struct PolicySettingsPane: View {
         perform(String(localized: "Couldn’t change the profile’s mode.")) {
             try await controlPlane.updateProfile(profile.id, operationModeOverride: .some(mode))
         }
-    }
-
-    private func addGroup() {
-        let name = newGroupName
-        newGroupName = ""
-        perform(String(localized: "Couldn’t create the group.")) { try await controlPlane.createLocalGroup(name: name) }
     }
 
     private func setGroup(_ group: LocalRuleGroup, enabled: Bool) {
@@ -270,26 +324,40 @@ struct PolicySettingsPane: View {
         }
     }
 
-    private func importBlocklist() {
-        Task {
+    private func importBlocklist(name: String) {
+        Task { @MainActor in
             do {
-                guard let data = try await ArchiveFileAccess.open(
-                    maximumBytes: BlocklistParser.maximumBytes
-                ) else { return }
-                let result = try await controlPlane.importBlocklist(
-                    data: data,
-                    name: blocklistName
-                )
-                message = result.message
-                await reload()
+                guard let data = try await ArchiveFileAccess.open(maximumBytes: BlocklistParser.maximumBytes) else { return }
+                let result = try await controlPlane.importBlocklist(data: data, name: name)
+                message = SettingsMessage(result.message, isProblem: result.requiresAttention)
             } catch LSRulesFileError.hasOtherRules(let count) {
-                message = String(localized: "This rules file has \(count) rules that do more than block destinations. Import it with Import Rules on the Rules page.")
+                message = SettingsMessage(String(localized: "This file has \(count) rules that do more than block servers. Import it with Import Rules on the Rules page."))
             } catch LSRulesFileError.malformedEntry(let entry) {
-                message = String(localized: "Couldn’t import the blocklist: “\(DisplaySanitizer.plainText(entry))” isn’t a valid name or address. Your rules haven’t changed.")
+                message = SettingsMessage(String(localized: "The blocklist wasn’t imported, because “\(DisplaySanitizer.plainText(entry))” isn’t a valid name or address."))
             } catch {
-                message = String(localized: "Couldn’t import the blocklist. Your rules haven’t changed.")
-                await reload()
+                message = SettingsMessage(error, fallback: String(localized: "Couldn’t import the blocklist. Nothing changed."))
             }
+            await reload()
+        }
+    }
+
+    private func subscribe(name: String) {
+        isSubscribing = true
+        let address = address
+        Task { @MainActor in
+            defer { isSubscribing = false }
+            do {
+                let result = try await subscriptions.subscribe(address: address, name: name)
+                message = SettingsMessage(result.message, isProblem: result.requiresAttention)
+                self.address = ""
+                self.name = ""
+            } catch {
+                message = SettingsMessage(
+                    ConfigurationLock.message(for: error)
+                        ?? String(localized: "Couldn’t subscribe. \(BlocklistSubscriptions.message(for: error))")
+                )
+            }
+            await reload()
         }
     }
 
@@ -297,11 +365,11 @@ struct PolicySettingsPane: View {
         Task { @MainActor in
             do {
                 try await loadEntryImpacts()
-                if entryImpact == nil { message = String(localized: "None of your blocklists block that.") }
+                if entryImpact == nil { message = SettingsMessage(String(localized: "Your blocklists don’t block this server."), isProblem: false) }
             } catch {
                 entryImpact = nil
-                otherCoveringEntries = []
-                message = String(localized: "Enter one name, IP address, or IP range to check.")
+                otherImpacts = []
+                message = SettingsMessage(String(localized: "Enter one name, IP address, or IP range."))
             }
         }
     }
@@ -312,11 +380,11 @@ struct PolicySettingsPane: View {
                 let result = try await controlPlane.setBlocklistEntryOverride(
                     impact.entry, disabled: disabled
                 )
-                message = result.message
+                message = SettingsMessage(result)
                 await reload()
                 try await loadEntryImpacts()
             } catch {
-                message = String(localized: "Couldn’t change that entry.")
+                message = SettingsMessage(error, fallback: String(localized: "Couldn’t change that entry. Try again."))
                 await reload()
             }
         }
@@ -325,25 +393,7 @@ struct PolicySettingsPane: View {
     private func loadEntryImpacts() async throws {
         let impacts = try await controlPlane.blocklistEntryImpacts(blocklistEntry)
         entryImpact = impacts.first
-        otherCoveringEntries = impacts.dropFirst().map(\.entry)
-    }
-
-    private func entryImpactSummary(_ impact: BlocklistEntryImpact) -> String {
-        let others = otherCoveringEntries.prefix(2).map(\.description).joined(separator: ", ")
-        let also = otherCoveringEntries.isEmpty ? "" : String(localized: " • Also blocked by \(others)")
-            + (otherCoveringEntries.count > 2 ? " +\(otherCoveringEntries.count - 2)" : "")
-        return "\(impact.entry) • " + entrySummary(impact) + also
-    }
-
-    private func entrySummary(_ impact: BlocklistEntryImpact) -> String {
-        let state = impact.isDisabled ? String(localized: "Off") : String(localized: "On")
-        let activeCount = impact.activeSourceNames.count
-        let totalCount = impact.sourceNames.count
-        let shownNames = impact.sourceNames.prefix(3).joined(separator: ", ")
-        let remaining = max(0, totalCount - 3)
-        let suffix = remaining == 0 ? shownNames : "\(shownNames) +\(remaining)"
-        let lists = String(localized: "\(totalCount) blocklists")
-        return String(localized: "\(state) • In \(lists) (\(activeCount) active) • \(suffix)")
+        otherImpacts = Array(impacts.dropFirst())
     }
 
     private func perform(
@@ -353,12 +403,11 @@ struct PolicySettingsPane: View {
         Task { @MainActor in
             do {
                 let result = try await operation()
-                message = result.message
-                await reload()
+                message = SettingsMessage(result)
             } catch {
-                message = failureMessage
-                await reload()
+                message = SettingsMessage(error, fallback: failureMessage)
             }
+            await reload()
         }
     }
 }
@@ -370,4 +419,29 @@ private struct PendingRemoval {
     let message: String
     let action: String
     let confirm: () -> Void
+}
+
+/// What an alert with a name in it is for.
+private enum DefinitionForm {
+    case addProfile, renameProfile(PolicyProfile), addGroup, editGroup(LocalRuleGroup), importBlocklist, subscribe
+
+    var title: String {
+        switch self {
+        case .addProfile: String(localized: "New Profile")
+        case .renameProfile: String(localized: "Rename Profile")
+        case .addGroup: String(localized: "New Group")
+        case .editGroup: String(localized: "Edit Group")
+        case .importBlocklist: String(localized: "Import Blocklist")
+        case .subscribe: String(localized: "Subscribe to Blocklist")
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .addProfile, .addGroup: String(localized: "Create")
+        case .renameProfile, .editGroup: String(localized: "Save")
+        case .importBlocklist: String(localized: "Choose File…")
+        case .subscribe: String(localized: "Subscribe")
+        }
+    }
 }

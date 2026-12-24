@@ -28,14 +28,6 @@ public struct MonitorTimeWindow: Sendable, Hashable {
         return MonitorTimeWindow(start: lower, end: upper)
     }
 
-    public func resolvedBounds(defaultStart: Date, defaultEnd: Date) -> (start: Date, end: Date)? {
-        guard Self.isFinite(defaultStart), Self.isFinite(defaultEnd) else { return nil }
-        let lower = start ?? defaultStart
-        let upper = end ?? defaultEnd
-        guard lower < upper else { return nil }
-        return (lower, upper)
-    }
-
     static func exclusiveEnd(after date: Date) -> Date {
         Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.nextUp)
     }
@@ -52,17 +44,6 @@ public enum MonitorTimeNavigation: Sendable, Equatable {
 
 extension MonitorTimeFilter {
     public var supportsNavigation: Bool { self != .all }
-
-    public var decisionBucketWidth: TimeInterval {
-        switch self {
-        case .twoMinutes, .tenMinutes: 60
-        case .hour: 300
-        case .fiveHours: 900
-        case .day: 3_600
-        case .threeDays, .week: 21_600
-        case .month, .thirtyDays, .all: 86_400
-        }
-    }
 
     public func window(
         now: Date,

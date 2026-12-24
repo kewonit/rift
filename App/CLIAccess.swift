@@ -41,10 +41,8 @@ struct CLIAccessSection: View {
     var body: some View {
         Section {
             Toggle("Allow access from Terminal", isOn: $allowed)
-        } header: {
-            Text("Command Line")
         } footer: {
-            Text("riftctl can always show status and profiles and save redacted diagnostics. Exporting connection history needs this on, because any app running as you can run riftctl.")
+            Text("Lets riftctl export connection history. Any app you open can run riftctl.")
         }
     }
 }

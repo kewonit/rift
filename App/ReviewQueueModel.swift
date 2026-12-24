@@ -22,18 +22,37 @@ final class ReviewQueueModel {
     }
 
     private(set) var queue = ReviewQueue(apps: [], unanswered: [])
+    /// The queue as the page lists it, with app names as macOS shows them.
+    private(set) var rows: [ReviewRow] = []
     private(set) var loaded = false
-    private(set) var applying: Set<String> = []
-    var isPresented = false
+    /// Not Now hides something that would be listed.
+    private(set) var hidesRows = false
+    private(set) var isApplying = false
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var dismissed: [String: Date]
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var refreshing = false
+    /// Something changed since the running refresh read it.
+    @ObservationIgnored private var needsRefresh = false
+    @ObservationIgnored private var lastDecision: Task<Void, Never>?
+    @ObservationIgnored private var openDecisions = 0
+    @ObservationIgnored private var names: [ProcessIdentity: String] = [:]
+
+    /// The time the page counts from. Previews use the sample data's own clock.
+    var now: Date {
+#if DEBUG
+        if MonitorFixtureData.isRequested { return MonitorFixtureData.referenceNow }
+#endif
+        return Date()
+    }
 
     var count: Int { queue.apps.count + queue.unanswered.count }
 
     init() {
+#if DEBUG
+        if MonitorFixtureData.isRequested { dismissed = [:]; return }
+#endif
         let data = UserDefaults.standard.data(forKey: Key.dismissed)
         dismissed = data.flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
     }
@@ -42,9 +61,6 @@ final class ReviewQueueModel {
     func start(session: AppSession) {
         self.session = session
         guard loop == nil else { return }
-#if DEBUG
-        if session.isUIFixture, FixturePreviewOptions.opensReview { isPresented = true }
-#endif
         loop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(session.isUIFixture ? 1 : 20))
             while !Task.isCancelled {
@@ -54,59 +70,117 @@ final class ReviewQueueModel {
         }
     }
 
+    /// Reads the queue again. A refresh that's asked for while one runs starts
+    /// when that one ends, so the page never keeps what was read before a
+    /// change.
     func refresh() async {
-        guard let controlPlane = session?.controlPlane, !refreshing else { return }
+        guard let controlPlane = session?.controlPlane else { return }
+        needsRefresh = true
+        guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
-        let rows = await rows(from: controlPlane)
+        while needsRefresh {
+            needsRefresh = false
+            await loadQueue(from: controlPlane)
+        }
+    }
+
+    private func loadQueue(from controlPlane: ControlPlaneController) async {
+        let rows = await loadRows(from: controlPlane)
         let candidates = ReviewQueue.candidates(in: rows)
         let coverage = (try? await controlPlane.monitorRuleCoverage(for: candidates)) ?? [:]
         let undecided = candidates.filter { (coverage[$0.id]?.state ?? .noRule) == .noRule }.map(\.id)
+        guard !needsRefresh else { return }
         queue = ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: dismissed)
+        await loadNames()
+        guard !needsRefresh else { return }
+        self.rows = ReviewRows.build(queue, names: names)
+        hidesRows = queue.isEmpty && !dismissed.isEmpty
+            && !ReviewQueue.build(rows: rows, stillUndecided: Set(undecided), dismissed: [:]).isEmpty
         loaded = true
         suggestReviewIfDue(mode: controlPlane.currentMode)
     }
 
-    /// Hides an app until it connects somewhere it hadn't before.
-    func dismiss(_ app: ReviewQueue.App) {
-        dismissed[app.id] = Date()
-        if let data = try? JSONEncoder().encode(dismissed) {
+    private func loadNames() async {
+        guard let artwork = session?.applicationArtwork else { return }
+        for identity in Set(queue.apps.map(\.identity) + queue.unanswered.map(\.identity)) where names[identity] == nil {
+            names[identity] = await artwork.artwork(for: identity)?.displayName
+        }
+    }
+
+    /// Not Now: hides an app's row until it connects to a new server, one of
+    /// its servers for good, and an unanswered alert until there's another.
+    func dismiss(_ rows: [ReviewRow]) {
+        guard !rows.isEmpty else { return }
+        let before = rows.map { ($0.dismissalKey, dismissed[$0.dismissalKey]) }
+        for row in rows { dismissed[row.dismissalKey] = now }
+        saveDismissed()
+        session?.controlPlane.actionResults.post(ReviewNotNow.message(for: rows)) { [weak self] in
+            guard let self else { return }
+            for (key, date) in before { dismissed[key] = date }
+            saveDismissed()
+        }
+    }
+
+    private func saveDismissed() {
+        if session?.isUIFixture != true, let data = try? JSONEncoder().encode(dismissed) {
             UserDefaults.standard.set(data, forKey: Key.dismissed)
         }
-        queue = ReviewQueue(apps: queue.apps.filter { $0.id != app.id }, unanswered: queue.unanswered)
+        Task { await refresh() }
     }
 
-    /// Allows or blocks an app everywhere, the same way the Map does.
-    func decide(_ action: FilterAction, app: ReviewQueue.App, name: String) {
-        apply(action, row: app.row, breadth: .allDestinations, name: name, itemID: app.id)
+    /// Allows or blocks an app everywhere, or a server for its app. False when
+    /// no single rule can do that, so nothing was decided.
+    func decide(_ action: FilterAction, _ row: ReviewRow) -> Bool {
+        guard !isApplying, let target = ReviewRows.target(for: row) else { return false }
+        apply(action, row: target.connection, breadth: target.breadth, name: row.app)
+        return true
     }
 
-    /// Allows or blocks one unanswered destination, by domain when it has one.
-    func decide(_ action: FilterAction, unanswered item: ReviewQueue.Unanswered, name: String) {
-        decide(action, destinationOf: item.row, name: name, itemID: item.id)
+    func reportUndecided(_ app: String) {
+        session?.controlPlane.actionResults.post(String(localized: "Rift can’t add a rule for \(app)."), tone: .failure)
     }
 
-    /// Allows or blocks a connection's destination, by domain when it has
-    /// one, as a notification's buttons do.
-    func decide(_ action: FilterAction, destinationOf row: MonitorEventRow, name: String, itemID: String? = nil) {
-        let options = MonitorRuleScope.options(for: [row])
-        guard let breadth = [MonitorRuleBreadth.thisDomain, .thisHost, .exactConnection]
-            .first(where: options.contains) else { return }
-        apply(action, row: row, breadth: breadth, name: name, itemID: itemID ?? row.id)
+    /// Several rows, as one change.
+    func apply(_ decision: MonitorBulkDecision) {
+        run { await $0.applyAndReport(decision) }
+    }
+
+    /// Saves one decision after another. One from a notification can arrive
+    /// while the page saves its own, and each needs the rules the one before
+    /// it left.
+    private func run(_ decision: @escaping @MainActor (ControlPlaneController) async -> Void) {
+        guard let controlPlane = session?.controlPlane else { return }
+        let earlier = lastDecision
+        openDecisions += 1
+        isApplying = true
+        lastDecision = Task {
+            await earlier?.value
+            await decision(controlPlane)
+            openDecisions -= 1
+            isApplying = openDecisions > 0
+            Task { await refresh() }
+        }
+    }
+
+    /// Allows or blocks a connection's server, by domain when it has one, as a
+    /// notification's buttons do.
+    func decide(_ action: FilterAction, destinationOf row: MonitorEventRow, name: String) {
+        guard let breadth = ReviewRows.breadth(for: .server, connection: row) else {
+            reportUndecided(name)
+            return
+        }
+        apply(action, row: row, breadth: breadth, name: name)
     }
 
     private func apply(
         _ action: FilterAction,
         row: MonitorEventRow,
         breadth: MonitorRuleBreadth,
-        name: String,
-        itemID: String
+        name: String
     ) {
-        guard let controlPlane = session?.controlPlane, !applying.contains(itemID) else { return }
-        applying.insert(itemID)
-        let results = controlPlane.actionResults
-        Task {
-            defer { applying.remove(itemID) }
+        run { controlPlane in
+            let results = controlPlane.actionResults
             do {
                 let change = try await controlPlane.applyMonitorRule(
                     for: row, action: action, breadth: breadth, duration: .always
@@ -132,7 +206,7 @@ final class ReviewQueueModel {
                     results.post(action == .deny ? String(localized: "This is already blocked.") : String(localized: "This is already allowed."), ruleIDs: change.ruleIDs)
                 }
             } catch ControlPlaneController.RuleCommandError.elevatedOverrideRequiresConfirmation {
-                results.post(String(localized: "A blocklist blocks part of this. Allow it from the Map, where Rift can confirm the change."), tone: .failure)
+                results.post(String(localized: "A blocklist blocks part of this. To allow it, use the Map."), tone: .failure)
             } catch ControlPlaneController.RuleCommandError.overriddenByRule(let ruleID) {
                 results.post(
                     String(localized: "Nothing changed, because another rule still decides this connection."),
@@ -141,13 +215,15 @@ final class ReviewQueueModel {
             } catch {
                 results.post(String(localized: "The rule wasn’t added. Try again after Rift reconnects."), tone: .failure)
             }
-            await refresh()
         }
     }
 
-    private func rows(from controlPlane: ControlPlaneController) async -> [MonitorEventRow] {
+    private func loadRows(from controlPlane: ControlPlaneController) async -> [MonitorEventRow] {
 #if DEBUG
-        if session?.isUIFixture == true { return MonitorFixtureData.rows }
+        if session?.isUIFixture == true {
+            let start = now.addingTimeInterval(-Self.window)
+            return MonitorFixtureData.rows.filter { $0.event.occurredAt >= start }
+        }
 #endif
         guard controlPlane.persistentHistoryEnabled, let history = controlPlane.history,
               let window = MonitorTimeWindow(start: Date().addingTimeInterval(-Self.window), end: nil) else {
@@ -174,25 +250,9 @@ final class ReviewQueueModel {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Review what connected")
         let apps = queue.apps.count
-        content.body = String(localized: "\(apps) apps connected with no rule. Allow or block each in one click.")
+        content.body = String(localized: "\(apps) apps connected with no rule. Allow or block each one.")
         content.userInfo = [Self.notificationKey: true]
         let request = UNNotificationRequest(identifier: "rift-review", content: content, trigger: nil)
         Task { try? await UNUserNotificationCenter.current().add(request) }
-    }
-}
-
-/// What the Map banner and the menu panel say about the Review list.
-enum ReviewBannerCopy {
-    static func message(_ queue: ReviewQueue) -> String {
-        let apps = queue.apps.count
-        let unanswered = queue.unanswered.count
-        let appsPart = String(localized: "\(apps) apps connected with no rule")
-        let unansweredPart = String(localized: "\(unanswered) alerts went unanswered")
-        switch (apps > 0, unanswered > 0) {
-        case (true, true): return String(localized: "\(appsPart), and \(unansweredPart)")
-        case (true, false): return appsPart
-        case (false, true): return unansweredPart
-        case (false, false): return ""
-        }
     }
 }

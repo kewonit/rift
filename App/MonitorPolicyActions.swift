@@ -48,9 +48,7 @@ extension ControlPlaneController {
     ) async throws -> MonitorRuleChange {
 #if DEBUG
         if isUIFixture {
-            fixtureRuleActions[row.id] = action
-            fixtureLastRuleRowID = row.id
-            ruleChanges.noteChange()
+            applyFixtureRules([(row, breadth)], action: action)
             return MonitorRuleChange(ruleIDs: [], result: .enforced(backupFailed: false))
         }
 #endif
@@ -87,21 +85,9 @@ extension ControlPlaneController {
         let priority: RulePriority = action == .allow && overrideBlocklist ? .elevatedUser : .normal
         let now = Date()
         let expiresAt = duration.expiry(from: now)
-        let ruleDraft = ManualRuleDraft(
-            action: .filter(action),
-            priority: priority,
-            process: target.process,
-            destination: target.destination,
-            transport: target.transport,
-            port: target.port,
-            direction: target.direction,
-            owner: target.owner,
-            profileID: configuration.activeProfileID,
-            localGroupID: nil,
-            expiresAt: expiresAt,
-            isEnabled: true,
-            reviewState: .reviewed,
-            note: "Created from a recent connection"
+        let ruleDraft = Self.monitorDraft(
+            target, action: action, priority: priority, expiresAt: expiresAt,
+            profileID: configuration.activeProfileID
         )
         try await validateManualDraft(ruleDraft, editingRuleID: nil)
         let plan = try MonitorRulePlan.plan(
@@ -112,29 +98,7 @@ extension ControlPlaneController {
             configuration: configuration,
             expiresAt: expiresAt,
             now: now
-        ) {
-            try Rule(
-                id: UUID(),
-                lineageID: configuration.lineageID,
-                revision: 1,
-                action: ruleDraft.action,
-                priority: ruleDraft.priority,
-                process: ruleDraft.process,
-                destination: ruleDraft.destination,
-                transportProtocol: ruleDraft.transport,
-                port: ruleDraft.port,
-                direction: ruleDraft.direction,
-                owner: ruleDraft.owner,
-                profileID: ruleDraft.profileID,
-                localGroupID: nil,
-                expiresAt: ruleDraft.expiresAt,
-                isEnabled: true,
-                reviewState: .reviewed,
-                notes: ruleDraft.note,
-                createdAt: now,
-                modifiedAt: now
-            )
-        }
+        ) { try Self.monitorRule(ruleDraft, lineageID: configuration.lineageID, now: now) }
         switch plan {
         case .alreadyDecided(let ruleID):
             return MonitorRuleChange(ruleIDs: ruleID.map { [$0] } ?? [], result: nil)
@@ -151,4 +115,142 @@ extension ControlPlaneController {
             return MonitorRuleChange(ruleIDs: affected, result: result)
         }
     }
+
+    /// Several rows decided at once, saved as one change so one Undo reverses it.
+    struct MonitorBulkChange {
+        let ruleIDs: Set<UUID>
+        let counts: MonitorBulkResult
+        /// `nil` when nothing was saved.
+        let result: ConfigurationMutationResult?
+    }
+
+    func applyMonitorRules(_ decision: MonitorBulkDecision) async throws -> MonitorBulkChange {
+#if DEBUG
+        if isUIFixture {
+            applyFixtureRules(decision.items.map { ($0.row, $0.breadth) }, action: decision.action)
+            let counts = MonitorBulkResult(outcomes: decision.items.map { _ in .changed })
+            return MonitorBulkChange(ruleIDs: [], counts: counts, result: .enforced(backupFailed: false))
+        }
+#endif
+        guard let snapshot = try await repository?.ruleWorkspaceSnapshot() else {
+            throw RuleCommandError.missingConfiguration
+        }
+        let configuration = snapshot.configuration
+        var requests: [MonitorRuleBatch.Request] = []
+        // Which of the decision's rows each request is for.
+        var requested: [Int] = []
+        for (index, item) in decision.items.enumerated() {
+            guard let target = try MonitorRuleScope.target(item.breadth, for: item.row) else { continue }
+            do {
+                try await validateManualDraft(
+                    Self.monitorDraft(target, action: decision.action, profileID: configuration.activeProfileID),
+                    editingRuleID: nil
+                )
+                requests.append(MonitorRuleBatch.Request(target: target, flow: item.row.event.flow))
+                requested.append(index)
+            } catch RuleCommandError.unavailableIdentity {}
+        }
+        let now = Date()
+        let plan = try MonitorRuleBatch.plan(
+            action: decision.action, requests: requests, configuration: configuration, now: now
+        ) { target in
+            try Self.monitorRule(
+                Self.monitorDraft(target, action: decision.action, profileID: configuration.activeProfileID),
+                lineageID: configuration.lineageID, now: now
+            )
+        }
+        var counts = MonitorBulkResult(outcomes: decision.items.map { _ in .failed })
+        for (index, outcome) in zip(requested, plan.result.outcomes) { counts.outcomes[index] = outcome }
+        guard counts.hasChanges else {
+            return MonitorBulkChange(ruleIDs: plan.affectedRuleIDs, counts: counts, result: nil)
+        }
+        ruleChanges.nextChangeName = decision.verb
+        let result = try await mutateRules(
+            expectedGeneration: snapshot.generation, kind: "monitorBulkRule"
+        ) { _ in plan.rules }
+        return MonitorBulkChange(ruleIDs: plan.affectedRuleIDs, counts: counts, result: result)
+    }
+
+    /// Applies a decision for several rows and says what it did in the result
+    /// line. Returns whether every row was decided.
+    @discardableResult
+    func applyAndReport(_ decision: MonitorBulkDecision) async -> Bool {
+        do {
+            let change = try await applyMonitorRules(decision)
+            let sentence = change.counts.message(for: decision)
+            let attention = change.result.flatMap { $0.requiresAttention ? $0.message : nil }
+            actionResults.post(
+                [sentence, attention].compactMap { $0 }.joined(separator: " "),
+                tone: attention != nil ? .pending : change.counts.isComplete ? .success : .failure,
+                ruleIDs: change.ruleIDs, offersUndo: change.result != nil
+            )
+            return change.counts.isComplete
+        } catch {
+            actionResults.post(
+                String(localized: "The rules weren’t added. Try again after Rift reconnects."), tone: .failure
+            )
+            return false
+        }
+    }
+
+    private static func monitorDraft(
+        _ target: MonitorRuleTarget,
+        action: FilterAction,
+        priority: RulePriority = .normal,
+        expiresAt: Date? = nil,
+        profileID: UUID?
+    ) -> ManualRuleDraft {
+        ManualRuleDraft(
+            action: .filter(action), priority: priority, process: target.process,
+            destination: target.destination, transport: target.transport, port: target.port,
+            direction: target.direction, owner: target.owner, profileID: profileID, localGroupID: nil,
+            expiresAt: expiresAt, isEnabled: true, reviewState: .reviewed,
+            note: "Created from a recent connection"
+        )
+    }
+
+    private static func monitorRule(_ draft: ManualRuleDraft, lineageID: UUID, now: Date) throws -> Rule {
+        try Rule(
+            id: UUID(), lineageID: lineageID, revision: 1, action: draft.action, priority: draft.priority,
+            process: draft.process, destination: draft.destination, transportProtocol: draft.transport,
+            port: draft.port, direction: draft.direction, owner: draft.owner, profileID: draft.profileID,
+            localGroupID: nil, expiresAt: draft.expiresAt, isEnabled: true, reviewState: .reviewed,
+            notes: draft.note, createdAt: now, modifiedAt: now
+        )
+    }
+
+    /// When each app first connected to each server, from saved history. Nil
+    /// while history is off or can't be read.
+    func monitorFirstSeen() async -> MonitorFirstSeen? {
+#if DEBUG
+        if isUIFixture { return MonitorFirstSeen(rows: MonitorFixtureData.rows) }
+#endif
+        guard !isMinimalActivity, let history, let rows = try? await history.monitorSnapshot().rows else { return nil }
+        return try? await MonitorQueryWorker.run(priority: .utility) { MonitorFirstSeen(rows: rows) }
+    }
+
+#if DEBUG
+    /// Marks every preview connection the rules would cover, so a preview
+    /// shows what the app would.
+    private func applyFixtureRules(
+        _ rules: [(row: MonitorEventRow, breadth: MonitorRuleBreadth)],
+        action: FilterAction
+    ) {
+        fixtureLastRuleRowIDs = []
+        for (row, breadth) in rules {
+            let flow = row.event.flow
+            for other in MonitorFixtureData.rows where other.event.flow.sourceAppIdentity == flow.sourceAppIdentity {
+                let covers = switch breadth {
+                case .allDestinations: true
+                case .thisDomain: MonitorRuleScope.domain(for: other) == MonitorRuleScope.domain(for: row)
+                case .thisHost, .exactConnection: other.event.flow.observedHostname == flow.observedHostname
+                }
+                guard covers else { continue }
+                fixtureRuleActions[other.id] = action
+                fixtureLastRuleRowIDs.insert(other.id)
+            }
+        }
+        ruleChanges.noteChange()
+    }
+#endif
 }

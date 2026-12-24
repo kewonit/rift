@@ -1,8 +1,30 @@
 import Foundation
 import RiftCore
 
-/// Describes rule changes in the words someone would use themselves.
+/// Describes rules, and changes to them, in the words someone would use
+/// themselves. `RuleSentence.swift` has the sentence for a whole rule.
 public enum RulePlainLanguage {
+    /// What a rule covers, for a table cell or a sentence: “slack.com and
+    /// subdomains”, “198.51.100.7” or “Any server”.
+    public static func server(_ rule: Rule) -> String {
+        if case .blocklist = rule.source { return String(localized: "Servers in the blocklist", bundle: .module) }
+        return server(rule.destination)
+    }
+
+    public static func server(_ destination: DestinationCondition) -> String {
+        switch destination {
+        case .ipSet(let values):
+            values.map(\.description).joined(separator: ", ")
+        case .exactHostnameSet(let values):
+            values.map(\.ascii).joined(separator: ", ")
+        case .domainSet(let values):
+            String(localized: "\(values.map(\.ascii).joined(separator: ", ")) and subdomains", bundle: .module,
+                   comment: "A domain and every name under it, such as “slack.com and subdomains”")
+        case .endpointClass(let value): RuleWorkspacePresentation.endpointClass(value)
+        case .anyEndpoint: String(localized: "Any server", bundle: .module)
+        }
+    }
+
     public static func change(
         action: FilterAction,
         application: String,
@@ -17,9 +39,9 @@ public enum RulePlainLanguage {
         // space, so a sentence reads the same with or without them.
         // A port is an identifier, so it's never written with a thousands separator.
         let onPort = port.map { String(localized: " on port \(String($0))", bundle: .module) } ?? ""
-        let phrase = lasting ?? (forOneHour ? String(localized: "one hour", bundle: .module) : nil)
+        let phrase = lasting ?? (forOneHour ? String(localized: "1 hour", bundle: .module) : nil)
         let duration = phrase.map {
-            String(localized: " for \($0)", bundle: .module, comment: "How long a rule lasts, like “ for one hour”")
+            String(localized: " for \($0)", bundle: .module, comment: "How long a rule lasts, like “ for 1 hour”")
         } ?? ""
         if incoming {
             return switch (action == .deny, isPreview) {

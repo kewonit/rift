@@ -14,41 +14,30 @@ struct ConfigurationRecoverySection: View {
     private var controller: ControlPlaneController { session.controlPlane }
 
     var body: some View {
-        Section("Get Your Rules Back") {
-            VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
+        Section {
+            LabeledContent("Latest backup") {
                 if let backupDay {
-                    Text("Rift has a working backup from \(backupDay).")
-                } else if checked {
-                    Text("Rift couldn’t find a backup it can read.")
+                    Text(backupDay)
+                    Button("Restore…") { showingConfirmation = true }.disabled(restoring)
+                } else {
+                    Text(checked ? "None that Rift can read" : "Checking…")
                 }
-                Text("Rift keeps a private copy of the damaged configuration whichever you choose.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
-            HStack {
-                if backupDay != nil {
-                    Button("Restore Backup…") { showingConfirmation = true }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(restoring)
-                }
-                Button("Import a File…", action: openAdvancedSettings)
-                Spacer()
-                Button("Start Fresh…", action: openAdvancedSettings)
+            LabeledContent("Other ways to recover") {
+                Button("Import or Reset…", action: openAdvancedSettings)
             }
+        } footer: {
+            Text("Rift keeps a private copy of the damaged configuration.")
         }
         .task {
             backupDay = await controller.latestBackupDay()
             checked = true
         }
-        .confirmationDialog(
-            "Restore the backup from \(backupDay ?? "")?",
-            isPresented: $showingConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Restore Backup", action: restore)
+        .alert("Restore the backup from \(backupDay ?? "")?", isPresented: $showingConfirmation) {
+            Button("Restore", action: restore)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Rules you changed after this backup won’t come back.")
+            Text("Changes you made after this backup won’t come back.")
         }
     }
 
@@ -63,13 +52,10 @@ struct ConfigurationRecoverySection: View {
             defer { restoring = false }
             do {
                 _ = try await controller.restoreLatestBackup()
-                controller.actionResults.post(
-                backupDay.map { String(localized: "Your rules are back, from the backup on \($0).") }
-                    ?? String(localized: "Your rules are back, from the backup on that day.")
-            )
+                controller.actionResults.post(String(localized: "The backup was restored."))
             } catch {
                 controller.actionResults.post(
-                    String(localized: "Rift couldn’t restore that backup. Try importing a file instead."),
+                    String(localized: "Rift couldn’t restore the backup. Try importing a file."),
                     tone: .failure
                 )
             }

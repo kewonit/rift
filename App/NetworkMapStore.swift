@@ -52,7 +52,7 @@ struct MapDestination: Identifiable, Hashable, Sendable {
     var summary: String {
         let connections = String(localized: "\(activity.connections) connections")
         guard activity.blocked > 0 else { return connections }
-        return String(localized: "\(connections) · \(activity.blocked) blocked")
+        return String(localized: "\(connections), \(activity.blocked) blocked")
     }
 }
 

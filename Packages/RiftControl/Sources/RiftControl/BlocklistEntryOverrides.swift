@@ -18,6 +18,34 @@ public struct BlocklistEntryImpact: Sendable, Hashable {
         self.activeSourceNames = activeSourceNames
         self.isDisabled = isDisabled
     }
+
+    /// Whether the entry is on, and in a blocklist that's on.
+    public var isBlocking: Bool { !isDisabled && !activeSourceNames.isEmpty }
+
+    /// What Settings says about a server that was looked up: which blocklists
+    /// block it, or that none do and why. Names only what blocks it now.
+    /// - Parameter others: the other entries that cover the same server.
+    public func summary(others: [BlocklistEntryImpact]) -> String {
+        let blocking = others.filter(\.isBlocking).map(\.entry.description)
+        if isBlocking {
+            let blocked = String(localized: "Blocked by \(Self.list(activeSourceNames)).", bundle: .module)
+            guard !blocking.isEmpty else { return blocked }
+            return blocked + " " + String(localized: "Also blocked by blocklist entries for \(Self.list(blocking)).", bundle: .module)
+        }
+        let reason = isDisabled
+            ? String(localized: "This entry is off.", bundle: .module)
+            : String(localized: "This entry is only in blocklists that are off: \(Self.list(sourceNames)).", bundle: .module)
+        let effect = blocking.isEmpty
+            ? String(localized: "Your blocklists don’t block this server.", bundle: .module)
+            : String(localized: "Still blocked by blocklist entries for \(Self.list(blocking)).", bundle: .module)
+        return "\(effect) \(reason)"
+    }
+
+    /// The first three names, and how many more there are.
+    private static func list(_ names: [String]) -> String {
+        let shown = names.prefix(3).map { DisplaySanitizer.plainText($0) }.joined(separator: ", ")
+        return names.count > 3 ? String(localized: "\(shown) and \(names.count - 3) more", bundle: .module) : shown
+    }
 }
 
 public enum BlocklistEntryOverrideError: Error, Sendable, Equatable {

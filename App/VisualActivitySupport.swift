@@ -112,14 +112,14 @@ struct ActivityPresentation: Sendable {
             var hierarchy = MonitorHierarchyBuilder.build(
                 visible, lens: query.lens, coverages: coverages, context: context
             )
-            if let sort { hierarchy.sort(by: sort.comparator) }
+            if let sort { hierarchy = sort.sorted(hierarchy) }
             try Task.checkCancellation()
             let displayedRows = evaluation.displayed.map(\.source)
-            let bounds = query.effectiveTimeWindow(now: now)?.resolvedBounds(
-                defaultStart: displayedRows.map(\.event.occurredAt).min() ?? now,
-                defaultEnd: now.addingTimeInterval(0.001)
+            let timelineRows = MonitorDecisionBuckets.rows(
+                displayed: displayedRows, all: rows, query: query, now: now, context: context
             )
-            let traffic = LiveTrafficSnapshot.make(rows: displayedRows, bounds: bounds)
+            let grid = query.timelineGrid(now: now, earliest: timelineRows.map(\.event.occurredAt).min())
+            let traffic = LiveTrafficSnapshot(rows: timelineRows, grid: grid)
             try Task.checkCancellation()
             return ActivityPresentation(
                 evaluation: evaluation, visibleRows: visible, hierarchy: hierarchy,
@@ -129,10 +129,8 @@ struct ActivityPresentation: Sendable {
                 traffic: traffic,
                 decisions: includeDecisions
                     ? MonitorDecisionBuckets.build(
-                        rows: MonitorDecisionBuckets.rows(
-                            displayed: displayedRows, all: rows, query: query, now: now, context: context
-                        ),
-                        query: query, now: now, coverage: coverage, isComplete: isComplete
+                        rows: timelineRows, query: query, grid: grid, now: now,
+                        coverage: coverage, isComplete: isComplete
                     )
                     : DecisionBucketSnapshot(buckets: [], coverage: .gap),
                 includesDecisions: includeDecisions,

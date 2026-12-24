@@ -24,13 +24,12 @@ struct ModeChangeConfirmation: ViewModifier {
     let confirm: (OperationMode) -> Void
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(
+        content.alert(
             pendingMode?.confirmationTitle ?? "",
             isPresented: Binding(get: { pendingMode != nil }, set: { if !$0 { pendingMode = nil } }),
-            titleVisibility: .visible,
             presenting: pendingMode
         ) { mode in
-            Button("Switch to \(mode.displayName)") {
+            Button(mode.displayName) {
                 pendingMode = nil
                 confirm(mode)
             }

@@ -1,22 +1,6 @@
 import RiftCore
 import Foundation
 
-public enum RuleListFilter: String, CaseIterable, Sendable, Identifiable {
-    case all = "All Rules"
-    case active = "Active"
-    case denied = "Blocked"
-    case recentlyModified = "Recently Modified"
-    case recentlyUsed = "Recently Used"
-    case temporary = "Temporary"
-    case expired = "Expired"
-    case incoming = "Incoming"
-    case unused = "Unused"
-    case redundant = "Redundant"
-    case unreviewed = "Unreviewed"
-
-    public var id: String { rawValue }
-}
-
 public struct RuleUsageValue: Sendable, Hashable {
     public let lowerBoundCount: Int
     public let lastUsedAt: Date?
@@ -87,7 +71,6 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
     public let rule: Rule
     public let actionLabel: String
     public let applicationLabel: String
-    public let conditionSummary: String
     /// Whether this rule is doing anything right now, unlike `enforcementState`,
     /// which is about the whole policy.
     public let effectiveState: RuleEffectiveState
@@ -107,11 +90,12 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
         self.rule = rule
         actionLabel = Self.action(rule.action)
         applicationLabel = RuleWorkspacePresentation.process(rule.process)
-        conditionSummary = Self.condition(rule)
         enforcementState = state
         self.generation = generation
         self.usage = usage
     }
+
+    public var conditionSummary: String { Self.condition(rule) }
 
     /// One line for a rule, such as "Block Safari • example.com • 443". A
     /// blocklist rule holds hundreds of names, so it says only where it's from.
@@ -122,6 +106,11 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
             return String(localized: "Block • from the blocklist “\(DisplaySanitizer.plainText(blocklistName))”", bundle: .module)
         }
         return summary(rule.action, RuleWorkspacePresentation.process(rule.process), condition(rule))
+    }
+
+    /// The word for every action a rule can have, to size a column for them.
+    public static var actionLabels: [String] {
+        [.filter(.allow), .filter(.deny), .filter(.ask), .notification(.notify), .privacy(.hide)].map(action)
     }
 
     private static func action(_ action: RuleAction) -> String {
@@ -151,7 +140,7 @@ public struct RuleRowViewValue: Sendable, Hashable, Identifiable {
         case .exactHostnameSet(let values): destination = values.map(\.ascii).joined(separator: ", ")
         case .domainSet(let values): destination = values.map { "*." + $0.ascii }.joined(separator: ", ")
         case .endpointClass(let value): destination = RuleWorkspacePresentation.endpointClass(value)
-        case .anyEndpoint: destination = String(localized: "Any destination", bundle: .module)
+        case .anyEndpoint: destination = String(localized: "Any server", bundle: .module)
         }
         let port = rule.port.map { $0.text(rangeSeparator: "–") } ?? String(localized: "any port", bundle: .module)
         return DisplaySanitizer.plainText("\(destination) • \(port)")

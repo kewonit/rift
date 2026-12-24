@@ -50,11 +50,9 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate {
             break
         }
         Task { @MainActor [weak self] in
-            self?.session?.requestedMonitorEventID = rowID
-            self?.session?.destination = .liveMap
-            if opensReview { self?.session?.review.isPresented = true }
-            NSApplication.shared.activate(ignoringOtherApps: true)
-            if let url = URL(string: "rift://map") { NSWorkspace.shared.open(url) }
+            if !opensReview { self?.session?.requestedMonitorEventID = rowID }
+            self?.session?.destination = opensReview ? .review : .liveMap
+            QuickAccess.open(opensReview ? "review" : "map")
         }
     }
 

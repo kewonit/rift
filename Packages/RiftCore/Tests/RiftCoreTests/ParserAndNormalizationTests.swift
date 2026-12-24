@@ -123,6 +123,26 @@ private struct DomainGolden: Decodable {
     #expect(value.unicodeScalars.count == 10)
 }
 
+@Test func displaySanitizerDropsDirectionMarksAtTheEnds() {
+    let plain = DisplaySanitizer.plainText("WhatsApp")
+    #expect(DisplaySanitizer.plainText("\u{200E}WhatsApp") == plain)
+    #expect(DisplaySanitizer.plainText("\u{200F}\u{061C}WhatsApp\u{200E}") == plain)
+    // Inside a name, or as a control that reorders text, they still show.
+    #expect(DisplaySanitizer.plainText("Whats\u{200E}App").contains("�"))
+    #expect(DisplaySanitizer.plainText("\u{202E}WhatsApp").contains("�"))
+    #expect(DisplaySanitizer.plainText("\u{200E}\u{202E}WhatsApp").contains("�"))
+}
+
+@Test func aNameMadeOnlyOfDirectionMarksIsNeverBlank() {
+    let shown = DisplaySanitizer.plainText("�")
+    for name in ["\u{200E}", "\u{200F}\u{061C}", "\u{2068}\u{200E}\u{2069}"] {
+        #expect(DisplaySanitizer.plainText(name) == shown)
+    }
+    #expect(DisplaySanitizer.plainText(shown) == shown)
+    // Nothing at all stays nothing.
+    #expect(DisplaySanitizer.plainText("") == "\u{2068}\u{2069}")
+}
+
 @Test func displaySanitizerIsIdempotent() {
     let once = DisplaySanitizer.plainText("Safari")
     #expect(DisplaySanitizer.plainText(once) == once)

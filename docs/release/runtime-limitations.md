@@ -123,7 +123,7 @@ needed aren't listed.
 ## Activity and history
 
 With saved history off, Rift keeps up to 10 connections for 5 minutes while
-the Map is visible, or 5 while only the menu-bar panel is open. It stops
+the Map is visible, or 5 while only the menu bar menu is open. It stops
 collecting when these views are hidden or closed. Rules apply either way.
 
 History can have gaps after the filter restarts, after a storage error, or when
@@ -162,7 +162,7 @@ active.
 
 ### Remove Rift
 
-In **Settings › Advanced**, choose **Uninstall Network Filter…**. Rift first switches the filter to allow
+In **Settings › Advanced**, choose **Uninstall…**. Rift first switches the filter to allow
 everything and confirms the change, then asks macOS to remove the extension. If
 Rift can't confirm the first step, it leaves the extension installed and shows
 an error.

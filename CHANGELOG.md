@@ -4,8 +4,59 @@ The changelog records notable user-visible changes.
 
 ## Unreleased
 
+Rift has a new interface. It uses standard macOS controls and shows states as
+words. Red is only used for blocked connections.
+
+- **Connection alert.** It has the layout of a macOS permission dialog: a
+  question, two menus (Remember and Apply to), and Block and Allow. Everything
+  else is under Details.
+  - Block now works on the first click when the developer says that blocking
+    breaks something. The alert shows what the developer says above the
+    buttons.
+  - In an alert with a warning, such as for an unsigned app, Return blocks.
+    Before, Return did nothing. These alerts start with Only This Time and This
+    Server, whatever you set in Settings › Alerts.
+  - A long server name wraps, and is shortened from the front. The domain is
+    always visible.
+- **Rules.** Each rule has its own row in one table, instead of being listed
+  under its app. Click a column header to sort, or right-click it to add
+  columns. A menu in the toolbar replaces the filters in the sidebar. A
+  blocklist is one row with its number of servers.
+- **Rule editor.** It is a form, and says what the rule does and whether
+  another rule conflicts with it before you save.
+- **Map.** Select one or more connections, then click Allow or Block in the
+  toolbar. The buttons in each row are gone. With several rows selected, Rift
+  asks once and adds all rules as one change, which one Undo reverses.
+  - The table is larger, and has columns for country and for data received and
+    sent.
+  - The timeline shows allowed connections above the line and blocked ones
+    below it. Drag to select a time in either chart.
+  - The dots that moved along the routes are gone.
+  - The country filter stays on when a country has no connections in the
+    selected time. Before, Rift turned it off and listed every country.
+- **Review** is a page instead of a sheet, with a table of apps and servers.
+  Not Now can hide a single server. Block and Allow no longer do nothing for an
+  app whose last connection was incoming.
+- **Menu bar.** Rift has a standard menu instead of a panel. It shows the
+  status, mode, profile, waiting connections, recently blocked connections and
+  temporary rules. Traffic and recent apps are in the main window.
+- **Status** is a form like the ones in System Settings. A row has a button only
+  when there is something to do.
+- The mode is in the toolbar of every page. When something is wrong or rules
+  are paused, one line at the top of every page says so.
+- Map, Review, Rules and Status are ⌘1 to ⌘4. Before, Rules and Status were ⌘2
+  and ⌘3.
+- The window's smallest width is 1,220 points, up from 1,160, so that the
+  toolbar on the Rules page fits.
+- App names with invisible characters at the start or end, such as WhatsApp,
+  no longer show a "�".
+
+Other changes:
+
 - Import Rules now adds the rules. In 0.5.0, clicking Import in the
   confirmation closed it without adding anything.
+- Holding down a key no longer answers a connection alert. Before, holding
+  Return to open a minimized alert could also allow the connection.
 - German, French and Spanish: 80 corrections to meaning, grammar, plural
   forms and terminology.
 

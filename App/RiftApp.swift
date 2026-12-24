@@ -21,12 +21,14 @@ struct RiftApp: App {
         .commands {
             if let session = startup.session {
                 RiftNavigationCommands(session: session)
+                RuleFileCommands()
                 RuleWorkspaceCommands(session: session)
             }
             MapCommands()
             ConfigurationLockCommands()
             WindowLevelCommands()
             UpdateCommands()
+            WindowActionCommands()
         }
 
         Settings {
@@ -38,60 +40,6 @@ struct RiftApp: App {
                 )
             }
         }
-
-        MenuBarExtra {
-            if let session = startup.session {
-                StatusMenuView(session: session)
-            }
-        } label: {
-            if let session = startup.session {
-                RiftStatusIcon(session: session)
-            }
-        }
-        .menuBarExtraStyle(.window)
-    }
-}
-
-private struct RiftStatusIcon: View {
-    let session: AppSession
-    private static let images: [String: NSImage] = {
-        let names = ["shield.slash", "exclamationmark.shield", "xmark.shield.fill",
-                     "questionmark.circle", "pause.circle", "xmark.shield"]
-        return Dictionary(uniqueKeysWithValues: names.compactMap { name in
-            guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil),
-                  let bitmap = NSBitmapImageRep(
-                    bitmapDataPlanes: nil, pixelsWide: Int(symbol.size.width * 2),
-                    pixelsHigh: Int(symbol.size.height * 2), bitsPerSample: 8,
-                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-                  ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
-            bitmap.size = symbol.size
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = context
-            symbol.draw(in: NSRect(origin: .zero, size: symbol.size))
-            NSGraphicsContext.restoreGraphicsState()
-            let image = NSImage(size: symbol.size)
-            image.addRepresentation(bitmap)
-            image.isTemplate = true
-            return (name, image)
-        })
-    }()
-
-    var body: some View {
-        statusImage
-            .accessibilityLabel(
-                session.isUIFixture
-                    ? String(localized: "Rift preview")
-                    : session.statusAccessibilityLabel
-            )
-    }
-
-    private var statusImage: Image {
-        // The everyday state is Rift's own mark. Anything else changes shape, so
-        // a different mode or a problem stands out in the menu bar.
-        if session.statusSymbolName == "eye" { return Image(nsImage: RiftMark.menuBarImage) }
-        if let image = Self.images[session.statusSymbolName] { return Image(nsImage: image) }
-        return Image(systemName: session.statusSymbolName)
     }
 }
 
@@ -103,8 +51,13 @@ private final class RiftApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppStartupCoordinator.shared.applicationDidFinishLaunching()
-        if AppStartupCoordinator.shared.session?.isUIFixture == false { GlobalShortcut.shared.applyStoredSetting() }
+        guard let session = AppStartupCoordinator.shared.session else { return }
+        StatusMenuController.shared.start(session: session)
+        if !session.isUIFixture { GlobalShortcut.shared.applyStoredSetting() }
     }
+
+    /// Rift stays in the menu bar after its window closes.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let session = AppStartupCoordinator.shared.session else { return nil }

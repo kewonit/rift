@@ -28,7 +28,7 @@ enum NotificationActions {
         let network = UNNotificationCategory(
             identifier: newNetworkCategory,
             actions: [
-                UNNotificationAction(identifier: useCurrentProfile, title: String(localized: "Use Current Profile Here"), options: []),
+                UNNotificationAction(identifier: useCurrentProfile, title: String(localized: "Use Active Profile Here"), options: []),
                 UNNotificationAction(identifier: chooseProfile, title: String(localized: "Choose…"), options: [.foreground]),
             ],
             intentIdentifiers: []

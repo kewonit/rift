@@ -7,6 +7,8 @@ public enum MonitorLens: String, CaseIterable, Sendable, Identifiable {
     case hostname = "Hostname"
     case domain = "Domain"
     case country = "Country"
+    /// One row for each connection.
+    case ungrouped = "Not Grouped"
     public var id: String { rawValue }
 }
 
@@ -52,23 +54,6 @@ public enum MonitorTimeFilter: String, CaseIterable, Sendable, Identifiable {
     case month = "This Month"
     case thirtyDays = "30 days"
     public var id: String { rawValue }
-
-    /// How a live range reads in a sentence. The calendar ranges run from the
-    /// start of the period, so they never say "last".
-    public var liveLabel: String {
-        switch self {
-        case .all: String(localized: "All saved activity", bundle: .module)
-        case .hour: String(localized: "This hour", bundle: .module)
-        case .day: String(localized: "Today", bundle: .module)
-        case .week: String(localized: "This week", bundle: .module)
-        case .month: String(localized: "This month", bundle: .module)
-        case .twoMinutes: String(localized: "Last 2 minutes", bundle: .module)
-        case .tenMinutes: String(localized: "Last 10 minutes", bundle: .module)
-        case .fiveHours: String(localized: "Last 5 hours", bundle: .module)
-        case .threeDays: String(localized: "Last 3 days", bundle: .module)
-        case .thirtyDays: String(localized: "Last 30 days", bundle: .module)
-        }
-    }
 }
 
 public enum MonitorSort: String, CaseIterable, Sendable, Identifiable {
@@ -183,6 +168,7 @@ public enum MonitorQuery {
         timeWindow: MonitorTimeWindow,
         sort: MonitorSort,
         country: String? = nil,
+        newSince: Date? = nil,
         context: MonitorSearchContext = .none,
         cancellationCheck: () throws -> Void
     ) rethrows -> [MonitorDisplayRow] {
@@ -201,10 +187,11 @@ public enum MonitorQuery {
                   matches(row, locality: locality),
                   matches(row, owner: owner) else { continue }
             guard matches(row, country: country, context: context),
+                  newSince.map({ context.firstSeen.date(for: row) >= $0 }) ?? true,
                   searchQuery.matches(row, context: context) else { continue }
             let rawLabels: (String, String)
             switch lens {
-            case .application:
+            case .application, .ungrouped:
                 let endpoint = row.event.flow.destinationEndpoint
                 let label = endpointLabels[endpoint] ?? endpointLabel(row)
                 if endpointLabels.count < 4_096 { endpointLabels[endpoint] = label }
@@ -265,7 +252,7 @@ public enum MonitorQuery {
         let flow = row.event.flow
         guard flow.metadataConfidence.contains(.observedHostname),
               let hostname = flow.observedHostname else {
-            return String(localized: "Hostname unavailable", bundle: .module)
+            return String(localized: "Unknown server", bundle: .module)
         }
         return hostname.ascii
     }
@@ -279,7 +266,7 @@ public enum MonitorQuery {
     }
 
     private static func endpoint(_ endpoint: Endpoint?) -> String {
-        guard let endpoint else { return String(localized: "Unknown destination", bundle: .module) }
+        guard let endpoint else { return String(localized: "Unknown server", bundle: .module) }
         let host = endpoint.hostname?.ascii ?? endpoint.address.description
         return endpoint.port.map { "\(host):\($0)" } ?? host
     }

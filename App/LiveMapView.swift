@@ -5,7 +5,6 @@ import SwiftUI
 /// The Map page: the map above a docked timeline and table of connections,
 /// with details in the inspector. It replaces the old Map and Activity pages.
 struct LiveMapView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var session: AppSession
     @AppStorage("liveMapTrafficChartVisible") private var showingTimeline = true
     @AppStorage("liveMapStyle") private var mapStyle = NetworkMapStyle.standard
@@ -17,8 +16,12 @@ struct LiveMapView: View {
     @State private var mapHidden = false
     @State private var showingMapInformation = false
     @State private var mapFitRequest = 0
+    @State private var mapPosition = NetworkMapPosition()
+    /// What SwiftUI shows. It ignores a change while the inspector still opens or
+    /// closes, and then reports the older one.
+    @State private var inspectorOpen = false
+    @State private var inspectorChanged = Date.distantPast
     @FocusState private var searchFocused: Bool
-
 
     init(session: AppSession) {
         self.session = session
@@ -27,13 +30,32 @@ struct LiveMapView: View {
     }
 
     var body: some View {
-        RiftVerticalSplit(topHidden: mapHidden, minTop: 220, minBottom: 240) {
-            map
-        } bottom: {
-            connections
+        VStack(spacing: 0) {
+            if let error = feed.loadError {
+                RiftMessageBar(message: error, kind: .problem) { EmptyView() }
+                Divider()
+            }
+            RiftVerticalSplit(topHidden: mapHidden, minTop: 180, minBottom: 260) {
+                map
+            } bottom: {
+                connections
+            }
         }
-        .inspector(isPresented: inspectorShown) {
+        .riftPage()
+        .inspector(isPresented: $inspectorOpen) {
             inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+        }
+        .onChange(of: inspectorShown, initial: true) { _, shown in
+            inspectorChanged = Date()
+            inspectorOpen = shown
+        }
+        .onChange(of: inspectorOpen) { _, open in
+            guard open != inspectorShown else { return }
+            if Date().timeIntervalSince(inspectorChanged) < 1 {
+                Task { inspectorOpen = inspectorShown }
+            } else if !open {
+                hideInspector()
+            }
         }
         .navigationTitle("Map")
         .focusedSceneValue(\.mapCommands, mapCommands)
@@ -45,26 +67,6 @@ struct LiveMapView: View {
                 feed.pendingRuleRequest = nil
             }
         }
-        .sheet(isPresented: Binding(
-            get: { session.review.isPresented }, set: { session.review.isPresented = $0 }
-        )) {
-            ReviewView(
-                model: session.review,
-                mode: session.controlPlane.currentMode,
-                keepsHistory: session.controlPlane.persistentHistoryEnabled,
-                artworkStore: session.applicationArtwork,
-                showOnMap: { app in
-                    session.review.isPresented = false
-                    let name = MonitorQuery.identityLabel(app.identity).replacingOccurrences(of: "\"", with: "")
-                    feed.query.search = "app:\"\(name)\""
-                    feed.query.decision = .unresolved
-                },
-                switchToAskMe: {
-                    session.review.isPresented = false
-                    Task { _ = try? await session.controlPlane.setEffectiveMode(.alert) }
-                }
-            )
-        }
         .onChange(of: session.controlPlane.ruleChanges.revision) { _, _ in
             feed.requestPresentationRefresh()
         }
@@ -74,8 +76,13 @@ struct LiveMapView: View {
             if ProcessInfo.processInfo.arguments.contains("--ui-fixture-past") {
                 feed.query.navigateTime(.previous, now: feed.now)
             }
+            if ProcessInfo.processInfo.arguments.contains("--ui-fixture-range"),
+               let grid = feed.query.timelineGrid(now: feed.now) {
+                let start = TimelineSelection(slot: grid.count / 3)
+                feed.query.select(start.extended(to: grid.count * 2 / 3), in: grid, now: feed.now)
+            }
             if FixturePreviewOptions.selectsConnection {
-                try? await Task.sleep(for: .seconds(1))
+                for _ in 0..<50 where feed.hierarchy.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
                 feed.selectionID = feed.hierarchy.dropFirst().first?.id
             }
             guard let step = FixturePreviewOptions.sampleRuleAction else { return }
@@ -97,9 +104,9 @@ struct LiveMapView: View {
             session.controlPlane.actionResults.post(String(localized: "Undone."), offersUndo: true)
         }
 #endif
-        .animation(reduceMotion ? nil : RiftDesign.Motion.enter(), value: showingTimeline)
+        .searchable(text: $feed.query.search, placement: .toolbar, prompt: "Search")
+        .searchFocused($searchFocused)
         .toolbar { toolbar }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .task { start() }
         .modifier(ActivityRefreshSignal(controller: session.controlPlane, changed: { feed.scheduleReload() }))
         .onChange(of: session.controlPlane.persistentHistoryEnabled) { _, _ in feed.historyPreferenceChanged() }
@@ -137,19 +144,18 @@ struct LiveMapView: View {
         LiveMapCanvas(
             displayed: feed.mapRows,
             selectedCountry: feed.query.country,
-            isViewingPast: feed.query.isViewingPast,
             selectCountry: { feed.query.country = $0 },
             originController: originController,
-            selectedEventIDs: Set(feed.selectedNode?.eventIDs ?? []),
+            selectedEventIDs: feed.selectedNodes.reduce(into: []) { $0.formUnion($1.eventIDs) },
+            selectedRows: feed.selection.isEmpty ? nil : feed.selection.sorted().joined(separator: "\n"),
+            position: mapPosition,
             windowIsVisible: feed.windowIsVisible,
             isPreview: session.isUIFixture,
             promptsForLocation: session.protectionStatus.canShowActivity,
-            loadError: feed.loadError,
             style: mapStyle,
             fitRequest: mapFitRequest,
             onReady: signalFixtureReadiness
         )
-        .overlay(alignment: .top) { attentionBanner }
     }
 
     private var connections: some View {
@@ -162,28 +168,17 @@ struct LiveMapView: View {
                     decisions: feed.decisions,
                     now: feed.now,
                     isMinimal: feed.isMinimal,
-                    refreshFailed: feed.loadError != nil
+                    isPlacingLocation: originController.isPlacingManually
                 )
                 Divider()
             }
-            ConnectionsPanel(
-                feed: feed,
-                artworkStore: session.applicationArtwork,
-                mapHidden: mapHidden,
-                toggleMap: { mapHidden.toggle() },
-                searchFocus: $searchFocused
-            )
+            ConnectionsPanel(feed: feed, artworkStore: session.applicationArtwork, timelineShown: showingTimeline)
         }
     }
 
     /// The inspector shows the selected connection, or a summary when
     /// nothing is selected and the summary is on.
-    private var inspectorShown: Binding<Bool> {
-        Binding(
-            get: { feed.selectedNode != nil || summaryShown },
-            set: { if !$0 { hideInspector() } }
-        )
-    }
+    private var inspectorShown: Bool { !feed.selectedNodes.isEmpty || summaryShown }
 
     private func hideInspector() {
         feed.selectionID = nil
@@ -191,71 +186,21 @@ struct LiveMapView: View {
     }
 
     private func toggleInspector() {
-        if inspectorShown.wrappedValue { hideInspector() } else { summaryShown = true }
+        if inspectorShown { hideInspector() } else { summaryShown = true }
     }
 
     @ViewBuilder
     private var inspector: some View {
-        if let node = feed.selectedNode {
-            ConnectionInspectorView(
-                node: node,
-                row: feed.selectedRow,
-                applyingEventID: feed.applyingEventID,
-                artworkStore: session.applicationArtwork,
-                apply: { feed.requestRule($0, for: node) },
-                showRules: { feed.showRules(for: node) },
-                ruleSummaries: { await session.controlPlane.ruleSummaries($0) },
-                canDecide: feed.canDecide(node)
-            )
+        if feed.selectedNodes.isEmpty {
+            MonitorSummaryView(summary: feed.summary)
         } else {
-            MonitorSummaryView(
-                summary: feed.summary,
-                isViewingPast: feed.query.isViewingPast
+            ConnectionInspectorView(
+                nodes: feed.selectedNodes,
+                rows: feed.selectedRows,
+                artworkStore: session.applicationArtwork,
+                now: feed.now,
+                showRules: feed.showRules(for:)
             )
-        }
-    }
-
-    private var attentionBanner: some View {
-        VStack(spacing: RiftDesign.Spacing.s) {
-            statusBanner
-            reviewBanner
-        }
-    }
-
-    /// Offers the Review sheet while something is left to decide.
-    @ViewBuilder
-    private var reviewBanner: some View {
-        let review = session.review
-        if review.count > 0, !review.isPresented {
-            RiftBanner(message: ReviewBannerCopy.message(review.queue), detail: nil, tone: .info) {
-                Button("Review") { review.isPresented = true }
-                    .controlSize(.small)
-            }
-            .frame(maxWidth: 480)
-            .riftPanel(cornerRadius: RiftDesign.Radius.card)
-            .padding(.top, session.protectionStatus.showsBanner ? 0 : RiftDesign.Spacing.m)
-            .transition(RiftDesign.Motion.slide(fromY: -RiftDesign.Motion.travel, reduceMotion: reduceMotion))
-        }
-    }
-
-    @ViewBuilder
-    private var statusBanner: some View {
-        let status = session.protectionStatus
-        if status.showsBanner {
-            RiftBanner(
-                message: status.title,
-                detail: status.detail,
-                tone: status.tone == .attention ? .warning : .info
-            ) {
-                if let action = status.action {
-                    Button(action.title) { perform(action) }
-                        .controlSize(.small)
-                }
-            }
-            .frame(maxWidth: 480)
-            .riftPanel(cornerRadius: RiftDesign.Radius.card)
-            .padding(.top, RiftDesign.Spacing.m)
-            .transition(RiftDesign.Motion.slide(fromY: -RiftDesign.Motion.travel, reduceMotion: reduceMotion))
         }
     }
 
@@ -263,28 +208,18 @@ struct LiveMapView: View {
         let selected = feed.selectedNode
         return MapCommandActions(
             mapHidden: mapHidden,
-            inspectorShown: inspectorShown.wrappedValue,
+            inspectorShown: inspectorShown,
             timelineShown: showingTimeline,
             toggleMap: { mapHidden.toggle() },
             toggleInspector: toggleInspector,
             toggleTimeline: { showingTimeline.toggle() },
             find: { searchFocused = true },
             startFromNow: { feed.query.startFromNow(Date()) },
-            decide: selected.flatMap { node in
-                feed.canDecide(node) ? { feed.requestRule($0, for: node) } : nil
-            },
+            decide: feed.decideSelection,
             showRule: selected.flatMap { node in
                 node.ruleCoverage.ruleIDs.isEmpty ? nil : { feed.showRules(for: node) }
             }
         )
-    }
-
-    private func perform(_ action: ProtectionStatus.Action) {
-        switch action {
-        case .openSystemSettings: session.lifecycle?.openSystemSettings()
-        case .resumeRules: session.resumeRules()
-        case .setUp, .showStatus, .reviewWaiting: session.destination = .health
-        }
     }
 
     // MARK: Toolbar
@@ -292,39 +227,48 @@ struct LiveMapView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                Picker("Map Style", selection: $mapStyle) {
-                    ForEach(NetworkMapStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Button("Show All Routes") {
-                    feed.query.country = nil
-                    feed.selectionID = nil
-                    mapFitRequest &+= 1
-                }
-                Button("About the Map…") { showingMapInformation = true }
-            } label: {
-                Label("Map Options", systemImage: "square.2.layers.3d")
-            }
-            .help("Map style and options")
-            .popover(isPresented: $showingMapInformation) { LiveMapInformation() }
-            LiveMapOriginControl(
-                hasOrigin: originController.origin != nil,
-                beginPlacement: originController.beginManualPlacement,
-                clearOrigin: originController.clearOrigin
-            )
+            RiftDecisionButtons(decide: feed.decideSelection)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            mapMenu
             Button { showingTimeline.toggle() } label: {
                 Label(showingTimeline ? "Hide Timeline" : "Show Timeline", systemImage: "chart.bar")
             }
             .help(showingTimeline ? "Hide the timeline" : "Show the timeline")
             Button(action: toggleInspector) {
-                Label(inspectorShown.wrappedValue ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
+                Label(inspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
             }
-            .help(inspectorShown.wrappedValue
-                ? "Hide the inspector"
-                : "Show the inspector, with a summary when no connection is selected")
+            .help(inspectorShown ? "Hide the inspector" : "Show the inspector")
         }
+    }
+
+    private var mapMenu: some View {
+        Menu {
+            Picker("Map Style", selection: $mapStyle) {
+                ForEach(NetworkMapStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Button("Show All Routes") {
+                feed.query.country = nil
+                feed.selectionID = nil
+                mapFitRequest &+= 1
+            }
+            .disabled(originController.origin == nil || mapHidden)
+            Button(mapHidden ? "Show Map" : "Hide Map") { mapHidden.toggle() }
+            Divider()
+            Button("Set This Mac’s Location…") {
+                mapHidden = false
+                originController.beginManualPlacement()
+            }
+            Button("Remove Location", action: originController.clearOrigin)
+                .disabled(originController.origin == nil)
+            Divider()
+            Button("About the Map…") { showingMapInformation = true }
+        } label: {
+            Label("Map", systemImage: "map")
+        }
+        .help("Map style, routes, and location")
+        .popover(isPresented: $showingMapInformation) { LiveMapInformation() }
     }
 
     // MARK: Lifecycle
@@ -344,11 +288,16 @@ struct LiveMapView: View {
         if !visible { originController.cancelPlacement() }
     }
 
+    /// Undoes one thing at a time. The timeline cancels a drag itself.
     private func escape() {
         if originController.isPlacingManually {
             originController.cancelPlacement()
+        } else if feed.query.selectedTimeRange != nil {
+            feed.query.selectTimeRange(nil, now: feed.now)
         } else if feed.selectionID != nil {
             feed.selectionID = nil
+        } else if feed.query.country != nil, !mapHidden {
+            feed.query.country = nil
         } else if mapHidden {
             mapHidden = false
         }

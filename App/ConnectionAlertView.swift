@@ -1,496 +1,306 @@
+import AppKit
 import RiftControl
 import RiftCore
 import RiftIPC
 import SwiftUI
 
+/// Asks about one waiting connection, laid out like a macOS permission dialog:
+/// the question, how long and how widely the answer applies, then Block and
+/// Allow.
 struct ConnectionAlertView: View {
-    private enum ActiveProfileResolution: Equatable {
-        case loading
-        case none
-        case loaded(PolicyProfile)
-        case failed
-
-        var isResolved: Bool {
-            switch self {
-            case .none, .loaded: true
-            case .loading, .failed: false
-            }
-        }
-
-        var profile: PolicyProfile? {
-            guard case .loaded(let profile) = self else { return nil }
-            return profile
-        }
+    nonisolated static let width: CGFloat = 440
+    nonisolated private static let iconSize: CGFloat = 48
+    nonisolated private static let margin: CGFloat = 20
+    nonisolated private static let iconGap: CGFloat = 14
+    nonisolated static var textWidth: CGFloat { width - 2 * margin - iconSize - iconGap }
+    /// The height of the alert's content that keeps the whole window on screen.
+    private static var maximumHeight: CGFloat {
+        var screen = PromptPanelController.shared.screen?.visibleFrame.height ?? 800
+#if DEBUG
+        screen = AlertFixture.screenHeight ?? screen
+#endif
+        return screen - titleBarHeight - 2 * margin
     }
+    private static let titleBarHeight: CGFloat = 40
 
     let prompt: PromptRequest
-    var moreWaiting = 0
-    var others: [PromptRequest] = []
-    var choose: (UUID) -> Void = { _ in }
-    var minimize: (() -> Void)?
-    @Bindable var controller: ControlPlaneController
+    let others: [PromptRequest]
+    let choose: (UUID) -> Void
+    let controller: ControlPlaneController
     let artworkStore: ApplicationArtworkStore
-    @Environment(\.controlActiveState) private var controlActiveState
-    @AppStorage(AlertDefaults.lifetimeKey) private var alertDefaultLifetime = AlertDefaults.lastUsed
-    @AppStorage(AlertDefaults.scopeKey) private var alertDefaultScope = RuleScope.currentProfile.rawValue
-    @AppStorage(AlertDefaults.destinationKey) private var alertDefaultDestination = AlertDefaults.lastUsed
-    @AppStorage(AlertDefaults.lastLifetimeKey) private var alertLastLifetime = ""
-    @AppStorage(AlertDefaults.lastDestinationKey) private var alertLastDestination = ""
-    @State private var lifetime: Lifetime = .once
-    @State private var destinationScope: DestinationScope = .exact
-    @State private var showingDetails = false
-    @State private var note = ""
-    @State private var scope: RuleScope = .currentProfile
-    @State private var activeProfileResolution: ActiveProfileResolution = .loading
-    @State private var systemScopeConfirmed = false
-    @State private var resolvedApplicationName: String?
-    @State private var decisionMessage: String?
-    @State private var decisionInProgress = false
-    @State private var pendingDecision: FilterAction?
-    @State private var durableRuleSaved = false
-    @State private var decisionNeedsAttention = false
-    @State private var initialDeadlineInterval: TimeInterval = 30
-    @State private var presentedAt = Date()
-    @State private var answersSameApp = false
-    @State private var developerPolicy: InternetAccessPolicy?
-    @State private var confirmingBlock = false
-    @FocusState private var noteFocused: Bool
+    /// Settings can change the outcome, and with it the deadline, while the
+    /// alert is open.
+    @AppStorage(ConnectionAlertCountdown.blocksUnansweredKey) private var blocksUnanswered = false
+    @State private var answer: ConnectionAlertAnswer
+    @State private var showsDetails = false
+    @State private var isExpired = false
+    @State private var labelWidth: CGFloat = 0
+    @State private var footerHeight: CGFloat = 24
+    @FocusState private var typingNote: Bool
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
-            HStack(alignment: .top, spacing: RiftDesign.Spacing.m) {
-                ApplicationIdentityIcon(
-                    identity: presentationIdentity,
-                    fallbackSystemName: "app.dashed",
-                    size: 36,
-                    artworkStore: artworkStore
-                )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(deliberateAllow ? "Check this connection" : "Connection request")
-                        .font(.title2.weight(.semibold))
-                    Text(ConnectionAlertPresentation.headline(
-                        application: applicationName,
-                        destination: DisplaySanitizer.plainText(destination),
-                        direction: prompt.direction
-                    ))
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Label(identityTitle, systemImage: identitySymbol)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: RiftDesign.Spacing.xs) {
-                    // Once answered, the alert stays put, so it can't be answered again.
-                    if let minimize, !decisionInProgress, !durableRuleSaved {
-                        Button("Minimize", systemImage: "arrow.down.right.and.arrow.up.left", action: minimize)
-                            .labelStyle(.iconOnly).buttonStyle(.borderless)
-                            .help(ConnectionAlertCountdown.outcome(for: prompt).blocks
-                                ? "Minimize. The connection keeps waiting and is blocked when time runs out."
-                                : "Minimize. The connection keeps waiting and is allowed when time runs out.")
-                    }
-                    if others.isEmpty, let waiting = ConnectionAlertPresentation.moreWaitingLabel(moreWaiting) {
-                        Text(waiting).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    ConnectionAlertWaitingMenu(others: others, choose: choose)
-                        .disabled(decisionInProgress || durableRuleSaved)
-                }
-            }
-
-            ConnectionAlertWarningList(warnings: ConnectionAlertWarnings.warnings(for: prompt))
-            ConnectionAlertFirstContact(prompt: prompt, domain: firstContactDomain, controller: controller)
-
-            DisclosureGroup("Details", isExpanded: $showingDetails) {
-                ConnectionAlertDetails(prompt: prompt, controller: controller, developer: developerExplanation)
-            }
-
-            if prompt.endpoint?.hostname == nil {
-                Label(
-                    "This connection uses only an IP address, so domain rules and domain blocklists can’t match it.",
-                    systemImage: "info.circle"
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            }
-
-            Picker("Remember", selection: $lifetime) {
-                ForEach(Lifetime.allCases) { Text($0.menuTitle).tag($0) }
-            }
-            .fixedSize()
-            .disabled(!lastingChoiceAvailable)
-            .help(ConnectionAlertKeys.help)
-
-            if let hint = ConnectionAlertPresentation.lastingChoiceHint(
-                hasIdentity: prompt.appIdentity != nil || prompt.processIdentity != nil,
-                hasEndpoint: prompt.endpoint != nil, configurationLocked: ConfigurationLock.shared.isLocked
-            ) {
-                Text(hint).font(.caption).foregroundStyle(.secondary)
-            }
-
-            if lifetime == .once, !sameAppWaiting.isEmpty {
-                let count = sameAppWaiting.count
-                Toggle("Also answer \(count) other waiting connections from this app", isOn: $answersSameApp)
-            }
-
-            if requiresSystemScopeConfirmation {
-                Toggle("Create a rule for this system process", isOn: $systemScopeConfirmed)
-                    .onChange(of: systemScopeConfirmed) { _, confirmed in
-                        if !confirmed { lifetime = .once }
-                    }
-            }
-
-            switch activeProfileResolution {
-            case .loading:
-                Label("Checking active profile…", systemImage: "clock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            case .failed:
-                HStack {
-                    Label("Couldn’t check the active profile", systemImage: "exclamationmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                    Spacer()
-                    Button("Try Again") {
-                        Task { @MainActor in await resolveActiveProfile() }
-                    }
-                    .controlSize(.small)
-                }
-            case .none, .loaded:
-                EmptyView()
-            }
-
-            if lifetime != .once {
-                ConnectionAlertRuleOptions(
-                    destinationScope: $destinationScope, scope: $scope, note: $note,
-                    noteFocused: $noteFocused, choices: destinationChoices,
-                    registeredDomain: registeredDomain, showsScope: activeProfileResolution.profile != nil,
-                    scopeTitle: scopeTitle, noteValid: noteValid
-                )
-            }
-
-            if confirmingBlock, !blockConsequences.isEmpty {
-                ConnectionAlertBlockConsequences(consequences: blockConsequences)
-            }
-
-            if let decisionMessage {
-                Label(
-                    decisionMessage,
-                    systemImage: decisionNeedsAttention
-                        ? "exclamationmark.circle" : "checkmark.circle"
-                )
-                .font(.callout)
-                .foregroundStyle(decisionNeedsAttention ? Color.orange : Color.green)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                VStack(spacing: 10) {
-                    if let pendingDecision {
-                        HStack(spacing: 7) {
-                            ProgressView().controlSize(.small)
-                            Text(pendingDecision == .deny ? "Blocking…" : "Allowing…")
-                                .font(.callout)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    // The width goes on the label so each bezel fills its half.
-                    HStack(spacing: RiftDesign.Spacing.m) {
-                        Button { decide(.deny) } label: {
-                            Label(confirmingBlock ? "Block Anyway" : blockConsequences.isEmpty ? "Block" : "Block…",
-                                  systemImage: "xmark")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .tint(Color(nsColor: .systemRed))
-                        .disabled(decisionDisabled(at: context.date))
-                        Button { decide(.allow) } label: {
-                            Label("Allow", systemImage: "checkmark").frame(maxWidth: .infinity)
-                        }
-                        .tint(Color(nsColor: .systemGreen))
-                        .disabled(decisionDisabled(at: context.date))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .background {
-                        ConnectionAlertKeys(
-                            allow: { decideFromKeyboard(.allow) },
-                            block: { decideFromKeyboard(.deny) },
-                            returnAllows: !deliberateAllow,
-                            noteFocused: noteFocused,
-                            lifetime: lastingChoiceAvailable ? $lifetime : nil,
-                            toggleDetails: { showingDetails.toggle() }
-                        )
-                        .disabled(decisionDisabled(at: context.date))
-                    }
-                    VStack(spacing: RiftDesign.Spacing.xs + 2) {
-                        ProgressView(
-                            value: max(0, prompt.deadline.timeIntervalSince(context.date)),
-                            total: max(1, initialDeadlineInterval)
-                        )
-                        .progressViewStyle(.linear)
-                        .controlSize(.mini)
-                        .tint(context.date >= prompt.deadline ? Color(nsColor: .systemOrange) : .secondary)
-                        HStack {
-                            if controlActiveState == .key {
-                                Text(keyHint)
-                            }
-                            Spacer()
-                            Text(deadlineLabel(at: context.date))
-                                .monospacedDigit()
-                        }
-                        .font(.caption)
-                        .foregroundStyle(context.date >= prompt.deadline ? Color(nsColor: .systemOrange) : .secondary)
-                    }
-                    .modifier(ConnectionAlertCountdownElement(prompt: prompt, now: context.date, keys: controlActiveState == .key ? keyHint : nil))
-                }
-            }
-        }
-        .padding(RiftDesign.Spacing.xl)
-        .frame(width: 520)
-        // Its own height, so a taller window can't open gaps between the controls.
-        .fixedSize(horizontal: false, vertical: true)
-        // A warned alert looks different, so it isn't answered from habit.
-        .modifier(ConnectionAlertWarnedTint(warned: deliberateAllow))
-        .modifier(ConnectionAlertAnnouncements(prompt: prompt, answered: decisionInProgress || durableRuleSaved, problem: decisionNeedsAttention && !durableRuleSaved ? decisionMessage : nil))
-        .task {
-            initialDeadlineInterval = max(1, prompt.deadline.timeIntervalSinceNow)
-            presentedAt = Date()
-            scope = RuleScope(rawValue: alertDefaultScope) ?? .currentProfile
-            destinationScope = AlertDefaults.destination(
-                preset: alertDefaultDestination,
-                lastUsed: alertLastDestination,
-                domainAvailable: registeredDomain != nil
-            )
-            await resolveActiveProfile()
-        }
-        .task(id: presentationIdentity) {
-            resolvedApplicationName = nil
-            developerPolicy = nil
-            guard let presentationIdentity else { return }
-            let name = await artworkStore.artwork(
-                for: presentationIdentity
-            )?.displayName
-            guard !Task.isCancelled else { return }
-            resolvedApplicationName = name
-            let policy = await DeveloperPolicyStore.shared.policy(for: presentationIdentity, artworkStore: artworkStore)
-            guard !Task.isCancelled else { return }
-            developerPolicy = policy
-        }
-        .task(id: prompt.nonce) {
-            confirmingBlock = false
-            ConnectionAlertSpeech.announceOpening(ConnectionAlertPresentation.headline(
-                application: applicationName,
-                destination: DisplaySanitizer.plainText(destination),
-                direction: prompt.direction
-            ), prompt: prompt)
-            // The filter resolves the connection at the deadline. If that news
-            // never arrives, clear the alert so it can't sit here with no way out.
-            let wait = prompt.deadline.timeIntervalSinceNow + 2
-            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            guard !Task.isCancelled else { return }
-            controller.removePendingPrompt(prompt.nonce)
-        }
-    }
-
-    /// Keys pressed in the first second are ignored, so typing that was meant
-    /// for another window can't answer an alert that just appeared.
-    private func decideFromKeyboard(_ action: FilterAction) {
-        guard Date().timeIntervalSince(presentedAt) >= 1 else { return }
-        decide(action)
-    }
-
-    private func decide(_ action: FilterAction) {
-        let durableScopeConfirmed = !requiresSystemScopeConfirmation || systemScopeConfirmed
-        let selected = canCreateDurableRule && durableScopeConfirmed ? lifetime : .once
-        guard !decisionInProgress, !durableRuleSaved,
-              Date() < answerDeadline,
-              selected == .once || noteValid else { return }
-        // When the developer says what blocking breaks, the first Block shows
-        // it and the second blocks.
-        if action == .deny, !confirmingBlock, !blockConsequences.isEmpty {
-            confirmingBlock = true
-            return
-        }
-        let selectedProfileID: UUID?
-        if selected != .once, scope == .currentProfile {
-            guard let profile = activeProfileResolution.profile else {
-                lifetime = .once
-                decisionMessage = String(localized: "The active profile changed. Choose where the rule applies, then try again.")
-                decisionNeedsAttention = true
-                return
-            }
-            selectedProfileID = profile.id
-        } else {
-            selectedProfileID = nil
-        }
-        decisionInProgress = true
-        pendingDecision = action
-        decisionMessage = nil
-        decisionNeedsAttention = false
-        // While this answer is on its way, Rift doesn't answer Block for it.
-        PromptPanelController.shared.answering.insert(prompt.nonce)
-        Task { @MainActor in
-            defer {
-                decisionInProgress = false
-                pendingDecision = nil
-                if decisionNeedsAttention, !durableRuleSaved {
-                    PromptPanelController.shared.answering.remove(prompt.nonce)
-                }
-            }
-            if selected == .once {
-                do {
-                    try await controller.answerOnce(prompt, action: action)
-                    if answersSameApp {
-                        for other in sameAppWaiting { try? await controller.answerOnce(other, action: action) }
-                    }
-                    // Once counts as a choice only when a lasting one was on offer.
-                    if lifetime == .once, lastingChoiceAvailable { alertLastLifetime = Lifetime.once.rawValue }
-                } catch {
-                    decisionMessage = String(localized: "Rift couldn’t send your answer. This alert is still open, so you can try again.")
-                    decisionNeedsAttention = true
-                }
-            } else {
-                do {
-                    let result = try await controller.answerWithRule(
-                        prompt,
-                        action: action,
-                        duration: selected.duration,
-                        profileID: selectedProfileID,
-                        destinationScope: destinationScope.ruleScope,
-                        allowSystemOwner: systemScopeConfirmed,
-                        note: note
-                    )
-                    durableRuleSaved = true
-                    rememberLastChoice(selected)
-                    decisionMessage = result.message
-                    decisionNeedsAttention = result.requiresAttention
-                    // The rule may not reach the filter before the deadline.
-                    // Answering this connection too means your choice still
-                    // applies to it.
-                    if result.requiresAttention {
-                        try? await controller.answerOnce(prompt, action: action)
-                    }
-                    let sentence = RulePlainLanguage.change(
-                        action: action,
-                        application: applicationName,
-                        destination: destinationPhrase(for: destinationScope),
-                        port: nil,
-                        incoming: prompt.direction == .incoming,
-                        lasting: selected.phrase
-                    )
-                    controller.actionResults.post(
-                        result.requiresAttention ? "\(sentence) \(result.message)" : sentence,
-                        tone: result.requiresAttention ? .pending : .success,
-                        ruleIDs: controller.ruleChanges.plan?.affectedRuleIDs ?? [],
-                        offersUndo: true
-                    )
-                } catch {
-                    decisionMessage = String(localized: "The rule wasn’t saved. This alert is still open, so you can try again.")
-                    decisionNeedsAttention = true
-                }
-            }
-        }
-    }
-
-    /// Feeds the "Last used" presets. An answer to an alert that couldn't
-    /// offer a domain leaves the destination preference alone.
-    private func rememberLastChoice(_ selected: Lifetime) {
-        alertLastLifetime = selected.rawValue
-        if AlertDefaults.remembersDestination(destinationScope, domainAvailable: registeredDomain != nil) {
-            alertLastDestination = destinationScope.rawValue
-        }
-    }
-
-    /// What the app's developer says about this connection and the choice
-    /// being made, or nil when the app ships no policy.
-    private var developerExplanation: DeveloperExplanation? {
-        developerPolicy?.explanation(for: InternetAccessPolicyQuery(
-            prompt: prompt, choice: policyChoice(lifetime: lifetime, destination: destinationScope)
+    init(
+        prompt: PromptRequest,
+        others: [PromptRequest] = [],
+        choose: @escaping (UUID) -> Void = { _ in },
+        controller: ControlPlaneController,
+        artworkStore: ApplicationArtworkStore
+    ) {
+        self.prompt = prompt
+        self.others = others
+        self.choose = choose
+        self.controller = controller
+        self.artworkStore = artworkStore
+        _answer = State(initialValue: ConnectionAlertAnswer(
+            prompt: prompt, controller: controller, artworkStore: artworkStore
         ))
     }
 
-    private var blockConsequences: [String] { developerExplanation?.denyConsequences ?? [] }
-
-    /// With a warning showing, Return doesn't allow.
-    private var deliberateAllow: Bool { ConnectionAlertWarnings.requiresDeliberateAllow(for: prompt) }
-
-    private var keyHint: String {
-        // Key names stay as they are; only Block and Allow are translated.
-        if noteFocused { return String(localized: "⌘B Block · ⌘A Allow") }
-        return deliberateAllow ? String(localized: "Esc Block · ⌘A Allow") : String(localized: "Esc Block · Return Allow")
-    }
-
-    private var noteValid: Bool {
-        lifetime == .once || note.unicodeScalars.count <= PolicyLimits.maximumNotesScalars
-    }
-
-    private func decisionDisabled(at date: Date) -> Bool {
-        !noteValid || date >= answerDeadline || decisionInProgress || durableRuleSaved
-    }
-
-    private func deadlineLabel(at date: Date) -> String {
-        ConnectionAlertCountdown.label(for: prompt, now: date)
-    }
-
-    private var canCreateRule: Bool {
-        prompt.endpoint != nil && (prompt.appIdentity != nil || prompt.processIdentity != nil)
-    }
-
-    /// A locked configuration takes no new rules, so only Once is offered.
-    private var canCreateDurableRule: Bool {
-        canCreateRule && activeProfileResolution.isResolved && !ConfigurationLock.shared.isLocked
-    }
-
-    private var lastingChoiceAvailable: Bool {
-        ConnectionAlertPresentation.allowsLastingChoice(
-            canCreateRule: canCreateDurableRule,
-            needsSystemConfirmation: requiresSystemScopeConfirmation,
-            systemConfirmed: systemScopeConfirmed
-        )
-    }
-
-    private var requiresSystemScopeConfirmation: Bool {
-        if case .system = prompt.owner { return true }
-        return false
-    }
-
-    @MainActor
-    private func resolveActiveProfile() async {
-        activeProfileResolution = .loading
-        lifetime = .once
-        do {
-            let profile = try await controller.policyPresentation().profile
-            guard !Task.isCancelled else { return }
-            if let profile {
-                activeProfileResolution = .loaded(profile)
-            } else {
-                activeProfileResolution = .none
-                scope = .allProfiles
+    var body: some View {
+        content
+            .modifier(ConnectionAlertAnnouncements(
+                prompt: prompt, answered: answer.isAnswered,
+                problem: answer.message.flatMap { $0.isProblem ? $0.text : nil }
+            ))
+            .task { await answer.start(prompt) }
+            .task(id: prompt.application) { await answer.loadApplication(prompt.application) }
+            .task(id: prompt.nonce) { await answer.loadFirstContact(prompt) }
+            .task(id: prompt.nonce) {
+                ConnectionAlertSpeech.announceOpening(question(ConnectionAlertPresentation.server(for: prompt)), prompt: prompt)
             }
-            lifetime = canCreateDurableRule && !requiresSystemScopeConfirmation
-                ? AlertDefaults.lifetime(preset: alertDefaultLifetime, lastUsed: alertLastLifetime)
-                : .once
-        } catch {
-            guard !Task.isCancelled else { return }
-            activeProfileResolution = .failed
-            lifetime = .once
+            .task(id: answerDeadline) { await expire() }
+#if DEBUG
+            .task { await runFixtureSteps() }
+#endif
+    }
+
+    // MARK: Parts
+
+    private var content: some View {
+        ConnectionAlertFrame(maximumHeight: Self.maximumHeight) {
+            ViewThatFits(in: .vertical) {
+                parts(room: Self.maximumHeight - RiftDesign.Spacing.l - footerHeight)
+                ScrollView {
+                    parts(room: nil).frame(width: Self.width - 2 * Self.margin)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicatorsFlash(onAppear: true)
+                // The scroller goes in the margin.
+                .padding(.trailing, -Self.margin)
+            }
+            // Outside the part that can scroll, so a failed answer always says so.
+            VStack(alignment: .leading, spacing: RiftDesign.Spacing.l) {
+                if let result = answer.message {
+                    message(result.text, isProblem: result.isProblem)
+                        .padding(.leading, Self.iconSize + Self.iconGap)
+                }
+                footer
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+        }
+        .padding(Self.margin)
+        .frame(width: Self.width)
+        // Its own height, so a taller window can't open gaps between the controls.
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            ConnectionAlertChoiceKeys(
+                typingNote: typingNote,
+                setLifetime: answer.lastingAvailable(for: prompt) ? { answer.choices.lifetime = $0 } : nil,
+                toggleDetails: { showsDetails.toggle() }
+            )
+            .disabled(isExpired || answer.isAnswered)
         }
     }
 
-    private var applicationName: String {
-        let value = resolvedApplicationName ?? MonitorQuery.identityLabel(presentationIdentity)
-        let sanitized = DisplaySanitizer.plainText(value)
-        return prompt.cohortCount > 1 ? String(localized: "\(sanitized) (\(prompt.cohortCount) connections)") : sanitized
+    /// Everything above the buttons. Without a `room`, it all shows in full.
+    private func parts(room: CGFloat?) -> some View {
+        HStack(alignment: .top, spacing: Self.iconGap) {
+            ConnectionAlertIcon(
+                identity: prompt.application, artwork: answer.artwork?.image,
+                size: Self.iconSize, warned: prompt.isWarned
+            )
+            ConnectionAlertColumn(room: room) {
+                heading
+                ConnectionAlertForm(
+                    prompt: prompt, answer: answer, sameAppWaiting: sameAppWaiting, labelWidth: $labelWidth
+                )
+                detailsLabel
+                if showsDetails {
+                    details(maximum: room == nil ? .infinity : ConnectionAlertHeights.maximumDetails)
+                        // An open disclosure group already leaves a gap for its content.
+                        .padding(.top, -RiftDesign.Spacing.m)
+                        .layoutValue(key: ConnectionAlertColumn.Part.self, value: .details)
+                }
+                if let consequence {
+                    ConnectionAlertHeightLimit(
+                        maximum: room == nil ? .infinity : ConnectionAlertHeights.maximumDeveloperText
+                    ) {
+                        ConnectionAlertScrolling {
+                            Text(consequence).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .layoutValue(key: ConnectionAlertColumn.Part.self, value: .developerText)
+                }
+            }
+        }
     }
 
-    private var presentationIdentity: ProcessIdentity? {
-        prompt.appIdentity ?? prompt.processIdentity
+    private var footer: some View {
+        ConnectionAlertFooter {
+            ConnectionAlertWaitingMenu(others: others, artworkStore: artworkStore, choose: choose)
+                .disabled(answer.isAnswered)
+            status
+            ConnectionAlertButtons(
+                warned: prompt.isWarned, typingNote: typingNote, answer: decide
+            )
+            .disabled(isExpired || answer.isAnswered || !answer.noteFits(prompt))
+        }
     }
 
-    var currentProfileName: String? { activeProfileResolution.profile?.name }
-    private var facts: ConnectionAlertFacts { ConnectionAlertFacts(prompt: prompt) }
-    private var destination: String { facts.destination }
-    private var identityTitle: String { facts.identityTitle }
-    private var identitySymbol: String { facts.identitySymbol }
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: RiftDesign.Spacing.xs) {
+            Text(question(ConnectionAlertPresentation.server(for: prompt).map(fitted)))
+                .font(.headline)
+                .accessibilityLabel(question(ConnectionAlertPresentation.server(for: prompt)))
+                .accessibilityAddTraits(.isHeader)
+                .help(ConnectionAlertPresentation.server(for: prompt) ?? "")
+            ForEach(ConnectionAlertWarnings.warnings(for: prompt), id: \.self) { warning in
+                Text(warning.message).accessibilityLabel("Warning: \(warning.message)")
+            }
+            // On one line if they fit, without breaking inside a sentence.
+            if !identitySentences.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    Text(identitySentences.joined(separator: " ")).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(identitySentences, id: \.self) { Text($0) }
+                    }
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The details are below it in the column, because a disclosure group gives
+    /// its content the height it asks for, even when there isn't that much.
+    private var detailsLabel: some View {
+        DisclosureGroup(isExpanded: $showsDetails) {} label: {
+            // macOS opens a disclosure only from its triangle.
+            Text("Details").onTapGesture { showsDetails.toggle() }
+        }
+        .help("D")
+    }
+
+    private func details(maximum: CGFloat) -> some View {
+        ConnectionAlertHeightLimit(maximum: maximum) {
+            ConnectionAlertScrolling {
+                ConnectionAlertDetails(
+                    prompt: prompt, answer: answer, controller: controller,
+                    labelWidth: labelWidth, typingNote: $typingNote
+                )
+            }
+        }
+    }
+
+    /// The countdown, or the answer on its way in the same space.
+    private var status: some View {
+        ConnectionAlertCountdownText(prompt: prompt)
+            .opacity(answer.isAnswered ? 0 : 1)
+            .accessibilityHidden(answer.isAnswered)
+            .overlay(alignment: .trailing) {
+                if let sending = answer.sending {
+                    HStack(spacing: RiftDesign.Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text(sending == .deny ? "Blocking…" : "Allowing…")
+                    }
+                }
+            }
+    }
+
+    private func message(_ text: String, isProblem: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: RiftDesign.Spacing.s) {
+            if isProblem {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.multicolor)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Wording
+
+    private func question(_ server: String?) -> String {
+        ConnectionAlertPresentation.question(
+            application: answer.applicationName(for: prompt), server: server, direction: prompt.direction
+        )
+    }
+
+    /// The server on one line of its own if it has to be, so a line never ends
+    /// partway through a name and shows a different one.
+    private func fitted(_ server: String) -> String {
+        let attributes = [NSAttributedString.Key.font: NSFont.preferredFont(forTextStyle: .headline)]
+        func fits(_ name: String) -> Bool {
+            ("\(name)?" as NSString).size(withAttributes: attributes).width <= Self.textWidth
+        }
+        let shown = ConnectionAlertPresentation.fittedServer(server, fits: fits)
+        return fits(shown) ? ConnectionAlertPresentation.unbroken(shown) : shown
+    }
+
+    private var identitySentences: [String] {
+        [
+            ConnectionAlertPresentation.signerSentence(for: prompt, signerName: answer.signerName),
+            answer.isFirstContact ? prompt.contactDomain.map(HistoryFirstContact.sentence) : nil,
+        ].compactMap { $0 }
+    }
+
+    private var consequence: String? {
+        ConnectionAlertPresentation.developerSays(answer.developerExplanation(for: prompt)?.denyConsequences ?? [])
+    }
+
+    // MARK: Answering
+
+    /// A lasting rule doesn't need these: the filter checks every waiting
+    /// connection again when the rules change.
+    private var sameAppWaiting: [PromptRequest] { prompt.sameApp(in: others) }
+
+    private func decide(_ button: ConnectionAlertButton, press: ConnectionAlertPress) {
+        answer.answer(button.action, to: prompt, sameApp: sameAppWaiting, press: press)
+    }
+
+    private var answerDeadline: Date {
+        ConnectionAlertCountdown.outcome(for: prompt, blocksUnanswered: blocksUnanswered).answerDeadline(for: prompt)
+    }
+
+    private func expire() async {
+        isExpired = false
+        await Task.sleep(until: answerDeadline)
+        guard !Task.isCancelled else { return }
+        isExpired = true
+        // The filter resolves the connection at the deadline. If that news
+        // never arrives, clear the alert so it can't sit here with no way out.
+        await Task.sleep(until: prompt.deadline.addingTimeInterval(2))
+        guard !Task.isCancelled else { return }
+        controller.removePendingPrompt(prompt.nonce)
+    }
+
+#if DEBUG
+    private func runFixtureSteps() async {
+        guard controller.isUIFixture else { return }
+        // A window gives the keyboard to a text field that's there when it opens.
+        try? await Task.sleep(for: .seconds(0.5))
+        showsDetails = AlertFixture.opensDetails
+        guard let action = AlertFixture.answer else { return }
+        try? await Task.sleep(for: .seconds(1))
+        answer.answer(action, to: prompt, sameApp: sameAppWaiting, press: .other)
+    }
+#endif
+}
+
+extension Task where Success == Never, Failure == Never {
+    /// Wakes on time. Without a tolerance, macOS can wake a background app more
+    /// than a second late, when the filter has already allowed the connection.
+    static func sleep(until date: Date) async {
+        let wait = date.timeIntervalSinceNow
+        if wait > 0 { try? await sleep(for: .seconds(wait), tolerance: .zero) }
+    }
 }

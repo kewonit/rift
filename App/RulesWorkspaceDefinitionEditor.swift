@@ -2,6 +2,7 @@ import RiftControl
 import RiftCore
 import SwiftUI
 
+/// Adds or edits a profile or a group.
 struct RuleDefinitionEditorSheet: View {
     let editor: RuleDefinitionEditor
     let save: @MainActor (String, String, OperationMode?) async -> Bool
@@ -10,7 +11,7 @@ struct RuleDefinitionEditorSheet: View {
     @State private var note: String
     @State private var mode: OperationMode?
     @State private var isSaving = false
-    @State private var failureMessage: String?
+    @State private var saveProblem: String?
 
     init(
         editor: RuleDefinitionEditor,
@@ -19,7 +20,7 @@ struct RuleDefinitionEditorSheet: View {
         self.editor = editor
         self.save = save
         switch editor {
-        case .newProfile:
+        case .newProfile, .newGroup:
             _name = State(initialValue: "")
             _note = State(initialValue: "")
             _mode = State(initialValue: nil)
@@ -27,10 +28,6 @@ struct RuleDefinitionEditorSheet: View {
             _name = State(initialValue: profile.name)
             _note = State(initialValue: "")
             _mode = State(initialValue: profile.operationModeOverride)
-        case .newGroup:
-            _name = State(initialValue: "")
-            _note = State(initialValue: "")
-            _mode = State(initialValue: nil)
         case .group(let group):
             _name = State(initialValue: group.name)
             _note = State(initialValue: group.note)
@@ -39,42 +36,33 @@ struct RuleDefinitionEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $name)
-                }
-                if isGroup {
-                    Section("Note") {
-                        TextEditor(text: $note)
-                            .frame(minHeight: 72)
-                    }
-                }
-                if isExistingProfile {
-                    Section("Mode") {
-                        Picker("Mode", selection: $mode) {
-                            Text("Use Default Mode").tag(OperationMode?.none)
-                            ForEach(OperationMode.choices, id: \.self) { Text($0.displayName).tag(Optional($0)) }
-                        }
-                    }
-                }
-                if let failureMessage {
-                    Section { Text(failureMessage).foregroundStyle(.red) }
+        RuleSheet(
+            title: title,
+            confirmTitle: isNew ? String(localized: "Create") : String(localized: "Save"),
+            disabledReason: nameProblem ?? noteProblem,
+            isWorking: isSaving,
+            width: 380,
+            confirm: submit,
+            cancel: { dismiss() }
+        ) {
+            TextField("Name:", text: $name)
+            if let nameProblem, !trimmedName.isEmpty { RuleProblemLabel(nameProblem) }
+            if hasNote {
+                TextField("Note:", text: $note, axis: .vertical)
+                    .lineLimit(3...6)
+                if let noteProblem { RuleProblemLabel(noteProblem) }
+            }
+            if case .profile = editor {
+                Picker("Mode:", selection: $mode) {
+                    Text("Use Default Mode").tag(OperationMode?.none)
+                    Divider()
+                    ForEach(OperationMode.choices, id: \.self) { Text($0.displayName).tag(Optional($0)) }
                 }
             }
-            .formStyle(.grouped)
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { submit() }
-                        .disabled(isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
+        } footer: {
+            if let saveProblem { RuleProblemLabel(saveProblem) }
         }
-        .frame(width: 420, height: isGroup ? 300 : 230)
+        .onChange(of: [name, note]) { saveProblem = nil }
     }
 
     private var title: String {
@@ -86,76 +74,82 @@ struct RuleDefinitionEditorSheet: View {
         }
     }
 
-    private var isGroup: Bool {
-        if case .newGroup = editor { return true }
-        if case .group = editor { return true }
-        return false
+    private var isNew: Bool {
+        switch editor {
+        case .newProfile, .newGroup: true
+        case .profile, .group: false
+        }
     }
 
-    private var isExistingProfile: Bool {
-        if case .profile = editor { return true }
-        return false
+    /// A new group is saved with only a name. Its note can be added later.
+    private var hasNote: Bool {
+        if case .group = editor { true } else { false }
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var nameProblem: String? {
+        do {
+            _ = try PolicyDefinitionValidator.name(name)
+            return nil
+        } catch PolicyDefinitionError.emptyName {
+            return String(localized: "Enter a name.")
+        } catch {
+            return String(localized: "Use a shorter name.")
+        }
+    }
+
+    private var noteProblem: String? {
+        guard hasNote, (try? PolicyDefinitionValidator.note(note)) == nil else { return nil }
+        return RuleEditorProblem.noteTooLong.message
     }
 
     private func submit() {
-        failureMessage = nil
-        do {
-            _ = try PolicyDefinitionValidator.name(name)
-            if isGroup { _ = try PolicyDefinitionValidator.note(note) }
-        } catch {
-            failureMessage = String(localized: "Use a shorter name or note.")
-            return
-        }
         isSaving = true
         Task { @MainActor in
-            let didSave = await save(name, note, mode)
-            isSaving = false
-            if didSave {
+            if await save(name, note, mode) {
                 dismiss()
             } else {
-                failureMessage = String(localized: "The change wasn’t saved. Make sure the name isn’t already in use, then try again.")
+                saveProblem = String(localized: "The change wasn’t saved. The name may already be in use.")
             }
+            isSaving = false
         }
     }
 }
 
+/// Names a blocklist, then reads it from a file.
 struct RuleBlocklistImportSheet: View {
     @Bindable var model: RulesWorkspaceController
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var isImporting = false
-    @State private var failureMessage: String?
+    @State private var problem: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Blocklist name", text: $name)
-                }
-                Section {
-                    Button("Choose File and Import…") { chooseFile() }
-                        .disabled(isImporting || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } footer: {
-                    Text("Choose a hosts file or a list of domains, IP addresses, or IP ranges stored on this Mac.")
-                }
-                if let failureMessage {
-                    Section { Text(failureMessage).foregroundStyle(.red) }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Import Blocklist")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                }
+        RuleSheet(
+            title: String(localized: "Import Blocklist"),
+            confirmTitle: String(localized: "Choose File…"),
+            disabledReason: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? String(localized: "Enter a name.") : nil,
+            isWorking: isImporting,
+            width: 380,
+            confirm: chooseFile,
+            cancel: { dismiss() }
+        ) {
+            TextField("Name:", text: $name)
+        } footer: {
+            if let problem {
+                RuleProblemLabel(problem)
+            } else {
+                Text("Choose a hosts file, or a list of domains or IP addresses.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(width: 440, height: 250)
     }
 
     private func chooseFile() {
         isImporting = true
-        failureMessage = nil
+        problem = nil
         Task { @MainActor in
             do {
                 guard let data = try await ArchiveFileAccess.open(
@@ -167,10 +161,10 @@ struct RuleBlocklistImportSheet: View {
                 if await model.importBlocklist(data: data, name: name) {
                     dismiss()
                 } else {
-                    failureMessage = String(localized: "Rift couldn’t import this file. Your blocklists haven’t changed.")
+                    problem = String(localized: "Rift couldn’t import this file. Your blocklists haven’t changed.")
                 }
             } catch {
-                failureMessage = String(localized: "Rift couldn’t read this file.")
+                problem = String(localized: "Rift couldn’t read this file.")
             }
             isImporting = false
         }

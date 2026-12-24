@@ -15,13 +15,13 @@ import Testing
     let observed = try monitorQueryRow(hostname: "api.example.test")
     let unavailable = try monitorQueryRow(hostname: nil)
     #expect(MonitorQuery.hostnameLabel(observed) == "api.example.test")
-    #expect(MonitorQuery.hostnameLabel(unavailable) == "Hostname unavailable")
+    #expect(MonitorQuery.hostnameLabel(unavailable) == "Unknown server")
     #expect(MonitorQuery.filter(
         [observed], search: "", lens: .hostname
     ).first?.primary == DisplaySanitizer.plainText("api.example.test"))
     #expect(MonitorQuery.filter(
         [unavailable], search: "", lens: .hostname
-    ).first?.primary == DisplaySanitizer.plainText("Hostname unavailable"))
+    ).first?.primary == DisplaySanitizer.plainText("Unknown server"))
 }
 
 @Test func monitorSearchCombinesTokensWithAnd() throws {
